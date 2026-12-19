@@ -7,18 +7,20 @@
 Read EU utility meters (heat, water, gas, electricity, heat-cost allocators)
 on the 868 MHz band using only the CC1101 — internal or external module.
 
-[![CI](https://github.com/i12bp8/wmbuster/actions/workflows/ci.yml/badge.svg)](https://github.com/i12bp8/wmbuster/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/i12bp8/wmbuster?include_prereleases&sort=semver)](https://github.com/i12bp8/wmbuster/releases/latest)
+[![CI](https://github.com/navysuntum/wmbuster/actions/workflows/ci.yml/badge.svg)](https://github.com/navysuntum/wmbuster/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/navysuntum/wmbuster?include_prereleases&sort=semver)](https://github.com/navysuntum/wmbuster/releases/latest)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
-[![Flipper Zero](https://img.shields.io/badge/Flipper%20Zero-firmware%20API%2087.1-orange?logo=flipper)](https://flipperzero.one)
-[![GitHub Pages](https://img.shields.io/badge/docs-GitHub%20Pages-222?logo=github)](https://i12bp8.github.io/wmbuster/)
+[![Flipper Zero](https://img.shields.io/badge/Flipper%20Zero-firmware%20API%2088.x-orange?logo=flipper)](https://flipperzero.one)
+[![GitHub Pages](https://img.shields.io/badge/docs-GitHub%20Pages-222?logo=github)](https://navysuntum.github.io/wmbuster/)
 [![RX only](https://img.shields.io/badge/radio-RX%20only-success)](#what-it-does-not-do)
 
-[**Project page**](https://i12bp8.github.io/wmbuster/) &nbsp;·&nbsp;
-[**Releases**](https://github.com/i12bp8/wmbuster/releases) &nbsp;·&nbsp;
+[**Project page**](https://navysuntum.github.io/wmbuster/) &nbsp;·&nbsp;
+[**Releases**](https://github.com/navysuntum/wmbuster/releases) &nbsp;·&nbsp;
 [**Changelog**](CHANGELOG.md) &nbsp;·&nbsp;
 [**Disclaimer**](DISCLAIMER.md) &nbsp;·&nbsp;
 [**Contributing**](drivers/CONTRIBUTING.md)
+
+<sub>Based on <a href="https://github.com/i12bp8/wmbuster">i12bp8/wmbuster</a> (GPL-3.0), maintained here with builds for firmware API 88.x.</sub>
 
 <br/>
 
@@ -76,14 +78,14 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   locked to the 300 / 430 / 868 MHz SRD subbands.
 - **No US protocols** — Itron ERT, Sensus FlexNet, Neptune R900 are
   separate radio stacks and not currently supported. See the
-  [project page](https://i12bp8.github.io/wmbuster/) for the rationale.
+  [project page](https://navysuntum.github.io/wmbuster/) for the rationale.
 - **No key cracking, no replay, no spoofing.** This is a viewer.
 
 ## Install
 
 > [!TIP]
 > Pre-built `.fap` files for every release are attached to the
-> [**Releases**](https://github.com/i12bp8/wmbuster/releases) page. Drop
+> [**Releases**](https://github.com/navysuntum/wmbuster/releases) page. Drop
 > `wmbuster.fap` into `/ext/apps/Sub-GHz/` on your Flipper's SD card and
 > launch from `Apps → Sub-GHz → wM-Buster`.
 
@@ -92,10 +94,10 @@ on the 868 MHz band using only the CC1101 — internal or external module.
 ```sh
 # Install ufbt (Flipper's build tool)
 pip install --upgrade ufbt
-ufbt update --channel=release
+ufbt update --branch=1.5.1   # SDK API 88.2; use --branch=1.4.3 for API 87 firmware
 
 # Clone & build
-git clone https://github.com/i12bp8/wmbuster.git
+git clone https://github.com/navysuntum/wmbuster.git
 cd wmbuster
 ufbt                # produces dist/wmbuster.fap
 ufbt launch         # flash + start on a connected Flipper
@@ -152,7 +154,7 @@ detected the app falls back to the internal radio.
 
 ## Documentation
 
-- **[Project page](https://i12bp8.github.io/wmbuster/)** — landing page,
+- **[Project page](https://navysuntum.github.io/wmbuster/)** — landing page,
   screenshots, install steps.
 - **[CHANGELOG](CHANGELOG.md)** — release notes, version-by-version.
 - **[DISCLAIMER](DISCLAIMER.md)** — full legal terms, prohibited use,

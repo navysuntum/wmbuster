@@ -264,7 +264,7 @@ static size_t decode_izar_ex(const WmbusDecodeCtx* ctx,
             "PRIOS key unknown\n"
             "Add custom key or\n"
             "report telegram on\n"
-            "github.com/i12bp8/wmbuster\n"
+            "github.com/navysuntum/wmbuster\n"
             "Bytes %u\n", (unsigned)ctx->apdu_len);
         return pos;
     }

@@ -7,6 +7,20 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.1.2] — 2026-12-19
+
+### Changed
+- **Built against Flipper SDK 1.5.1 (firmware API 88.2).** The `.fap` now
+  loads on firmware with API 88.x (88.2 and newer, e.g. 88.3). Firmware
+  1.4.x (API 87) is no longer supported by the release build; build it
+  yourself with `ufbt update --branch=1.4.3`. No source changes were needed:
+  the API version comes from the SDK the app is built against.
+- CI and release workflows pin the SDK explicitly instead of following the
+  moving `release` channel.
+- Project is now maintained at
+  [navysuntum/wmbuster](https://github.com/navysuntum/wmbuster), based on
+  [i12bp8/wmbuster](https://github.com/i12bp8/wmbuster).
+
 ## [1.1.1] — 2026-05-01
 
 ### Fixed
@@ -84,7 +98,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - SD logging of raw + parsed telegrams for offline analysis.
 - Custom canvas views for the meter list and per-meter detail page.
 
-[Unreleased]: https://github.com/i12bp8/wmbuster/compare/v1.1.1...HEAD
-[1.1.1]: https://github.com/i12bp8/wmbuster/compare/v1.1.0...v1.1.1
-[1.1.0]: https://github.com/i12bp8/wmbuster/compare/v1.0.0...v1.1.0
-[1.0.0]: https://github.com/i12bp8/wmbuster/releases/tag/v1.0.0
+[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.1.2...HEAD
+[1.1.2]: https://github.com/navysuntum/wmbuster/compare/v1.1.1...v1.1.2
+[1.1.1]: https://github.com/navysuntum/wmbuster/compare/v1.1.0...v1.1.1
+[1.1.0]: https://github.com/navysuntum/wmbuster/compare/v1.0.0...v1.1.0
+[1.0.0]: https://github.com/navysuntum/wmbuster/releases/tag/v1.0.0

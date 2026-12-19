@@ -432,7 +432,7 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
             pos += (size_t)snprintf(o + pos, cap - pos,
                                     "Bytes  %u\n"
                                     "Status  proprietary\n"
-                                    "Repo  i12bp8/wmbuster\n",
+                                    "Repo  navysuntum/wmbuster\n",
                                     (unsigned)plain_len);
             size_t off = 0;
             int rows = 0;

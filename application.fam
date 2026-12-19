@@ -9,7 +9,7 @@ App(
     fap_icon="images/icon_10x10.png",
     fap_icon_assets="images",
     fap_author="wm-buster",
-    fap_version="1.0",
+    fap_version="1.1.2",
     fap_description="EU wM-Bus listener: T1/C1/T+C/S1, AES-128 mode 5, OMS DIF/VIF, manufacturer drivers. RX-only.",
     sources=[
         "wmbus_app.c",

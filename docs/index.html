@@ -292,7 +292,7 @@
       <a href="#features">Features</a>
       <a href="#install">Install</a>
       <a href="#legal">Legal</a>
-      <a href="https://github.com/i12bp8/wmbuster">GitHub</a>
+      <a href="https://github.com/navysuntum/wmbuster">GitHub</a>
     </nav>
   </div>
 </header>
@@ -310,22 +310,22 @@
   </p>
 
   <div class="cta">
-    <a class="btn btn-primary" href="https://github.com/i12bp8/wmbuster/releases/latest">
+    <a class="btn btn-primary" href="https://github.com/navysuntum/wmbuster/releases/latest">
       Download .fap
     </a>
-    <a class="btn" href="https://github.com/i12bp8/wmbuster">
+    <a class="btn" href="https://github.com/navysuntum/wmbuster">
       Source on GitHub
     </a>
-    <a class="btn" href="https://github.com/i12bp8/wmbuster/blob/main/DISCLAIMER.md">
+    <a class="btn" href="https://github.com/navysuntum/wmbuster/blob/main/DISCLAIMER.md">
       Disclaimer
     </a>
   </div>
 
   <div class="badges">
-    <a href="https://github.com/i12bp8/wmbuster/actions/workflows/ci.yml"><img src="https://github.com/i12bp8/wmbuster/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
-    <a href="https://github.com/i12bp8/wmbuster/releases/latest"><img src="https://img.shields.io/github/v/release/i12bp8/wmbuster?include_prereleases&sort=semver" alt="Latest release"/></a>
-    <a href="https://github.com/i12bp8/wmbuster/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="GPLv3"/></a>
-    <img src="https://img.shields.io/badge/Flipper%20Zero-firmware%20API%2087.1-orange?logo=flipper" alt="Flipper firmware"/>
+    <a href="https://github.com/navysuntum/wmbuster/actions/workflows/ci.yml"><img src="https://github.com/navysuntum/wmbuster/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
+    <a href="https://github.com/navysuntum/wmbuster/releases/latest"><img src="https://img.shields.io/github/v/release/navysuntum/wmbuster?include_prereleases&sort=semver" alt="Latest release"/></a>
+    <a href="https://github.com/navysuntum/wmbuster/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue.svg" alt="GPLv3"/></a>
+    <img src="https://img.shields.io/badge/Flipper%20Zero-firmware%20API%2088.x-orange?logo=flipper" alt="Flipper firmware"/>
     <img src="https://img.shields.io/badge/radio-RX%20only-success" alt="RX only"/>
   </div>
 </section>
@@ -335,7 +335,7 @@
   Decrypting or analysing someone else's meter is illegal in most
   jurisdictions. wM-Buster is a research and self-service tool — please
   read the
-  <a href="https://github.com/i12bp8/wmbuster/blob/main/DISCLAIMER.md">full disclaimer</a>
+  <a href="https://github.com/navysuntum/wmbuster/blob/main/DISCLAIMER.md">full disclaimer</a>
   before you install.
 </div>
 
@@ -385,7 +385,7 @@
   <div class="callout tip">
     <strong>Quick path</strong>
     Pre-built <code>.fap</code> for every release on the
-    <a href="https://github.com/i12bp8/wmbuster/releases">Releases</a> page.
+    <a href="https://github.com/navysuntum/wmbuster/releases">Releases</a> page.
     Drop <code>wmbuster.fap</code> into <code>/ext/apps/Sub-GHz/</code> on
     your Flipper's SD card and launch from
     <code>Apps &rarr; Sub-GHz &rarr; wM-Buster</code>.
@@ -394,10 +394,10 @@
   <h3 style="font-family: 'Press Start 2P', monospace; font-size: 13px; color: var(--accent); margin-top: 28px;">Build from source</h3>
 <pre><code># install ufbt (Flipper's build tool)
 pip install --upgrade ufbt
-ufbt update --channel=release
+ufbt update --branch=1.5.1   # SDK API 88.2; use --branch=1.4.3 for API 87 firmware
 
 # clone &amp; build
-git clone https://github.com/i12bp8/wmbuster.git
+git clone https://github.com/navysuntum/wmbuster.git
 cd wmbuster
 ufbt                # produces dist/wmbuster.fap
 ufbt launch         # flash + start on a connected Flipper
@@ -431,7 +431,7 @@ make -C tests check</code></pre>
      <code>drivers/europe/&lt;vendor&gt;/&lt;name&gt;.c</code>, add it to
      <code>application.fam</code> and the registry. A worked walkthrough
      for porting from <code>wmbusmeters</code> lives in
-     <a href="https://github.com/i12bp8/wmbuster/blob/main/drivers/CONTRIBUTING.md">drivers/CONTRIBUTING.md</a>.</p>
+     <a href="https://github.com/navysuntum/wmbuster/blob/main/drivers/CONTRIBUTING.md">drivers/CONTRIBUTING.md</a>.</p>
 
   <div class="callout warn">
     <strong>Data hygiene</strong>
@@ -451,7 +451,7 @@ make -C tests check</code></pre>
 
   <div class="callout danger">
     <strong>Read the full disclaimer</strong>
-    <a href="https://github.com/i12bp8/wmbuster/blob/main/DISCLAIMER.md">DISCLAIMER.md</a>
+    <a href="https://github.com/navysuntum/wmbuster/blob/main/DISCLAIMER.md">DISCLAIMER.md</a>
     covers permitted use, prohibited use, AES-key policy, no-warranty,
     and indemnification. By installing wM-Buster you accept those terms.
   </div>
@@ -464,11 +464,11 @@ make -C tests check</code></pre>
   Released under the GNU GPL v3.0 or later ·
   Not affiliated with Flipper Devices, the OMS Group, or any meter manufacturer.
   <div class="links">
-    <a href="https://github.com/i12bp8/wmbuster">GitHub</a>
-    <a href="https://github.com/i12bp8/wmbuster/releases">Releases</a>
-    <a href="https://github.com/i12bp8/wmbuster/blob/main/CHANGELOG.md">Changelog</a>
-    <a href="https://github.com/i12bp8/wmbuster/blob/main/DISCLAIMER.md">Disclaimer</a>
-    <a href="https://github.com/i12bp8/wmbuster/blob/main/LICENSE">License</a>
+    <a href="https://github.com/navysuntum/wmbuster">GitHub</a>
+    <a href="https://github.com/navysuntum/wmbuster/releases">Releases</a>
+    <a href="https://github.com/navysuntum/wmbuster/blob/main/CHANGELOG.md">Changelog</a>
+    <a href="https://github.com/navysuntum/wmbuster/blob/main/DISCLAIMER.md">Disclaimer</a>
+    <a href="https://github.com/navysuntum/wmbuster/blob/main/LICENSE">License</a>
   </div>
 </footer>
 

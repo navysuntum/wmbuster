@@ -26,6 +26,11 @@ jobs:
       - name: Install ufbt
         run: pip install --upgrade ufbt
 
+      # Pin the SDK: the .fap inherits its API version from it
+      # (1.5.1 = API 88.2, loads on any 88.x firmware >= 88.2).
+      - name: Install Flipper SDK 1.5.1 (API 88.2)
+        run: ufbt update --branch=1.5.1
+
       - name: Run host-side tests
         run: make -C tests check
 

@@ -4,7 +4,8 @@
  *   y = 14 .. 22   description line 1, FontSecondary
  *   y = 24 .. 32   description line 2, FontSecondary
  *   y = 36         single-pixel divider across the screen
- *   y = 40 .. 51   URL line 1 ("github.com/i12bp8") in FontPrimary, centred
+ *   y = 40 .. 51   URL line 1 ("github.com/navysuntum") centred; FontPrimary,
+ *                  or FontSecondary if the bold line would overflow 128 px
  *   y = 52 .. 63   URL line 2 ("/wmbuster")          in FontPrimary, centred
  *
  * The two-line URL is required because FontPrimary is wide enough that the
@@ -41,9 +42,11 @@ static void about_draw(Canvas* c, void* model) {
     canvas_draw_line(c, 8, 36, 119, 36);
 
     /* GitHub link, bold, two-line. */
+    static const char* url1 = "github.com/navysuntum";
     canvas_set_font(c, FontPrimary);
-    canvas_draw_str_aligned(c, 64, 40, AlignCenter, AlignTop,
-                            "github.com/i12bp8");
+    if(canvas_string_width(c, url1) > 124) canvas_set_font(c, FontSecondary);
+    canvas_draw_str_aligned(c, 64, 40, AlignCenter, AlignTop, url1);
+    canvas_set_font(c, FontPrimary);
     canvas_draw_str_aligned(c, 64, 52, AlignCenter, AlignTop,
                             "/wmbuster");
 }

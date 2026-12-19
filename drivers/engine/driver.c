@@ -129,7 +129,7 @@ size_t wmbus_engine_render_oms(
     pos += (size_t)snprintf(out + pos, cap - pos,
                             "Bytes  %u\n"
                             "Status  no decoder\n"
-                            "Repo  i12bp8/wmbuster\n",
+                            "Repo  navysuntum/wmbuster\n",
                             (unsigned)apdu_len);
     size_t off = 0;
     int rows = 0;

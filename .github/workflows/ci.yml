@@ -21,6 +21,9 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.11" }
       - run: pip install --upgrade ufbt
+      # Pin the SDK: the .fap inherits its API version from it
+      # (1.5.1 = API 88.2, loads on any 88.x firmware >= 88.2).
+      - run: ufbt update --branch=1.5.1
       - run: ufbt
       - uses: actions/upload-artifact@v4
         with:
