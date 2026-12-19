@@ -15,6 +15,7 @@
 #include <notification/notification_messages.h>
 
 #include "../protocol/wmbus_link.h"
+#include "rssi_hist.h"
 
 #define WMBUS_APP_NAME           "wM-Buster"
 #define WMBUS_APP_DATA_DIR       EXT_PATH("apps_data/wmbuster")
@@ -55,6 +56,7 @@ typedef struct {
     uint8_t  version;
     uint8_t  medium;
     int8_t   rssi;
+    RssiHist rssi_hist;     /* last RSSI_HIST_LEN rssi values, for the sparkline */
     uint32_t last_seen_tick;
     uint32_t telegram_count;
     char     last_value[32];/* short single-line summary for the meter list */
@@ -166,6 +168,9 @@ struct WmbusApp {
     FuriMutex*         lock;
     bool               led_active;     /* set while cyan blink is running */
     bool               on_meters_view; /* tick callback rebuilds list while true */
+    bool               on_detail_view; /* tick callback refreshes the detail header */
+    uint16_t           detail_manuf;   /* meter shown on the detail page: looked up */
+    uint32_t           detail_id;      /* by (M, ID), since eviction reuses slots   */
     uint32_t           telegram_seq;   /* incremented per accepted telegram */
     uint32_t           last_shown_seq; /* what UI last drew */
 

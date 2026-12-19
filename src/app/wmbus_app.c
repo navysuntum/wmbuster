@@ -46,15 +46,18 @@ void wmbus_view_keys_enter(void*);
 bool wmbus_view_keys_event(void*, SceneManagerEvent);
 void wmbus_view_keys_exit(void*);
 
-/* GUI tick: refreshes the meter list when new telegrams have arrived.
- * Pull-based to avoid dispatcher-queue contention from the worker. */
+/* GUI tick: refreshes the meter list, or the detail header and RSSI
+ * sparkline, when new telegrams have arrived. Pull-based to avoid
+ * dispatcher-queue contention from the worker. */
 extern void wmbus_view_meters_refresh(WmbusApp* app);
+extern void wmbus_view_detail_refresh(WmbusApp* app);
 static void on_tick_event(void* ctx) {
     WmbusApp* app = ctx;
-    if(!app->on_meters_view) return;
+    if(!app->on_meters_view && !app->on_detail_view) return;
     if(app->telegram_seq == app->last_shown_seq) return;
     app->last_shown_seq = app->telegram_seq;
-    wmbus_view_meters_refresh(app);
+    if(app->on_meters_view) wmbus_view_meters_refresh(app);
+    else                    wmbus_view_detail_refresh(app);
 }
 
 /* ------------- Start (root menu) scene ------------- */
@@ -288,6 +291,7 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
     mt->version = link.version;
     mt->medium  = link.medium;
     mt->rssi    = rssi;
+    rssi_hist_push(&mt->rssi_hist, rssi);
     mt->encrypted = (link.enc_mode != 0);
     mt->decrypted_ok = false;
 

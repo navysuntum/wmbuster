@@ -33,6 +33,12 @@ void detail_canvas_set_header(DetailCanvas* dc,
                               bool encrypted,
                               const char* badge);
 
+/* RSSI history for the header sparkline, oldest first. Only the newest
+ * RSSI_HIST_LEN samples are kept; fewer than two draw no sparkline. The
+ * buffer is copied. Unlike _set_rows / _set_raw this does not reset the
+ * scroll position or the OK raw toggle, so it can be pushed live. */
+void detail_canvas_set_rssi_history(DetailCanvas* dc, const int8_t* rssi, size_t n);
+
 /* Label/value rows. The widget renders only those that are non-empty
  * and skips trivially uninformative entries (zero-valued temperatures
  * etc.) — see the implementation for the filtering rules. */

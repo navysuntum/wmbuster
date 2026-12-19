@@ -67,15 +67,22 @@ KAMSTRUP_SRC = test_kamstrup.c \
 test_kamstrup: $(KAMSTRUP_SRC)
 	$(CC) $(CFLAGS) $(KAMSTRUP_SRC) -o $@
 
-check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup
+RSSI_HIST_SRC = test_rssi_hist.c \
+                ../src/app/rssi_hist.c
+
+test_rssi_hist: $(RSSI_HIST_SRC)
+	$(CC) $(CFLAGS) $(RSSI_HIST_SRC) -o $@
+
+check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_rssi_hist
 	./test_link
 	./test_izar
 	./test_apator_hca
 	./test_ports
 	./test_aes
 	./test_kamstrup
+	./test_rssi_hist
 
 clean:
-	rm -f test_link test_izar test_apator_hca test_ports test_aes test_kamstrup
+	rm -f test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_rssi_hist
 
 .PHONY: check clean

@@ -61,7 +61,8 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   Diehl / Hydrometer / Sappel / IZAR, Qundis / ista / Brunata, BMeters,
   Engelmann, Sontex, Zenner, Apator, GWF, BFW, and more.
 - **Custom canvas UI** — meter list with RSSI bar, packet counts, and a
-  per-meter detail page with the parsed values, raw hex, and frame stats.
+  per-meter detail page with the parsed values, raw hex, frame stats and a
+  live RSSI sparkline of the last 32 packets (handy for aiming an antenna).
 - **SD logging** — raw + parsed telegrams to `/ext/apps_data/wmbuster/` for
   offline analysis with `rtl_433` or `wmbusmeters`.
 
@@ -175,7 +176,7 @@ detected the app falls back to the internal radio.
 wmbuster/
 ├── application.fam      # ufbt manifest
 ├── src/
-│   ├── app/             # entry point, settings, meter table, key store, SD logger
+│   ├── app/             # entry point, settings, meter table, RSSI history, key store, SD logger
 │   ├── protocol/        # EN 13757: 3-of-6, Manchester, CRC, link, ELL, DIF/VIF, AES
 │   ├── radio/           # CC1101 worker, FIFO drain, internal/external selection
 │   ├── ui/              # scenes and canvas views
@@ -227,14 +228,6 @@ usually is not. See the [DISCLAIMER](DISCLAIMER.md) for details.
 Bug reports, driver ports, UI fixes and docs are welcome. Read
 [CONTRIBUTING.md](CONTRIBUTING.md) first — it has the ground rules, the
 driver walkthrough and the PR checklist.
-
-## Roadmap
-
-- RSSI history sparkline per meter on the detail page.
-
-US protocols (Itron ERT, Neptune R900, etc.) are **out of scope** — they
-are different radio stacks. A separate sister-app would be the right
-vehicle if anyone wants to write one.
 
 ## Acknowledgements
 

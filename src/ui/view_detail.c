@@ -58,6 +58,38 @@ static size_t parse_rows(const char* text, DetailRow* rows, size_t cap) {
     return n;
 }
 
+/* Header strip and RSSI sparkline: the parts that change with every
+ * packet, so the live refresh pushes only these. */
+static void push_header(WmbusApp* app, const WmbusMeter* mt) {
+    char m[4]; wmbus_manuf_decode(mt->manuf, m);
+    const char* model = wmbus_engine_model_name(mt->manuf, mt->version, mt->medium);
+    const char* med   = wmbus_medium_str(mt->medium);
+
+    char id_line[24];
+    snprintf(id_line, sizeof(id_line), "%s %08lX", m, (unsigned long)mt->id);
+
+    /* The id line above already shows the manufacturer code, so the
+     * subtitle is just the model (when known) or the medium type. */
+    char subtitle[28];
+    if(model)        snprintf(subtitle, sizeof(subtitle), "%s", model);
+    else if(med)     snprintf(subtitle, sizeof(subtitle), "%s", med);
+    else             subtitle[0] = 0;
+
+    const char* badge = "";
+    if(mt->encrypted) {
+        if(mt->decrypted_ok)  badge = "DEC";
+        else if(mt->have_key) badge = "BAD";
+        else                  badge = "ENC";
+    }
+    detail_canvas_set_header(app->detail_canvas, id_line, subtitle,
+                             mt->rssi, mt->telegram_count,
+                             mt->encrypted, badge);
+
+    int8_t hist[RSSI_HIST_LEN];
+    size_t n = rssi_hist_copy(&mt->rssi_hist, hist, RSSI_HIST_LEN);
+    detail_canvas_set_rssi_history(app->detail_canvas, hist, n);
+}
+
 void wmbus_view_detail_enter(void* ctx) {
     WmbusApp* app = ctx;
 
@@ -72,34 +104,13 @@ void wmbus_view_detail_enter(void* ctx) {
     }
     if(!valid) {
         detail_canvas_set_header(app->detail_canvas, "(no meter)", "", 0, 0, false, "");
+        detail_canvas_set_rssi_history(app->detail_canvas, NULL, 0);
         detail_canvas_set_rows(app->detail_canvas, NULL, 0);
         view_dispatcher_switch_to_view(app->view_dispatcher, WmbusViewDetailCanvas);
         return;
     }
 
-    char m[4]; wmbus_manuf_decode(mt.manuf, m);
-    const char* model = wmbus_engine_model_name(mt.manuf, mt.version, mt.medium);
-    const char* med   = wmbus_medium_str(mt.medium);
-
-    char id_line[24];
-    snprintf(id_line, sizeof(id_line), "%s %08lX", m, (unsigned long)mt.id);
-
-    /* The id line above already shows the manufacturer code, so the
-     * subtitle is just the model (when known) or the medium type. */
-    char subtitle[28];
-    if(model)        snprintf(subtitle, sizeof(subtitle), "%s", model);
-    else if(med)     snprintf(subtitle, sizeof(subtitle), "%s", med);
-    else             subtitle[0] = 0;
-
-    const char* badge = "";
-    if(mt.encrypted) {
-        if(mt.decrypted_ok)  badge = "DEC";
-        else if(mt.have_key) badge = "BAD";
-        else                 badge = "ENC";
-    }
-    detail_canvas_set_header(app->detail_canvas, id_line, subtitle,
-                             mt.rssi, mt.telegram_count,
-                             mt.encrypted, badge);
+    push_header(app, &mt);
 
     DetailRow rows[16];
     size_t n = parse_rows(mt.text, rows, 16);
@@ -108,11 +119,44 @@ void wmbus_view_detail_enter(void* ctx) {
      * raw-bytes mode for forensics or RE work. */
     detail_canvas_set_raw(app->detail_canvas, mt.apdu, mt.apdu_len);
 
+    /* Live refresh from the GUI tick: by (M, ID), not by `selected`,
+     * because LRU eviction can hand this slot to another meter. */
+    app->detail_manuf   = mt.manuf;
+    app->detail_id      = mt.id;
+    app->last_shown_seq = app->telegram_seq;
+    app->on_detail_view = true;
+
     view_dispatcher_switch_to_view(app->view_dispatcher, WmbusViewDetailCanvas);
+}
+
+/* Called from the GUI tick when new telegrams arrived. Updates only the
+ * header and sparkline: the fields keep their entry snapshot, and their
+ * scroll position and the OK raw toggle stay where the user left them.
+ * If the meter was evicted the screen keeps its last frame. */
+void wmbus_view_detail_refresh(WmbusApp* app) {
+    if(!app->on_detail_view) return;
+
+    WmbusMeter mt;
+    bool found = false;
+    if(furi_mutex_acquire(app->lock, 50) == FuriStatusOk) {
+        for(size_t i = 0; i < app->meter_count; i++) {
+            if(app->meters[i].manuf == app->detail_manuf &&
+               app->meters[i].id    == app->detail_id) {
+                mt = app->meters[i];
+                found = true;
+                break;
+            }
+        }
+        furi_mutex_release(app->lock);
+    }
+    if(found) push_header(app, &mt);
 }
 
 bool wmbus_view_detail_event(void* ctx, SceneManagerEvent ev) {
     (void)ctx; (void)ev; return false;
 }
 
-void wmbus_view_detail_exit(void* ctx) { (void)ctx; }
+void wmbus_view_detail_exit(void* ctx) {
+    WmbusApp* app = ctx;
+    app->on_detail_view = false;
+}

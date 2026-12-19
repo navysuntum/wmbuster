@@ -7,6 +7,13 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-19
+
+### Added
+- Live RSSI sparkline of the last 32 packets in the meter detail header;
+  the dBm value moved to the second header line. The header and sparkline
+  update while the page is open.
+
 ## [1.2.0] — 2026-12-19
 
 ### Added
@@ -127,7 +134,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - SD logging of raw + parsed telegrams for offline analysis.
 - Custom canvas views for the meter list and per-meter detail page.
 
-[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/navysuntum/wmbuster/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/navysuntum/wmbuster/compare/v1.1.2...v1.2.0
 [1.1.2]: https://github.com/navysuntum/wmbuster/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/navysuntum/wmbuster/compare/v1.1.0...v1.1.1

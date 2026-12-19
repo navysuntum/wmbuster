@@ -1,6 +1,7 @@
 /* Detail canvas — pixel-perfect rendering of one meter's decoded fields.
  *
- *   y =  0..17   inverted header bar: id (bold) + RSSI, subtitle + badge
+ *   y =  0..17   inverted header bar: id (bold) + RSSI sparkline of the
+ *                last RSSI_HIST_LEN packets; subtitle + RSSI dBm + badge
  *                + packet count
  *   y = 18..63   list area, ~5 rows of 9 px each
  *
@@ -35,12 +36,20 @@
 #define DETAIL_RAW_BYTES_PER_ROW 8
 #define DETAIL_RAW_MAX_BYTES     256
 
+/* Sparkline box on header line 1, right-aligned: one 1-px bar per sample. */
+#define SPARK_W        RSSI_HIST_LEN
+#define SPARK_H        7
+#define SPARK_X        (128 - 2 - SPARK_W)
+#define SPARK_BASE_Y   8                 /* bottom pixel row of the bars */
+
 typedef struct {
     char     id_line[24];
     char     subtitle[28];
     int8_t   rssi;
     uint32_t telegram_count;
     bool     encrypted;
+    int8_t   rssi_hist[RSSI_HIST_LEN];   /* oldest first */
+    uint8_t  rssi_hist_len;
     char     badge[5];           /* "ENC", "DEC", "BAD" or empty           */
     DetailRow rows[DETAIL_MAX_ROWS];
     size_t   row_count;
@@ -58,6 +67,21 @@ struct DetailCanvas {
 
 /* ---------- Drawing ---------- */
 
+/* RSSI history as filled bars, newest at the right edge, so the line
+ * grows leftwards as packets arrive. Needs two samples to show a trend.
+ * Drawn in the current colour (white on the inverted header). */
+static void draw_sparkline(Canvas* c, const DetailModel* m) {
+    size_t n = m->rssi_hist_len;
+    if(n < 2) return;
+    uint8_t y[RSSI_HIST_LEN];
+    rssi_spark_scale(m->rssi_hist, n, SPARK_H, y);
+    int x0 = SPARK_X + SPARK_W - (int)n;
+    for(size_t i = 0; i < n; i++) {
+        int x = x0 + (int)i;
+        canvas_draw_line(c, x, SPARK_BASE_Y, x, SPARK_BASE_Y - y[i]);
+    }
+}
+
 static void draw_header(Canvas* c, const DetailModel* m) {
     canvas_set_color(c, ColorBlack);
     canvas_draw_box(c, 0, 0, 128, DETAIL_HEADER_H);
@@ -66,20 +90,19 @@ static void draw_header(Canvas* c, const DetailModel* m) {
     canvas_set_font(c, FontPrimary);
     canvas_draw_str(c, 2, 9, m->id_line);
 
-    /* RSSI on the right of the first line. */
-    char rssi[10];
-    snprintf(rssi, sizeof(rssi), "%ddBm", (int)m->rssi);
-    canvas_set_font(c, FontSecondary);
-    int rw = canvas_string_width(c, rssi);
-    canvas_draw_str(c, 128 - rw - 2, 9, rssi);
+    /* Sparkline on the right of the first line, unless an unusually
+     * long id would run into it. */
+    if(2 + (int)canvas_string_width(c, m->id_line) + 4 <= SPARK_X)
+        draw_sparkline(c, m);
 
-    /* Second line: subtitle + optional badge + packet count. */
-    char tail[24];
+    /* Second line: subtitle + RSSI + optional badge + packet count. */
+    canvas_set_font(c, FontSecondary);
+    char tail[32];
     if(m->badge[0])
-        snprintf(tail, sizeof(tail), "%s %lu pkt",
+        snprintf(tail, sizeof(tail), "%ddBm %s %lupkt", (int)m->rssi,
                  m->badge, (unsigned long)m->telegram_count);
     else
-        snprintf(tail, sizeof(tail), "%lu pkt",
+        snprintf(tail, sizeof(tail), "%ddBm %lupkt", (int)m->rssi,
                  (unsigned long)m->telegram_count);
     int tw = canvas_string_width(c, tail);
 
@@ -325,6 +348,20 @@ void detail_canvas_set_header(DetailCanvas* dc,
             } else {
                 m->badge[0] = 0;
             }
+        },
+        true);
+}
+
+void detail_canvas_set_rssi_history(DetailCanvas* dc, const int8_t* rssi, size_t n) {
+    if(!rssi) n = 0;
+    if(n > RSSI_HIST_LEN) {
+        rssi += n - RSSI_HIST_LEN;   /* keep the newest */
+        n = RSSI_HIST_LEN;
+    }
+    with_view_model(dc->view, DetailModel * m,
+        {
+            if(n) memcpy(m->rssi_hist, rssi, n);
+            m->rssi_hist_len = (uint8_t)n;
         },
         true);
 }
