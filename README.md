@@ -62,7 +62,7 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   Engelmann, Sontex, Zenner, Apator, GWF, BFW, and more.
 - **Custom canvas UI** — meter list with RSSI bar, packet counts, and a
   per-meter detail page with the parsed values, raw hex, frame stats and a
-  live RSSI sparkline of the last 32 packets (handy for aiming an antenna).
+  live RSSI sparkline of recent packets (handy for aiming an antenna).
 - **SD logging** — raw + parsed telegrams to `/ext/apps_data/wmbuster/` for
   offline analysis with `rtl_433` or `wmbusmeters`.
 

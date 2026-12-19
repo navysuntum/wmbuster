@@ -7,6 +7,14 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.3.1] — 2026-12-19
+
+### Changed
+- Detail header: the latest RSSI now sits at the right end of line 1, next
+  to the sparkline, which fills the space after the id. Line 2 keeps the
+  model name, cut with an ellipsis when it doesn't fit, and the packet
+  count. A dotted line marks the graph's place until the second packet.
+
 ## [1.3.0] — 2026-12-19
 
 ### Added
@@ -134,7 +142,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - SD logging of raw + parsed telegrams for offline analysis.
 - Custom canvas views for the meter list and per-meter detail page.
 
-[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/navysuntum/wmbuster/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/navysuntum/wmbuster/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/navysuntum/wmbuster/compare/v1.1.2...v1.2.0
 [1.1.2]: https://github.com/navysuntum/wmbuster/compare/v1.1.1...v1.1.2
