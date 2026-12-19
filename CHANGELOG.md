@@ -7,6 +7,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.3.3] — 2026-12-20
+
 ### Changed
 - Detail screen of a meter without a driver starts with a `Type` row:
   version, medium and CI byte in hex (`V=52 T=62 CI=A2`), so a screenshot
@@ -170,7 +172,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - SD logging of raw + parsed telegrams for offline analysis.
 - Custom canvas views for the meter list and per-meter detail page.
 
-[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.3.1...HEAD
+[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.3.3...HEAD
+[1.3.3]: https://github.com/navysuntum/wmbuster/compare/v1.3.2...v1.3.3
+[1.3.2]: https://github.com/navysuntum/wmbuster/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/navysuntum/wmbuster/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/navysuntum/wmbuster/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/navysuntum/wmbuster/compare/v1.1.2...v1.2.0
