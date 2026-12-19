@@ -17,7 +17,7 @@ src/drivers/
     ├── techem/         FHKV HCA, MK-Radio water, Compact V / Vario heat, smoke
     ├── qundis/         Qundis Q-Caloric / ista / Brunata HCA, Q-Water/Heat
     ├── diehl/          Hydrus, Sharky, Aerius, IZAR
-    ├── kamstrup/       MULTICAL, flowIQ, OmniPower, Kampress
+    ├── kamstrup/       MULTICAL, MULTICAL 21 / flowIQ, OmniPower, Kampress
     ├── sensus/         iPERL, PolluCom F, Spanner-Pollux
     ├── itron/          BM+M, Cyble, heat, gas
     ├── apator/         amiplus, 162/172, 08, ELF, OP-041A, Ultrimis, Aquastream, NA-1, HCA
@@ -101,8 +101,16 @@ Regression vectors are in `tests/test_izar.c`.
 
 ### Kamstrup
 
-MULTICAL, flowIQ and OmniPower telegrams are OMS-conformant once the link
-header is removed, so the generic walker handles them. The MULTICAL 21 short
-telegram (CI 0x78/0x79) packs two fixed fields into a compact frame and has
-no dedicated decoder yet; wmbusmeters' `src/driver_multical21.cc` is the
-reference for a port.
+MULTICAL (heat), the remaining flowIQ versions and OmniPower telegrams are
+OMS-conformant once the link header is removed, so the generic walker handles
+them.
+
+MULTICAL 21, flowIQ 2200 and KWM 2230/3230 (`multical21.c`) send an ELL frame
+(CI 0x8D) encrypted with AES-128-CTR; `wmbus_app.c` decrypts it with the key
+from `keys.csv` and checks the ELL payload CRC. The inner frame is either a
+full frame (CI 0x78) or a compact frame (CI 0x79) that carries only data:
+its first two bytes are the CRC-16/EN-13757 of the DIF/VIF template, which
+the driver looks up among the nine templates from wmbusmeters'
+`drivers/src/kamwater.xmq`. An unknown signature shows `Compact  format
+XXXX` instead of values; adding the template from a full frame of that meter
+fixes it. Regression vectors are in `tests/test_kamstrup.c`.

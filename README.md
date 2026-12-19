@@ -54,8 +54,9 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   Volume, Mass, Power, Volume flow, Mass flow, Flow / Return / External
   temperatures, Temperature difference, Pressure, On-time, Operating time,
   Date, DateTime, HCA units, Fabrication number, Bus address.
-- **AES-128 mode 5 decryption** — drop a `keys.csv` on the SD card and
-  encrypted meters automatically decrypt to readable rows.
+- **AES-128 decryption** — OMS mode 5 (CBC) and ELL AES-CTR (Kamstrup
+  MULTICAL 21 / flowIQ). Drop a `keys.csv` on the SD card and encrypted
+  meters automatically decrypt to readable rows.
 - **Manufacturer drivers** — Techem (HCA / heat / water / smoke), Kamstrup,
   Diehl / Hydrometer / Sappel / IZAR, Qundis / ista / Brunata, BMeters,
   Engelmann, Sontex, Zenner, Apator, GWF, BFW, and more.
@@ -109,10 +110,12 @@ Host-side regression tests (no Flipper required):
 make -C tests check
 ```
 
-## Decryption (AES-128 mode 5)
+## Decryption (AES-128)
 
 Newer EU meters (Techem v0x6A, Kamstrup MULTICAL, etc.) ship with AES-128
-enabled. Operators are not legally required to give you the key for the radio
+enabled: OMS security mode 5 (AES-CBC) or, on Kamstrup MULTICAL 21 /
+flowIQ, AES-CTR in the extended link layer (CI 0x8D). Both use the same
+key file. Operators are not legally required to give you the key for the radio
 interface; some hand it over on request, but getting it is up to you. Drop a
 CSV on the SD card at:
 
@@ -173,7 +176,7 @@ wmbuster/
 ├── application.fam      # ufbt manifest
 ├── src/
 │   ├── app/             # entry point, settings, meter table, key store, SD logger
-│   ├── protocol/        # EN 13757: 3-of-6, Manchester, CRC, link, DIF/VIF, AES
+│   ├── protocol/        # EN 13757: 3-of-6, Manchester, CRC, link, ELL, DIF/VIF, AES
 │   ├── radio/           # CC1101 worker, FIFO drain, internal/external selection
 │   ├── ui/              # scenes and canvas views
 │   └── drivers/
@@ -227,11 +230,7 @@ driver walkthrough and the PR checklist.
 
 ## Roadmap
 
-- Dedicated decoders for frames that still fall back to the OMS walker
-  (e.g. Kamstrup MULTICAL 21 compact frames).
-- In-app key-fingerprint search (paste a hex, find which meter uses it).
 - RSSI history sparkline per meter on the detail page.
-- Translations.
 
 US protocols (Itron ERT, Neptune R900, etc.) are **out of scope** — they
 are different radio stacks. A separate sister-app would be the right

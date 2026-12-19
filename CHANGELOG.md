@@ -7,6 +7,20 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Added
+- Kamstrup MULTICAL 21, flowIQ 2200 and KWM 2230/3230 decoder: full and
+  compact frames (total, target, status with durations, flow,
+  temperatures).
+- Extended link layer (CI 0x8C/0x8D) with AES-128-CTR decryption, using the
+  same `keys.csv`.
+
+### Fixed
+- AES-128 mode 5 decryption never succeeded on the device: the hardware
+  crypto engine only takes AES-256 keys. Decryption now uses a software
+  AES-128, and the mode-5 IV is built per EN 13757-7 (AccessNo x 8).
+- Compact frames (CI 0x79) from meters without a dedicated driver are shown
+  as a hex dump instead of being misread by the generic DIF/VIF walker.
+
 ### Changed
 - Sources moved under `src/`, grouped by layer: `app/`, `protocol/`,
   `radio/` (was `subghz/`), `ui/` (was `views/`), `drivers/`. The icon moved
