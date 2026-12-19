@@ -36,7 +36,7 @@ static size_t decode_na1(uint16_t m, uint8_t v, uint8_t med,
 }
 
 static const WmbusMVT k_mvt[] = {
-    {"APA", 0x07, 0x14},
+    {"APA", 0x14, 0x07},
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_apator_na1 = {

@@ -429,6 +429,7 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
                 .manuf = link.M, .version = link.version, .medium = link.medium,
                 .ci    = ci,      .id     = link.id,
                 .apdu  = plain,   .apdu_len = plain_len,
+                .a_raw = link.a_raw,
             };
             wmbus_engine_decode_ctx(&ctx, app->last_text, sizeof(app->last_text));
         }

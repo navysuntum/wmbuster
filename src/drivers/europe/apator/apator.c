@@ -58,7 +58,7 @@ const WmbusDriver wmbus_drv_apator_08 = {
     .mvt = k_mvt_a08, .decode = NULL,
 };
 
-/* MBUS-NA1 / NA-1 water — the (APA, 0x07, 0x14) tuple now lives in
+/* MBUS-NA1 / NA-1 water — the (APA, 0x14, 0x07) tuple now lives in
  * `apator_na1.c` which carries the real "needs key" decoder. The
  * (APA, 0x15, 0x07) tuple stays here as an OMS-walker fallback for the
  * non-encrypted variant of the meter. */

@@ -11,6 +11,9 @@ test_link: $(SRC)
 
 IZAR_SRC = test_izar.c \
            ../src/drivers/europe/diehl/izar.c \
+           ../src/drivers/europe/diehl/diehl.c \
+           ../src/drivers/europe/apator/apator_na1.c \
+           ../src/drivers/europe/misc/misc.c \
            ../src/drivers/engine/driver.c \
            ../src/protocol/wmbus_link.c \
            ../src/protocol/wmbus_manuf.c \

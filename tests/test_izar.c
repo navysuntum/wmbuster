@@ -1,22 +1,43 @@
-/* Host-side regression test for the Diehl IZAR / PRIOS driver.
+/* Host-side regression test for Diehl IZAR / PRIOS routing and decoding.
  *
- * Reproduces the wmbusmeters test cases (`wmbusmeters/src/driver_izar.cc`
- * footer comments) and asserts the same total_m3 values come out.
- * Build with `make -C tests check_izar`. */
+ * Every frame goes through `wmbus_link_parse` (which re-reads the Diehl
+ * A field) and the registry lookup in `wmbus_engine_decode_ctx`, so a
+ * transposed (M, V, T) row or a missing address transform fails here.
+ *
+ * Telegrams are the public wmbusmeters reference telegrams from
+ * `drivers/src/izarv2.xmq` (upstream `mvt = MFCT,VER,TYPE`) and
+ * `drivers/src/apatorna1.xmq`, plus synthetic frames with zeroed IDs.
+ * Expected IDs and totals are the upstream `json` values.
+ * Build with `make -C tests test_izar`. */
 
 #include "../src/drivers/engine/driver.h"
 #include "../src/protocol/wmbus_link.h"
-#include "../src/protocol/wmbus_manuf.h"
 
 #include <stdio.h>
 #include <string.h>
-#include <stdlib.h>
-#include <assert.h>
 
 extern const WmbusDriver wmbus_drv_diehl_izar;
+extern const WmbusDriver wmbus_drv_apator_na1;
+extern const WmbusDriver wmbus_drv_diehl_hydrus;
+extern const WmbusDriver wmbus_drv_diehl_sharky;
+extern const WmbusDriver wmbus_drv_diehl_aerius;
+extern const WmbusDriver wmbus_drv_diehl_water;
+extern const WmbusDriver wmbus_drv_sappel;
+extern const WmbusDriver wmbus_drv_hydrometer;
 
-const WmbusDriver* const wmbus_engine_registry[] = { &wmbus_drv_diehl_izar };
-const size_t wmbus_engine_registry_len = 1;
+/* Same relative order as src/drivers/engine/registry.c. */
+const WmbusDriver* const wmbus_engine_registry[] = {
+    &wmbus_drv_diehl_izar,
+    &wmbus_drv_apator_na1,
+    &wmbus_drv_diehl_hydrus,
+    &wmbus_drv_diehl_sharky,
+    &wmbus_drv_diehl_aerius,
+    &wmbus_drv_diehl_water,
+    &wmbus_drv_sappel,
+    &wmbus_drv_hydrometer,
+};
+const size_t wmbus_engine_registry_len =
+    sizeof(wmbus_engine_registry) / sizeof(wmbus_engine_registry[0]);
 
 static int hex2nyb(char c) {
     if(c >= '0' && c <= '9') return c - '0';
@@ -35,53 +56,106 @@ static size_t hex2bin(const char* s, uint8_t* out, size_t cap) {
     return n;
 }
 
-static void run(const char* name, const char* hex, const char* must_contain) {
+/* Parse `hex`, check the A field as read (id, version, medium), decode
+ * it through the registry and check that `want` (if set) is present. */
+static int run(const char* name, const char* hex,
+               uint32_t id, uint8_t version, uint8_t medium,
+               const char* const* want) {
     uint8_t fr[300];
-    size_t  flen = hex2bin(hex, fr, sizeof(fr));
+    size_t flen = hex2bin(hex, fr, sizeof(fr));
     WmbusLinkFrame link;
     if(!wmbus_link_parse(fr, flen, &link)) {
-        fprintf(stderr, "%s: link parse failed\n", name);
-        exit(1);
+        printf("FAIL %s: link parse failed\n", name);
+        return 1;
+    }
+    int fail = 0;
+    if(link.id != id || link.version != version || link.medium != medium) {
+        printf("FAIL %s: read ID=%08X V=%02X T=%02X, want ID=%08X V=%02X T=%02X\n",
+               name, (unsigned)link.id, link.version, link.medium,
+               (unsigned)id, version, medium);
+        fail = 1;
     }
     WmbusDecodeCtx ctx = {
         .manuf = link.M, .version = link.version, .medium = link.medium,
         .ci = link.ci, .id = link.id,
         .apdu = link.apdu, .apdu_len = link.apdu_len,
+        .a_raw = link.a_raw,
     };
-    char out[1024];
-    size_t n = wmbus_drv_diehl_izar.decode_ex(&ctx, out, sizeof(out));
-    out[n < sizeof(out) ? n : sizeof(out) - 1] = 0;
-
-    char mc[4]; wmbus_manuf_decode(link.M, mc);
-    printf("--- %s [M=%s V=%02X T=%02X CI=%02X ID=%08X] ---\n%s\n",
-           name, mc, link.version, link.medium, link.ci, (unsigned)link.id, out);
-
-    if(must_contain && !strstr(out, must_contain)) {
-        fprintf(stderr, "%s: missing expected substring '%s'\n",
-                name, must_contain);
-        exit(1);
+    char out[1024] = {0};
+    wmbus_engine_decode_ctx(&ctx, out, sizeof(out));
+    for(; want && *want; want++) {
+        if(!strstr(out, *want)) {
+            printf("FAIL %s: missing '%s'\n", name, *want);
+            fail = 1;
+        }
     }
+    printf("%s %s\n", fail ? "FAIL" : "ok  ", name);
+    if(fail) printf("%s\n", out);
+    return fail;
 }
 
 int main(void) {
-    /* Tests lifted verbatim from driver_izar.cc — telegram + expected
-     * total_m3 substring. wmbusmeters's "NOKEY" tests use the public
-     * default keys, which is exactly what our default-key path tries. */
-    run("IzarWater",
-        "1944304C72242421D401A2 013D4013DD8B46A4999C1293E582CC",
-        "3.488 m3");
-    run("IzarWater3",
-        "1944A5117807791948 20A1 21170013355F8EDB2D03C6912B1E37",
-        "4.366 m3");
-    run("IzarWater4",
-        "1944304c9c5824210c04 a3 63140013716577ec59e8663ab0d31c",
-        "38.944 m3");
-    run("IzarWater5",
-        "1944304CDEFFE420CC01 A2 63120013258F907B0AFF12529AC33B",
-        "159.832 m3");
-    run("IzarWater6",
-        "194424238607750350 48 A251520015BEB6B2E1ED623A18FC74A5",
-        "521.602 m3");
-    printf("\nAll IZAR tests passed.\n");
-    return 0;
+    int fails = 0;
+
+    /* SAP PRIOS (CI 0xA2): the A field is read as V 0x00, T 0x07 and the
+     * ID is unchanged. Prefix C19UA is upstream's `prefix`. */
+    fails += run("izar SAP,00,07",
+        "1944304C72242421D401A2_013D4013DD8B46A4999C1293E582CC",
+        0x21242472, 0x00, 0x07,
+        (const char* const[]){ "Diehl IZAR water\n", "Total 3.488 m3",
+                               "Prefix C19UA", NULL });
+
+    /* DME PRIOS: Ver and Type are sent before the ID (DME,78,07). */
+    fails += run("izar DME,78,07 long",
+        "2944A511780729662366A20118001378D3B3DB8CEDD77731F25832AAF3DA8CADF9774EA673172E8C61F2",
+        0x66236629, 0x78, 0x07,
+        (const char* const[]){ "Diehl IZAR water\n", "Total 16.760 m3",
+                               "Prev mon 11.840 m3", NULL });
+
+    fails += run("izar DME,78,07 CI A1",
+        "1944A511780779194820A1_21170013355F8EDB2D03C6912B1E37",
+        0x20481979, 0x78, 0x07,
+        (const char* const[]){ "Diehl IZAR water\n", "Total 4.366 m3", NULL });
+
+    fails += run("izar SAP CI A3",
+        "1944304c9c5824210c04a363140013716577ec59e8663ab0d31c",
+        0x2124589C, 0x00, 0x07,
+        (const char* const[]){ "Diehl IZAR water\n", "Total 38.944 m3",
+                               "Prefix H19CA", NULL });
+
+    fails += run("izar SAP second key",
+        "1944304CDEFFE420CC01A2_63120013258F907B0AFF12529AC33B",
+        0x20E4FFDE, 0x00, 0x07,
+        (const char* const[]){ "Diehl IZAR water\n", "Total 159.832 m3",
+                               "Prefix C15SA", NULL });
+
+    /* HYD PRIOS (HYD,86,07). */
+    fails += run("izar HYD,86,07",
+        "19442423860775035048A251520015BEB6B2E1ED623A18FC74A5",
+        0x48500375, 0x86, 0x07,
+        (const char* const[]){ "Diehl IZAR water\n", "Total 521.602 m3", NULL });
+
+    /* Synthetic: a DME OMS frame (CI 0x7A, configuration word bit 12
+     * clear) keeps its standard A field and reaches Hydrus. */
+    fails += run("DME OMS not re-read",
+        "0E44A511" "00000000" "7007" "7A" "00000000",
+        0x00000000, 0x70, 0x07,
+        (const char* const[]){ "Diehl Hydrus water\n", NULL });
+
+    /* Synthetic: CI 0x7A with configuration word bit 12 set (AccessNo,
+     * Status, then CW 0x1000 little-endian) is REAL_DATA upstream: Ver and
+     * Type come first. */
+    fails += run("DME REAL_DATA re-read",
+        "0E44A511" "7007" "00000000" "7A" "00000010",
+        0x00000000, 0x70, 0x07,
+        (const char* const[]){ "Diehl Hydrus water\n", NULL });
+
+    /* apatorna1.xmq: APA,14,07 (version 0x14, water). */
+    fails += run("apator na1 APA,14,07",
+        "1C440106813591041407A0B000266A705474DDB80D9A0EB9AE2EF29D96",
+        0x04913581, 0x14, 0x07,
+        (const char* const[]){ "Apator NA-1 water\n", NULL });
+
+    printf("%s: %d failure(s)\n", fails ? "FAIL" : "PASS", fails);
+    return fails ? 1 : 0;
 }

@@ -13,6 +13,14 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   identifies the device. The header alone showed only "Unknown".
 - The `Repo` row is gone from the hex dump of undecoded frames.
 
+### Fixed
+- Diehl IZAR / PRIOS water meters (DME, HYD and SAP) now reach their
+  decoder. Their (M, V, T) rows had version and medium swapped, and Diehl
+  PRIOS frames send the address field in a different order, which the app
+  did not read. The meter list also shows the right meter ID for them.
+- Apator NA-1 water meters are named again: their (M, V, T) row had
+  version and medium swapped.
+
 ## [1.3.2] — 2026-12-19
 
 ### Fixed

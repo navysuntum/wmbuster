@@ -19,8 +19,7 @@ static const WmbusMVT k_mvt_hydrus[] = {
     {"HYD", 0x24, 0x07},
     {"HYD", 0x8B, 0x06},
     {"HYD", 0x8B, 0x07},
-    /* Note: (HYD,0x07,0x85) and (HYD,0x07,0x86) used to live here but
-     * upstream wmbusmeters claims them for IZAR/PRIOS — see izar.c. */
+    /* HYD,85,07 and HYD,86,07 are IZAR (PRIOS), see izar.c. */
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_diehl_hydrus = {

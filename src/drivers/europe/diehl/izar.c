@@ -97,18 +97,33 @@ static bool prios_decrypt(uint32_t seed,
 
 /* Build the seed-mix word from the link header + first 3 APDU bytes,
  * mirroring `decodeDiehlLfsr` exactly. */
+/* The A field as sent on air (wmbusmeters `origin[4..9]`): the link
+ * parser re-reads Diehl A fields, so ID/Ver/Type in the context are not
+ * the bytes the seed was built from. Without `a_raw` (legacy callers),
+ * rebuild them from the context. */
+static void origin_a(const WmbusDecodeCtx* c, uint8_t a[6]) {
+    if(c->a_raw) {
+        memcpy(a, c->a_raw, 6);
+        return;
+    }
+    a[0] = (uint8_t)(c->id);
+    a[1] = (uint8_t)(c->id >> 8);
+    a[2] = (uint8_t)(c->id >> 16);
+    a[3] = (uint8_t)(c->id >> 24);
+    a[4] = c->version;
+    a[5] = c->medium;
+}
+
 static uint32_t prios_seed(uint32_t base_key,
                            const WmbusDecodeCtx* c) {
-    uint8_t id0 = (uint8_t)(c->id);
-    uint8_t id1 = (uint8_t)(c->id >> 8);
-    uint8_t id2 = (uint8_t)(c->id >> 16);
-    uint8_t id3 = (uint8_t)(c->id >> 24);
+    uint8_t a[6];
+    origin_a(c, a);
     uint8_t m_lsb = (uint8_t)(c->manuf);
     uint8_t m_msb = (uint8_t)(c->manuf >> 8);
 
     uint32_t key = base_key;
-    key ^= u32be(m_lsb, m_msb, id0, id1);
-    key ^= u32be(id2, id3, c->version, c->medium);
+    key ^= u32be(m_lsb, m_msb, a[0], a[1]);
+    key ^= u32be(a[2], a[3], a[4], a[5]);
     key ^= u32be(c->ci, c->apdu[0], c->apdu[1], c->apdu[2]);
     return key;
 }
@@ -139,16 +154,12 @@ static size_t row(char* o, size_t cap, size_t pos,
  * the parsed context — see the file header comment for the field map. */
 static size_t render_sap_prefix(char* o, size_t cap, size_t pos,
                                 const WmbusDecodeCtx* c) {
-    uint8_t id0 = (uint8_t)(c->id);
-    uint8_t id1 = (uint8_t)(c->id >> 8);
-    uint8_t id2 = (uint8_t)(c->id >> 16);
-    uint8_t id3 = (uint8_t)(c->id >> 24);
-
-    /* origin[4..7] = id0,id1,id2,id3 (LE on wire) */
-    uint8_t o7 = id3;
-    uint8_t o6 = id2;
-    uint8_t o5 = id1;
-    uint8_t o4 = id0;
+    /* origin[4..9]: ID (LE on wire), then the Ver and Type bytes, which
+     * SAP uses for letters instead of a version and device type. */
+    uint8_t a[6];
+    origin_a(c, a);
+    uint8_t o4 = a[0], o5 = a[1], o6 = a[2], o7 = a[3];
+    uint8_t o8 = a[4], o9 = a[5];
 
     /* Decimal value as wmbusmeters computes it: (o7 & 0x03)<<24 | o6<<16
      * | o5<<8 | o4. Rendered to 8 digits with leading zeros. */
@@ -164,9 +175,9 @@ static size_t render_sap_prefix(char* o, size_t cap, size_t pos,
     char serial[8] = {0};
     memcpy(serial, digits + 2, 6);
 
-    char supplier = '@' + (uint8_t)(((c->medium & 0x0F) << 1) | (c->version >> 7));
-    char meter_t  = '@' + (uint8_t)((c->version & 0x7C) >> 2);
-    char diameter = '@' + (uint8_t)(((c->version & 0x03) << 3) | (o7 >> 5));
+    char supplier = '@' + (uint8_t)(((o9 & 0x0F) << 1) | (o8 >> 7));
+    char meter_t  = '@' + (uint8_t)((o8 & 0x7C) >> 2);
+    char diameter = '@' + (uint8_t)(((o8 & 0x03) << 3) | (o7 >> 5));
 
     char prefix[12];
     snprintf(prefix, sizeof(prefix), "%c%02d%c%c", supplier, yy, meter_t, diameter);
@@ -318,19 +329,22 @@ static size_t decode_izar_ex(const WmbusDecodeCtx* ctx,
     return pos;
 }
 
-/* MVT triples taken directly from `wmbusmeters/src/driver_izar.cc`.
- * Note: (HYD,0x07,0x85) and (HYD,0x07,0x86) are claimed by both the IZAR
- * and the generic Hydrus driver in upstream — putting IZAR earlier in
- * the registry gives it priority, since PRIOS decoding produces real
- * fields where the OMS walker would only see noise. */
+/* MVT triples from `wmbusmeters/drivers/src/izarv2.xmq` (`mvt = MFCT,
+ * VER,TYPE`, the same order as WmbusMVT). They match the A field after
+ * `wmbus_link_parse` has re-read it the Diehl way: PRIOS frames send Ver
+ * and Type before the ID, and SAP PRIOS frames are read as Ver 0x00,
+ * Type 0x07. IZAR sits before the Diehl OMS drivers in the registry.
+ *
+ * Upstream also lists SAP,*,15 and SAP,*,04. A SAP PRIOS frame is always
+ * read as Type 0x07, so those rows could only match SAP frames that are
+ * not PRIOS, such as an OMS Sharky (SAP,01,04), and PRIOS decoding of
+ * those would fail. They are left out. */
 static const WmbusMVT k_mvt_izar[] = {
-    {"HYD", 0x07, 0x85},
-    {"HYD", 0x07, 0x86},
-    {"DME", 0x06, 0x78},
-    {"DME", 0x07, 0x78},
-    {"SAP", 0x15, 0xFF},
-    {"SAP", 0x04, 0xFF},
-    {"SAP", 0x07, 0x00},
+    {"HYD", 0x85, 0x07},
+    {"HYD", 0x86, 0x07},
+    {"DME", 0x78, 0x07},
+    {"DME", 0x78, 0x06},
+    {"SAP", 0x00, 0x07},
     { {0}, 0, 0 }
 };
 

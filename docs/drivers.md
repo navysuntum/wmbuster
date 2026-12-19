@@ -109,7 +109,15 @@ Hydrus, Sharky and Aerius send OMS-conformant payloads and are plain
 descriptors in `diehl/diehl.c`. **IZAR** scrambles its payload with a 32-bit
 LFSR keystream (PRIOS); `diehl/izar.c` is a port of wmbusmeters'
 `src/driver_izar.cc` and decodes meters that use the two public default keys.
-Regression vectors are in `tests/test_izar.c`.
+Diehl-group frames (DME, EWT, HYD, SAP, SPL) may code the address field
+differently. `wmbus_link_parse` re-reads it as wmbusmeters
+`transformDiehlAddress` does: PRIOS frames (CI 0xA0..0xA7, 0xB1..0xB3),
+alarms (CI 0x71) and CI 0x7A frames with bit 12 of the configuration word
+send version and medium before the 4-byte ID; SAP PRIOS frames are read as
+version 0x00, medium 0x07. `id`, `version` and `medium` are the re-read
+values; `a_raw` keeps the bytes as sent, which the PRIOS seed needs.
+`tests/test_izar.c` routes the upstream `izarv2.xmq` telegrams through the
+parser and the registry.
 
 ### Kamstrup
 

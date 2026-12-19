@@ -68,6 +68,9 @@ typedef struct {
     uint32_t       id;        /* link-header A field, little-endian       */
     const uint8_t* apdu;
     size_t         apdu_len;
+    /* The 6 A-field bytes as received (WmbusLinkFrame.a_raw), or NULL.
+     * Differs from id/version/medium only for re-read Diehl frames. */
+    const uint8_t* a_raw;
 } WmbusDecodeCtx;
 
 typedef size_t (*WmbusDecodeExFn)(const WmbusDecodeCtx* ctx,

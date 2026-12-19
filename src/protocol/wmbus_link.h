@@ -42,7 +42,26 @@ typedef struct {
     uint8_t  ell_acc;
     uint8_t  ell_sn[4];    /* wire order, 0x8D only */
     uint8_t  ell_sec;      /* SN bits 29..31: 0 none, 1 AES-128-CTR */
+
+    /* The A field as received: ID (4, wire order), Ver, Type. `id`,
+     * `version` and `medium` above are the same bytes, except for Diehl
+     * frames whose A field is coded differently (see
+     * `diehl_transform`); PRIOS seeding needs the bytes as sent. */
+    uint8_t  a_raw[6];
+    uint8_t  diehl_transform; /* WmbusDiehlTransform */
 } WmbusLinkFrame;
+
+/* How a Diehl-group frame's A field was re-read, after wmbusmeters
+ * `transformDiehlAddress` (src/manufacturer_specificities.cc). */
+typedef enum {
+    WmbusDiehlNone = 0,
+    /* PRIOS, PRIOS_SCR and REAL_DATA frames: Ver and Type are sent first,
+     * then the 4-byte ID. */
+    WmbusDiehlSwap,
+    /* SAP-branded PRIOS: Ver and Type hold part of a 5-byte serial;
+     * the device is a water meter, read as Ver 0x00, Type 0x07. */
+    WmbusDiehlSapPrios,
+} WmbusDiehlTransform;
 
 /* `enc_mode` marker for ELL AES-CTR. Outside the 5-bit range of OMS
  * security modes, so it never collides with a TPL configuration word. */
