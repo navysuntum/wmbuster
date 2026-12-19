@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+input="$(cat)"
+printf '%s\n' "$input" | sh scripts/hooks/git-guard.sh pre-push
+# A push that only deletes remote branches needs no build.
+if printf '%s\n' "$input" | awk 'NF && $2 !~ /^0+$/ { found = 1 } END { exit !found }'; then
+    sh scripts/hooks/run-check.sh full
+fi

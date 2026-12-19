@@ -1,0 +1,4 @@
+#!/bin/sh
+set -e
+sh scripts/hooks/git-guard.sh pre-commit
+sh scripts/hooks/run-check.sh tests

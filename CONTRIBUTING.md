@@ -9,6 +9,8 @@ Contributions are welcome: bug reports, driver ports, UI fixes, docs.
 2. **Follow the existing style**: 4-space indent in C, tabs in `Makefile`, no
    Doxygen, comments explain *why* rather than *what*.
 3. **Run** `make -C tests check && ufbt` locally; both must pass.
+   `git config core.hooksPath .githooks` runs the tests before every commit
+   and both checks before every push.
 4. **Never commit real AES keys, real meter IDs, or decrypted captures of
    meters that are not yours.** PRs that contain them are force-pushed clean.
    Use the public wmbusmeters reference telegrams or a synthetic frame

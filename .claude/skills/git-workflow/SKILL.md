@@ -1,0 +1,53 @@
+---
+name: git-workflow
+description: Rules for branch names, commits, pushes, updating a branch and handing it to the owner. Use when you create a branch, commit, push, rebase or report finished work.
+allowed-tools: Bash(git status), Bash(git status *), Bash(git diff *), Bash(git log *), Bash(git rev-parse *), Bash(git switch *), Bash(git pull *), Bash(git rebase *), Bash(git add *), Bash(git commit *), Bash(git push), Bash(git push *), Bash(git branch *)
+---
+
+# Git workflow
+
+## Hard limits
+
+- Never commit on `main`, never push to `main`, never merge into `main`. Git hooks refuse it for agents.
+- No pull requests.
+- Force push only as `--force-with-lease`, only to your own task branch.
+- Never create or push tags (the `release` skill hands tagging to the owner).
+
+## Branch names
+
+- `<type>/<topic>`; `topic`: 1–3 lowercase English words, kebab-case.
+- Examples: `feat/kamstrup-mc21`, `fix/s1-sync`, `docs/drivers`.
+- One branch per task; never reuse a merged branch.
+
+## Commits
+
+- Format: `<type>: <imperative summary, lowercase, no period, ≤ 72 chars>`; optional body with the why. A driver commit: `drivers/<manufacturer>: add <product>`.
+- Types: `feat`, `fix`, `refactor`, `test`, `docs`, `chore`, `ci`.
+- English. End with the harness's `Co-Authored-By` trailer.
+- Commit only when the owner asked or the task includes it.
+
+## Push
+
+- Push only when the owner asks. First push: `git push -u origin <branch>`.
+
+## Update a branch
+
+- `git pull --rebase origin main`.
+- Already pushed → `git push --force-with-lease`.
+
+## Hand-off
+
+Report:
+
+1. Branch.
+2. What was checked: `make -C tests check`, `ufbt` (or that it is not installed), hardware test or not.
+3. Proposed squash commit message (format above).
+4. Commands for the owner:
+   ```sh
+   git switch main && git pull --ff-only
+   git merge --squash <branch>
+   git commit -m "<squash message>"
+   git push
+   git branch -D <branch>   # plus `git push origin --delete <branch>` if it was pushed
+   ```
+5. Docs checked (CLAUDE.md rule): what was updated or deleted, or «no doc changes needed».

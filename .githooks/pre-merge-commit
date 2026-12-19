@@ -1,0 +1,2 @@
+#!/bin/sh
+exec sh scripts/hooks/git-guard.sh pre-merge-commit

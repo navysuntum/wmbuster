@@ -25,3 +25,5 @@ tests/test_link
 tests/test_apator_hca
 tests/test_*.o
 
+# Claude Code hook state (Stop-hook green marker, failure counter)
+.cache/
