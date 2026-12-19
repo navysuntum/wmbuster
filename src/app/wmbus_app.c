@@ -23,6 +23,7 @@
 #include <lib/subghz/devices/devices.h>
 
 #include "../protocol/wmbus_link.h"
+#include "../protocol/wmbus_ell.h"
 #include "../protocol/wmbus_app_layer.h"
 #include "../protocol/wmbus_manuf.h"
 #include "../protocol/wmbus_medium.h"
@@ -350,6 +351,32 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
             }
         }
     }
+
+    /* Extended Link Layer (CI 0x8C/0x8D, e.g. Kamstrup MULTICAL 21):
+     * strip the ELL header, decrypt AES-CTR when the SN says so, check
+     * the payload CRC. The inner CI (0x78 full / 0x79 compact) then
+     * routes the payload to the manufacturer driver. */
+    uint8_t ci = link.ci;
+    bool ell_ok = false;
+    if(link.is_ell) {
+        static uint8_t s_ell[WMBUS_MAX_FRAME];
+        uint8_t key[16];
+        bool want_key = (link.enc_mode == WMBUS_ENC_ELL_CTR);
+        if(want_key && app->key_store && app->settings.auto_decrypt)
+            key_found = key_store_lookup(app->key_store, link.M, link.id, key);
+        const uint8_t* inner = NULL;
+        size_t inner_len = 0;
+        if((!want_key || key_found) &&
+           wmbus_ell_unwrap(&link, key_found ? key : NULL,
+                            s_ell, sizeof(s_ell), &inner, &inner_len)) {
+            ell_ok = true;
+            dec_ok = want_key;
+            ci = inner[0];
+            plain = inner + 1;
+            plain_len = inner_len - 1;
+        }
+        memset(key, 0, sizeof(key));
+    }
     mt->have_key = key_found;
     mt->decrypted_ok = dec_ok;
 
@@ -371,8 +398,10 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
      * fields. */
     const WmbusDriver* drv = wmbus_engine_find(link.M, link.version, link.medium);
     bool ci_is_oms = false;
-    switch(link.ci) {
-    case 0x72: case 0x7A: case 0x78: case 0x79:
+    /* 0x79 (compact frame) carries data without DIF/VIF: only a driver
+     * that knows the template can decode it, never the generic walker. */
+    switch(ci) {
+    case 0x72: case 0x7A: case 0x78:
     case 0x69: case 0x6B: case 0x6F: case 0x73:
     case 0x8A: case 0x8B:
     case 0x53: case 0x5A: case 0x5B:
@@ -383,17 +412,23 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
     app->last_text[0] = 0;
     if(link.enc_mode != 0 && !dec_ok) {
         /* Honest status line — never fabricate values for locked meters. */
+        char mode[12];
+        if(link.enc_mode == WMBUS_ENC_ELL_CTR)
+            snprintf(mode, sizeof(mode), "ELL CTR");
+        else
+            snprintf(mode, sizeof(mode), "mode %u", link.enc_mode);
         if(!key_found) {
             snprintf(app->last_text, sizeof(app->last_text),
-                     "Locked (mode %u)\nNo key on file\nAdd to keys.csv\n",
-                     link.enc_mode);
+                     "Locked (%s)\nNo key on file\nAdd to keys.csv\n", mode);
         } else {
             snprintf(app->last_text, sizeof(app->last_text),
-                     "Locked (mode %u)\nKey found, decrypt failed\nWrong key?\n",
-                     link.enc_mode);
+                     "Locked (%s)\nKey found, decrypt failed\nWrong key?\n", mode);
         }
+    } else if(link.is_ell && !ell_ok) {
+        snprintf(app->last_text, sizeof(app->last_text),
+                 "Bad ELL frame\nCRC  mismatch\n");
     } else if(plain && plain_len) {
-        if(dec_ok) {
+        if(dec_ok && !ell_ok) {
             /* Decrypted payload is OMS-standard by definition; manufacturer
              * drivers only apply to legacy unencrypted compact frames. */
             char* o = app->last_text;
@@ -428,7 +463,7 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
             size_t cap = sizeof(app->last_text);
             size_t pos = (size_t)snprintf(o, cap, "%s %s CI=%02X\n",
                                           code, wmbus_medium_str(link.medium),
-                                          link.ci);
+                                          ci);
             pos += (size_t)snprintf(o + pos, cap - pos,
                                     "Bytes  %u\n"
                                     "Status  proprietary\n"
@@ -454,7 +489,7 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
              * else (see wmbus_engine_decode_ctx). */
             WmbusDecodeCtx ctx = {
                 .manuf = link.M, .version = link.version, .medium = link.medium,
-                .ci    = link.ci, .id     = link.id,
+                .ci    = ci,      .id     = link.id,
                 .apdu  = plain,   .apdu_len = plain_len,
             };
             wmbus_engine_decode_ctx(&ctx, app->last_text, sizeof(app->last_text));
@@ -464,7 +499,7 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
     /* Snapshot APDU + decoded text into the matching meter row so the
      * Detail view always shows data for the meter the user picked, not
      * whichever meter happened to transmit most recently. */
-    mt->ci = link.ci;
+    mt->ci = ci;
     {
         size_t n = plain_len > sizeof(mt->apdu) ? sizeof(mt->apdu) : plain_len;
         if(plain && n) memcpy(mt->apdu, plain, n);

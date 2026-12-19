@@ -28,9 +28,25 @@ typedef struct {
     size_t apdu_len;
 
     /* Encryption flags decoded from CI / configuration word, when present. */
-    uint8_t  enc_mode;   /* 0 = none, 5 = AES-128-CBC w/ static IV, 7 = AES-CTR */
+    uint8_t  enc_mode;   /* 0 = none, 5 = AES-128-CBC w/ static IV,
+                          * WMBUS_ENC_ELL_CTR = ELL AES-128-CTR */
     uint16_t access_no;  /* (for short headers) */
+
+    /* Extended Link Layer (CI 0x8C / 0x8D), EN 13757-4 §13.2.11.
+     * `apdu` still starts right after the CI byte; the ELL payload
+     * (inner CI + data, after the payload CRC for 0x8D) starts at
+     * `apdu + ell_hdr_len`. 0x8E / 0x8F are not handled. */
+    bool     is_ell;
+    uint8_t  ell_hdr_len;  /* 2 for 0x8C (CC ACC), 6 for 0x8D (+ SN) */
+    uint8_t  ell_cc;
+    uint8_t  ell_acc;
+    uint8_t  ell_sn[4];    /* wire order, 0x8D only */
+    uint8_t  ell_sec;      /* SN bits 29..31: 0 none, 1 AES-128-CTR */
 } WmbusLinkFrame;
+
+/* `enc_mode` marker for ELL AES-CTR. Outside the 5-bit range of OMS
+ * security modes, so it never collides with a TPL configuration word. */
+#define WMBUS_ENC_ELL_CTR 0x81
 
 /* Parse the link header. Returns true if header is well-formed (does not
  * imply payload is decryptable). */

@@ -64,6 +64,23 @@ bool wmbus_link_parse(const uint8_t* fr, size_t len, WmbusLinkFrame* out) {
     out->apdu = &fr[11];
     out->apdu_len = len - 11;
 
+    if(out->ci == 0x8C || out->ci == 0x8D) {
+        out->ell_hdr_len = (out->ci == 0x8C) ? 2 : 6;
+        if(out->apdu_len >= out->ell_hdr_len) {
+            out->is_ell = true;
+            out->ell_cc = out->apdu[0];
+            out->ell_acc = out->apdu[1];
+            if(out->ci == 0x8D) {
+                memcpy(out->ell_sn, &out->apdu[2], 4);
+                out->ell_sec = (uint8_t)(out->ell_sn[3] >> 5);
+                if(out->ell_sec == 1) out->enc_mode = WMBUS_ENC_ELL_CTR;
+            }
+        } else {
+            out->ell_hdr_len = 0;
+        }
+        return true;
+    }
+
     parse_encryption(out, out);
     return true;
 }

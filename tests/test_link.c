@@ -98,6 +98,25 @@ int main(void) {
                manuf, f.version, f.medium, f.ci, f.enc_mode);
         if(!pass) failures++;
     }
-    printf("\n%u/%zu tests passed\n", (unsigned)(VCOUNT - failures), VCOUNT);
+    /* ELL CI 0x8D header — public wmbusmeters reference telegram
+     * (drivers/src/kamwater.xmq, id 76348799). CC=0x20 ACC=0x91,
+     * SN = D3 7C AC 21 → security bits (SN[3] >> 5) = 1 = AES-CTR. */
+    {
+        uint8_t buf[64];
+        size_t n = hex2buf("2A442D2C998734761B168D2091D37CAC21576C78"
+                           "02FF207100041308190000441308190000615B7F616713",
+                           buf, sizeof(buf));
+        WmbusLinkFrame f;
+        bool pass = wmbus_link_parse(buf, n, &f) &&
+                    f.ci == 0x8D && f.is_ell && f.ell_hdr_len == 6 &&
+                    f.ell_cc == 0x20 && f.ell_acc == 0x91 &&
+                    memcmp(f.ell_sn, "\xD3\x7C\xAC\x21", 4) == 0 &&
+                    f.ell_sec == 1 && f.enc_mode == WMBUS_ENC_ELL_CTR &&
+                    f.apdu[f.ell_hdr_len + 2] == 0x78;
+        printf("[%s] KAM ELL 0x8D header\n", pass ? "PASS" : "FAIL");
+        if(!pass) failures++;
+    }
+
+    printf("\n%u/%zu tests passed\n", (unsigned)(VCOUNT + 1 - failures), VCOUNT + 1);
     return failures == 0 ? 0 : 1;
 }

@@ -24,6 +24,7 @@ App(
         "src/protocol/wmbus_manuf.c",
         "src/protocol/wmbus_medium.c",
         "src/protocol/wmbus_aes.c",
+        "src/protocol/wmbus_ell.c",
         "src/radio/wmbus_worker.c",
         "src/radio/wmbus_hal_rx.c",
         "src/radio/wmbus_radio.c",
