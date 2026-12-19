@@ -47,13 +47,20 @@ PORTS_SRC = test_ports.c \
 test_ports: $(PORTS_SRC)
 	$(CC) $(CFLAGS) $(PORTS_SRC) -o $@
 
-check: test_link test_izar test_apator_hca test_ports
+AES_SRC = test_aes.c \
+          ../src/protocol/wmbus_aes.c
+
+test_aes: $(AES_SRC)
+	$(CC) $(CFLAGS) $(AES_SRC) -o $@
+
+check: test_link test_izar test_apator_hca test_ports test_aes
 	./test_link
 	./test_izar
 	./test_apator_hca
 	./test_ports
+	./test_aes
 
 clean:
-	rm -f test_link test_izar test_apator_hca test_ports
+	rm -f test_link test_izar test_apator_hca test_ports test_aes
 
 .PHONY: check clean

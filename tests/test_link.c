@@ -1,7 +1,7 @@
 /* Host-side regression tests for the link-layer parser.
  *
  * Build & run on a Linux host (no Flipper required):
- *   cc -I.. -DWMBUS_AES_SOFT \
+ *   cc -I.. \
  *      tests/test_link.c \
  *      ../protocol/wmbus_link.c \
  *      ../protocol/wmbus_manuf.c \
