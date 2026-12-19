@@ -30,3 +30,6 @@ tests/test_*.o
 
 # Claude Code hook state (Stop-hook green marker, failure counter)
 .cache/
+
+# Owner's private notes (feature ideas, plans); never committed
+private/
