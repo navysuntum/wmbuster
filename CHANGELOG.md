@@ -7,6 +7,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.3.2] — 2026-12-19
+
 ### Fixed
 - Techem MK Radio 3/4/3a water, compact5 and Vario heat meters and the TSD2
   smoke detector now reach their decoders: their (M, V, T) rows had version
