@@ -2,10 +2,8 @@
  *
  * All Kamstrup meters in scope here speak OMS DIF/VIF once the
  * link header is stripped, so the generic walker handles them.
- * The MULTICAL 21 short telegram (CI=0x78/0x79) is the one
- * exception — its compact frame wraps two pre-defined fields and
- * needs a dedicated decoder. That port is left as a TODO with a
- * clear pointer to the wmbusmeters reference.
+ * MULTICAL 21 / flowIQ 2200 / KWM (ELL + compact frames) have their
+ * own decoder in multical21.c.
  *
  * Sources:
  *   wmbusmeters/drivers/src/{kamheat,kamwater,kampress,
@@ -42,11 +40,7 @@ const WmbusDriver wmbus_drv_kamstrup_multical = {
 
 /* flowIQ — water (incl. cold/warm). */
 static const WmbusMVT k_mvt_flowiq[] = {
-    {"KAM", 0x1B, 0x06},
-    {"KAM", 0x1B, 0x16},
-    {"KAM", 0x1D, 0x16},
-    {"KAW", 0x3A, 0x16},
-    {"KAW", 0x3C, 0x16},
+    /* Known MULTICAL 21 / flowIQ 2200 versions are in multical21.c. */
     {"KAM", 0xFF, 0x07},
     {"KAM", 0xFF, 0x16},
     {"KAM", 0xFF, 0x06},

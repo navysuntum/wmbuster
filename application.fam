@@ -55,6 +55,7 @@ App(
         "src/drivers/europe/misc/gwfwater.c",
         "src/drivers/europe/misc/bfw240radio.c",
         "src/drivers/europe/kamstrup/kamstrup.c",
+        "src/drivers/europe/kamstrup/multical21.c",
         "src/drivers/europe/sensus/sensus.c",
         "src/drivers/europe/itron/itron.c",
         "src/drivers/europe/apator/apator.c",

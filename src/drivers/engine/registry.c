@@ -42,6 +42,7 @@ extern const WmbusDriver wmbus_drv_apator_na1;
 extern const WmbusDriver wmbus_drv_techem_mkradio3a;
 extern const WmbusDriver wmbus_drv_gwf_water;
 
+extern const WmbusDriver wmbus_drv_kamstrup_multical21;
 extern const WmbusDriver wmbus_drv_kamstrup_multical;
 extern const WmbusDriver wmbus_drv_kamstrup_flowiq;
 extern const WmbusDriver wmbus_drv_kamstrup_omnipower;
@@ -175,7 +176,8 @@ const WmbusDriver* const wmbus_engine_registry[] = {
     &wmbus_drv_diehl_aerius,
     &wmbus_drv_diehl_water,
 
-    /* Kamstrup */
+    /* Kamstrup — MULTICAL 21 before the flowIQ wildcards. */
+    &wmbus_drv_kamstrup_multical21,
     &wmbus_drv_kamstrup_multical,
     &wmbus_drv_kamstrup_flowiq,
     &wmbus_drv_kamstrup_omnipower,

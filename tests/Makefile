@@ -53,14 +53,29 @@ AES_SRC = test_aes.c \
 test_aes: $(AES_SRC)
 	$(CC) $(CFLAGS) $(AES_SRC) -o $@
 
-check: test_link test_izar test_apator_hca test_ports test_aes
+KAMSTRUP_SRC = test_kamstrup.c \
+               ../src/drivers/europe/kamstrup/multical21.c \
+               ../src/drivers/engine/driver.c \
+               ../src/protocol/wmbus_link.c \
+               ../src/protocol/wmbus_ell.c \
+               ../src/protocol/wmbus_aes.c \
+               ../src/protocol/wmbus_crc.c \
+               ../src/protocol/wmbus_manuf.c \
+               ../src/protocol/wmbus_medium.c \
+               ../src/protocol/wmbus_app_layer.c
+
+test_kamstrup: $(KAMSTRUP_SRC)
+	$(CC) $(CFLAGS) $(KAMSTRUP_SRC) -o $@
+
+check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup
 	./test_link
 	./test_izar
 	./test_apator_hca
 	./test_ports
 	./test_aes
+	./test_kamstrup
 
 clean:
-	rm -f test_link test_izar test_apator_hca test_ports test_aes
+	rm -f test_link test_izar test_apator_hca test_ports test_aes test_kamstrup
 
 .PHONY: check clean
