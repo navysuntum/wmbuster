@@ -10,22 +10,22 @@ jobs:
     name: Host-side regression tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: make -C tests check
 
   build-fap:
     name: Build .fap (ufbt)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with: { python-version: "3.11" }
       - run: pip install --upgrade ufbt
       # Pin the SDK: the .fap inherits its API version from it
       # (1.5.1 = API 88.2, loads on any 88.x firmware >= 88.2).
       - run: ufbt update --branch=1.5.1
       - run: ufbt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: wmbuster-fap
           path: dist/wmbuster.fap
