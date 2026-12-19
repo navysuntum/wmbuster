@@ -20,7 +20,7 @@ on the 868 MHz band using only the CC1101 — internal or external module.
 [**Disclaimer**](DISCLAIMER.md) &nbsp;·&nbsp;
 [**Contributing**](CONTRIBUTING.md)
 
-<sub>Based on <a href="https://github.com/i12bp8/wmbuster">i12bp8/wmbuster</a> (GPL-3.0), maintained here with builds for firmware API 88.x.</sub>
+<sub>Based on <a href="https://github.com/i12bp8/wmbuster">i12bp8/wmbuster</a> (GPL-3.0).</sub>
 
 <br/>
 
@@ -94,7 +94,7 @@ on the 868 MHz band using only the CC1101 — internal or external module.
 ```sh
 # Install ufbt (Flipper's build tool)
 pip install --upgrade ufbt
-ufbt update --branch=1.5.1   # SDK API 88.2; use --branch=1.4.3 for API 87 firmware
+ufbt update
 
 # Clone & build
 git clone https://github.com/navysuntum/wmbuster.git
