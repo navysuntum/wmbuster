@@ -1,16 +1,17 @@
-/* Techem Compact V (heat) — wmbusmeters `src/driver_compact5.cc`.
+/* Techem Compact V (heat) — wmbusmeters `drivers/src/compact5.xmq`.
  *
- * 24-bit prev/curr energy in kWh, no date fields. */
+ * 24-bit prev/curr energy in kWh, no date fields. MVT rows follow
+ * upstream `mvt = TCH,VER,TYPE` (version first, then medium). */
 
 #include "../../engine/driver.h"
 #include "_compact.h"
 
 static const WmbusMVT k_mvt[] = {
-    {"TCH", 0x04, 0x45},
-    {"TCH", 0xC3, 0x45},
-    {"TCH", 0x43, 0x45},
-    {"TCH", 0x43, 0x39},
-    {"TCH", 0x43, 0x22},
+    {"TCH", 0x45, 0x04},
+    {"TCH", 0x45, 0xC3},
+    {"TCH", 0x45, 0x43},
+    {"TCH", 0x39, 0x43},
+    {"TCH", 0x22, 0x43},
     { {0}, 0, 0 }
 };
 

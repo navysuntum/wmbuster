@@ -65,8 +65,9 @@ static const Vec VECTORS[] = {
       "4844685000000000" "6a08" "7a" "46003005" "1b09a52f",
       "TCH", 0x6A, 0x08, 0x7A, 0 },
 
-    /* TCH v0x52 heat-volumetric — CI=0xA2, proprietary, never encrypted.
-     * Goes through the Techem driver, not the OMS walker. */
+    /* TCH v0x52 medium 0x62 (Techem warm water) — CI=0xA2, proprietary,
+     * never encrypted. No driver claims v0x52, so the engine shows it as
+     * a hex dump, never through the OMS walker. */
     { "TCH v52 heat (proprietary CI=0xA2)",
       "2d44685000000000" "5262" "a2" "0697340400d009000004000000",
       "TCH", 0x52, 0x62, 0xA2, 0 },

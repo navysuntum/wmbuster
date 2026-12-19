@@ -7,6 +7,18 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Fixed
+- Techem MK Radio 3/4/3a water, compact5 and Vario heat meters and the TSD2
+  smoke detector now reach their decoders: their (M, V, T) rows had version
+  and medium swapped. They used to fall through to the generic OMS decoder,
+  which showed nonsense rows such as a 13-digit `VolFlow`.
+- A frame with a manufacturer-private CI byte that no driver claims is shown
+  as a hex dump instead of being decoded as OMS records.
+- Techem Vario heat: kWh values were 100 times too large.
+- Generic OMS rows no longer carry a colon after the label (`VolFlow  0.5 m^3/h`).
+- Techem medium 0x62 is labelled "Warm water" and 0x72 "Cold water" (were
+  "Heat (volumetric)" and "Heat (compact)").
+
 ## [1.3.1] — 2026-12-19
 
 ### Changed

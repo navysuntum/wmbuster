@@ -465,7 +465,8 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
 }
 
 /* Renderer: short labels + real units, no scientific notation, drops
- * uninformative records (Unknown, zero fillers, empty dates). */
+ * uninformative records. Lines are "Label  Value" (two spaces, no
+ * colon) so the detail canvas splits them like driver output (Unknown, zero fillers, empty dates). */
 typedef struct { char* out; size_t cap; size_t pos; uint8_t emitted; } RenderCtx;
 
 #define RENDER_MAX_LINES 10
@@ -575,7 +576,7 @@ static void render_cb(const WmbusRecord* r, void* c) {
         return; /* WmbusValueNone — skip silently */
     }
 
-    int n = snprintf(x->out + x->pos, x->cap - x->pos, "%s: %s\n",
+    int n = snprintf(x->out + x->pos, x->cap - x->pos, "%s  %s\n",
                      r->quantity, val);
     if(n > 0) {
         x->pos += (size_t)n;

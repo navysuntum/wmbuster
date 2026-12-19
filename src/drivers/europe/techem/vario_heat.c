@@ -1,4 +1,4 @@
-/* Techem Vario 4 Typ 4.5.1 (heat) — wmbusmeters `src/driver_vario451.cc`.
+/* Techem Vario 4 Typ 4.5.1 (heat) — wmbusmeters `drivers/src/vario451.xmq`.
  *
  * Same byte offsets as compact5 but 16-bit prev/curr fields whose
  * raw value is "GJ × 1000". The decoder reports both kWh and GJ. */
@@ -7,8 +7,9 @@
 #include "_compact.h"
 
 static const WmbusMVT k_mvt[] = {
-    {"TCH", 0x04, 0x27},
-    {"TCH", 0xC3, 0x27},
+    /* mvt = TCH,27,04 / TCH,27,C3 (version 0x27). */
+    {"TCH", 0x27, 0x04},
+    {"TCH", 0x27, 0xC3},
     /* The MID-certified Vario 451 ships under (TCH, 0x17, 0x04)
      * per the wmbusmeters declarative driver `vario451mid.xmq`. */
     {"TCH", 0x17, 0x04},

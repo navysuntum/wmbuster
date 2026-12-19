@@ -2,11 +2,11 @@
 /* Shared helpers for Techem compact-frame drivers (CI 0xA0..0xA2).
  *
  * Layouts ported from wmbusmeters under GPL-3:
- *   wmbusmeters/src/driver_fhkvdataiii.cc   (HCA)
- *   wmbusmeters/src/driver_mkradio3.cc      (water with dates)
- *   wmbusmeters/src/driver_mkradio4.cc      (water without dates)
- *   wmbusmeters/src/driver_compact5.cc      (heat, kWh u24)
- *   wmbusmeters/src/driver_vario451.cc      (heat, GJ-scaled u16)
+ *   wmbusmeters/drivers/src/fhkvdataiii.xmq (HCA)
+ *   wmbusmeters/drivers/src/mkradio3.xmq    (water with dates)
+ *   wmbusmeters/drivers/src/mkradio4.xmq    (water without dates)
+ *   wmbusmeters/drivers/src/compact5.xmq    (heat, kWh u24)
+ *   wmbusmeters/drivers/src/vario451.xmq    (heat, GJ-scaled u16)
  */
 
 #include <stddef.h>

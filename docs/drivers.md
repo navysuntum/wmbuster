@@ -65,18 +65,26 @@ them.
 
 | Driver             | wmbusmeters reference |
 |--------------------|-----------------------|
-| `fhkv_hca.c`       | `src/driver_fhkvdataiii.cc`, `drivers/src/fhkvdataiv.xmq` |
-| `mkradio_water.c`  | `src/driver_mkradio3.cc`, `src/driver_mkradio4.cc`, `drivers/src/mkradio4a.xmq` |
-| `mkradio3a.c`      | `src/driver_mkradio3a.cc` |
-| `compact5_heat.c`  | `src/driver_compact5.cc` |
-| `vario_heat.c`     | `src/driver_vario451.cc`, `drivers/src/vario451mid.xmq` |
-| `smoke.c`          | private protocol, status bytes only |
+| `fhkv_hca.c`       | `drivers/src/fhkvdataiii.xmq`, `drivers/src/fhkvdataiv.xmq` |
+| `mkradio_water.c`  | `drivers/src/mkradio3.xmq`, `drivers/src/mkradio4.xmq`, `drivers/src/mkradio4a.xmq` |
+| `mkradio3a.c`      | `drivers/src/mkradio3a.xmq` |
+| `compact5_heat.c`  | `drivers/src/compact5.xmq` |
+| `vario_heat.c`     | `drivers/src/vario451.xmq`, `drivers/src/vario451mid.xmq` |
+| `smoke.c`          | `drivers/src/tsd2.xmq` for detection; private protocol, status bytes only |
+
+Techem's private medium codes: 0x62 is warm water and 0x72 cold water (the
+upstream `media` of mkradio3/4 and mkradio3a). `tests/test_techem.c` routes
+the upstream reference telegrams through `wmbus_link_parse` and the registry,
+so a transposed `(M,V,T)` row fails there.
+
+A Techem frame with a proprietary CI (0xA0..0xA2) that no driver claims is
+shown as a labelled hex dump, never through the OMS walker: the engine
+(`wmbus_engine_decode_ctx`) does this for every manufacturer.
 
 Known limitations:
 
-- The Vario heat decoder converts GJ to kWh with an integer approximation
-  (raw × 250 / 9). For the largest 16-bit raw value the result is within
-  ±0.06 kWh of the floating-point value.
+- The Vario heat decoder converts the raw GJ × 1000 value to kWh with
+  integer math (raw × 5 / 18) and truncates to whole kWh.
 - The meaning of the smoke-alarm status bits is not public. The status byte
   is shown as is; a non-zero value means an event.
 

@@ -25,6 +25,7 @@ tests/test_link
 tests/test_apator_hca
 tests/test_aes
 tests/test_kamstrup
+tests/test_techem
 tests/test_rssi_hist
 tests/test_*.o
 

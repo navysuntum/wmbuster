@@ -153,15 +153,15 @@ size_t techem_decode_vario(const uint8_t* a, size_t l,
                            char* o, size_t cap) {
     if(l < 9) return techem_hex_dump(a, l, o, cap, "Vario heat short");
     /* Raw u16 = "GJ × 1000". Convert to kWh via integer math:
-     *   1 GJ = 1e9 J = 1e9 / 3600 Wh ≈ 277.778 kWh
-     *   raw / 1000 GJ × (1000 × 1000 / 3600) kWh/GJ
-     *  = raw × (1000 / 3600) / 1
-     *  = raw × 250 / 9    (exact rational form)
-     * Width: raw ≤ 65535 → kWh ≤ 1820972. Fits in u32. */
+     *   1 GJ = 1e6 kJ = 1e6 / 3600 kWh ≈ 277.778 kWh
+     *   raw / 1000 GJ × 277.778 kWh/GJ
+     *  = raw × 1000 / 3600
+     *  = raw × 5 / 18    (exact rational form)
+     * Check (vario451.xmq test): raw 13112 → 3642.22 kWh. */
     uint16_t prev_raw = (uint16_t)(a[3] | (a[4] << 8));
     uint16_t curr_raw = (uint16_t)(a[7] | (a[8] << 8));
-    uint32_t prev_kwh = (uint32_t)((uint64_t)prev_raw * 250 / 9);
-    uint32_t curr_kwh = (uint32_t)((uint64_t)curr_raw * 250 / 9);
+    uint32_t prev_kwh = (uint32_t)(prev_raw * 5 / 18);
+    uint32_t curr_kwh = (uint32_t)(curr_raw * 5 / 18);
 
     /* GJ to two decimals: raw / 1000 GJ → raw / 10 in centi-GJ. */
     uint32_t prev_gj_x100 = (uint32_t)prev_raw / 10;

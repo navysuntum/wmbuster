@@ -1,4 +1,4 @@
-/* Techem MK-Radio 3a — port of `wmbusmeters/src/driver_mkradio3a.cc`.
+/* Techem MK-Radio 3a — port of `wmbusmeters/drivers/src/mkradio3a.xmq`.
  *
  * MK-Radio 3a is *not* OMS-conformant; it carries a wholly proprietary
  * payload behind the standard wM-Bus link header (CI byte 0xA2). The
@@ -59,7 +59,7 @@ static size_t decode_mk3a(uint16_t m, uint8_t v, uint8_t med,
 }
 
 static const WmbusMVT k_mvt[] = {
-    {"TCH", 0x72, 0x50},
+    {"TCH", 0x50, 0x72}   /* mvt = TCH,50,72 */,
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_techem_mkradio3a = {

@@ -393,26 +393,6 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
     static int8_t  s_log_rssi;
     size_t  log_len = 0;
 
-    /* Driver dispatch — `wmbus_engine_find` is the only entry point.
-     * It always returns a non-NULL driver (a sentinel "OMS payload"
-     * one when nothing in the registry matches) so we can dereference
-     * it freely. The CI byte still gates whether we trust the OMS
-     * walker for *unrecognised* manufacturers — proprietary CI bytes
-     * fall through to a structured hex dump rather than mis-decoded
-     * fields. */
-    const WmbusDriver* drv = wmbus_engine_find(link.M, link.version, link.medium);
-    bool ci_is_oms = false;
-    /* 0x79 (compact frame) carries data without DIF/VIF: only a driver
-     * that knows the template can decode it, never the generic walker. */
-    switch(ci) {
-    case 0x72: case 0x7A: case 0x78:
-    case 0x69: case 0x6B: case 0x6F: case 0x73:
-    case 0x8A: case 0x8B:
-    case 0x53: case 0x5A: case 0x5B:
-        ci_is_oms = true; break;
-    default:
-        ci_is_oms = false;
-    }
     app->last_text[0] = 0;
     if(link.enc_mode != 0 && !dec_ok) {
         /* Honest status line — never fabricate values for locked meters. */
@@ -439,58 +419,12 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
             size_t cap = sizeof(app->last_text);
             size_t pos = (size_t)snprintf(o, cap, "Decrypted OK\n");
             wmbus_app_render(plain, plain_len, o + pos, cap - pos);
-        } else if(!drv->decode && !ci_is_oms) {
-            /* Non-OMS payload from an unrecognised manufacturer.
-             *
-             * Emit structured "Label  Value" rows so the meter list and
-             * the detail view both render cleanly:
-             *
-             *   line 1 (title):  "Proprietary CI=XX"
-             *   line 2 (summary, becomes mt->last_value):  "Bytes NN"
-             *   line 3+ (body):  "Hex00 0102030405060708"
-             *
-             * Each hex row carries 8 raw bytes = 16 chars, which fits
-             * inside the 19-char value buffer used by detail_canvas. The
-             * old single-line dump produced one ~50-char run with no
-             * whitespace, which (a) spilled into last_value and pushed
-             * the manuf/ID off the scan list, and (b) was chopped by the
-             * detail-view parser into two rows whose label and value
-             * collided on screen.
-             */
-            /* Mirror the friendly walker-failure layout in driver.c — pure
-             * label/value pairs so the detail canvas can render every line
-             * as a clean two-column row without overflow. The title line
-             * encodes manuf+medium+CI so a developer reading a screenshot
-             * has all the routing info to pen a driver. */
-            char  code[4]; wmbus_manuf_decode(link.M, code);
-            char* o   = app->last_text;
-            size_t cap = sizeof(app->last_text);
-            size_t pos = (size_t)snprintf(o, cap, "%s %s CI=%02X\n",
-                                          code, wmbus_medium_str(link.medium),
-                                          ci);
-            pos += (size_t)snprintf(o + pos, cap - pos,
-                                    "Bytes  %u\n"
-                                    "Status  proprietary\n"
-                                    "Repo  navysuntum/wmbuster\n",
-                                    (unsigned)plain_len);
-            size_t off = 0;
-            int rows = 0;
-            while(off < plain_len && rows < 4 && pos + 24 < cap) {
-                size_t n = plain_len - off; if(n > 6) n = 6;
-                pos += (size_t)snprintf(o + pos, cap - pos,
-                                        "Hex%02u ", (unsigned)off);
-                for(size_t k = 0; k < n && pos + 3 < cap; k++)
-                    pos += (size_t)snprintf(o + pos, cap - pos,
-                                            "%02X", plain[off + k]);
-                if(pos + 1 < cap) { o[pos++] = '\n'; o[pos] = 0; }
-                off += n;
-                rows++;
-            }
         } else {
             /* Pass the full link context: drivers like Diehl PRIOS need
              * the meter ID and CI byte to derive their stream-cipher seed,
-             * and the legacy callback path is preserved for everything
-             * else (see wmbus_engine_decode_ctx). */
+             * and the engine uses the CI byte to keep proprietary payloads
+             * (no driver claims them) away from the OMS walker; they come
+             * out as a labelled hex dump (see wmbus_engine_decode_ctx). */
             WmbusDecodeCtx ctx = {
                 .manuf = link.M, .version = link.version, .medium = link.medium,
                 .ci    = ci,      .id     = link.id,

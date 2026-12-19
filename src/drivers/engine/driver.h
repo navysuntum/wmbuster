@@ -103,9 +103,19 @@ size_t wmbus_engine_decode(
 /* Same as `wmbus_engine_decode` but with full context — callers that have
  * the meter ID and CI byte (i.e. anyone driving from a parsed link frame)
  * should use this so drivers like Diehl PRIOS can derive their stream-cipher
- * seed. Falls back to the legacy callback when `decode_ex` is unset. */
+ * seed. Falls back to the legacy callback when `decode_ex` is unset.
+ * A non-zero, non-OMS `ci` that no custom decoder claims is rendered as a
+ * proprietary hex dump instead of being fed to the OMS walker (`ci == 0`
+ * means "unknown", as on the legacy entry, and skips that gate). */
 size_t wmbus_engine_decode_ctx(const WmbusDecodeCtx* ctx,
                                char* out, size_t cap);
+
+/* True for CI bytes whose payload is a standard OMS DIF/VIF record
+ * stream. Anything else (Techem 0xA0..0xA2, compact frame 0x79, …)
+ * is manufacturer-private and must never reach the generic walker:
+ * `wmbus_engine_decode_ctx` renders it as a labelled hex dump unless
+ * a driver with its own decoder claims the (M, V, T) triple. */
+bool wmbus_ci_is_oms(uint8_t ci);
 
 /* Friendly model name for a (M,V,T) triple — the same data the
  * dispatcher uses, kept consistent between the meter list and the

@@ -67,22 +67,40 @@ KAMSTRUP_SRC = test_kamstrup.c \
 test_kamstrup: $(KAMSTRUP_SRC)
 	$(CC) $(CFLAGS) $(KAMSTRUP_SRC) -o $@
 
+TECHEM_SRC = test_techem.c \
+             ../src/drivers/europe/techem/_compact.c \
+             ../src/drivers/europe/techem/fhkv_hca.c \
+             ../src/drivers/europe/techem/mkradio_water.c \
+             ../src/drivers/europe/techem/compact5_heat.c \
+             ../src/drivers/europe/techem/vario_heat.c \
+             ../src/drivers/europe/techem/smoke.c \
+             ../src/drivers/europe/techem/mkradio3a.c \
+             ../src/drivers/engine/driver.c \
+             ../src/protocol/wmbus_link.c \
+             ../src/protocol/wmbus_manuf.c \
+             ../src/protocol/wmbus_medium.c \
+             ../src/protocol/wmbus_app_layer.c
+
+test_techem: $(TECHEM_SRC)
+	$(CC) $(CFLAGS) $(TECHEM_SRC) -o $@
+
 RSSI_HIST_SRC = test_rssi_hist.c \
                 ../src/app/rssi_hist.c
 
 test_rssi_hist: $(RSSI_HIST_SRC)
 	$(CC) $(CFLAGS) $(RSSI_HIST_SRC) -o $@
 
-check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_rssi_hist
+check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist
 	./test_link
 	./test_izar
 	./test_apator_hca
 	./test_ports
 	./test_aes
 	./test_kamstrup
+	./test_techem
 	./test_rssi_hist
 
 clean:
-	rm -f test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_rssi_hist
+	rm -f test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist
 
 .PHONY: check clean
