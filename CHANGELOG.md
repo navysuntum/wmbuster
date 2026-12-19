@@ -7,6 +7,19 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Changed
+- Sources moved under `src/`, grouped by layer: `app/`, `protocol/`,
+  `radio/` (was `subghz/`), `ui/` (was `views/`), `drivers/`. The icon moved
+  from `images/` to `assets/`.
+- Docs consolidated: `CONTRIBUTING.md` is now at the repo root, and the
+  driver reference plus per-vendor notes are in `docs/drivers.md`.
+
+### Removed
+- Unused functions: `key_store_save`, `meters_db_clear`,
+  `scan_canvas_focus_meter`, `wmbus_3of6_decode_chip`, `wmbus_link_to_str`,
+  `wmbus_radio_detect_external`, `wmbus_worker_inject`,
+  `wmbus_worker_get_stats` and the worker counters only it read.
+
 ## [1.1.2] — 2026-12-19
 
 ### Changed

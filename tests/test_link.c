@@ -14,8 +14,8 @@
  * encryption-mode parse result.
  */
 
-#include "../protocol/wmbus_link.h"
-#include "../protocol/wmbus_manuf.h"
+#include "../src/protocol/wmbus_link.h"
+#include "../src/protocol/wmbus_manuf.h"
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>

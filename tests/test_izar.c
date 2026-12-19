@@ -1,12 +1,12 @@
 /* Host-side regression test for the Diehl IZAR / PRIOS driver.
  *
- * Reproduces the wmbusmeters test cases (`_refs/wmbusmeters/src/driver_izar.cc`
+ * Reproduces the wmbusmeters test cases (`wmbusmeters/src/driver_izar.cc`
  * footer comments) and asserts the same total_m3 values come out.
  * Build with `make -C tests check_izar`. */
 
-#include "../drivers/engine/driver.h"
-#include "../protocol/wmbus_link.h"
-#include "../protocol/wmbus_manuf.h"
+#include "../src/drivers/engine/driver.h"
+#include "../src/protocol/wmbus_link.h"
+#include "../src/protocol/wmbus_manuf.h"
 
 #include <stdio.h>
 #include <string.h>

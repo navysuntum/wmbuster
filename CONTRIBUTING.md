@@ -1,0 +1,121 @@
+# Contributing
+
+Contributions are welcome: bug reports, driver ports, UI fixes, docs.
+
+## Ground rules
+
+1. **Open an issue first** for non-trivial changes so the approach can be
+   checked before you write the code.
+2. **Follow the existing style**: 4-space indent in C, tabs in `Makefile`, no
+   Doxygen, comments explain *why* rather than *what*.
+3. **Run** `make -C tests check && ufbt` locally; both must pass.
+4. **Never commit real AES keys, real meter IDs, or decrypted captures of
+   meters that are not yours.** PRs that contain them are force-pushed clean.
+   Use the public wmbusmeters reference telegrams or a synthetic frame
+   instead. See [DISCLAIMER §5](DISCLAIMER.md#5-aes-keys).
+
+## Source layout
+
+| Path | Contents |
+|---|---|
+| `src/app/` | entry point, settings, meter table, key store, SD logger |
+| `src/protocol/` | EN 13757 codecs: 3-of-6, Manchester, CRC, link layer, DIF/VIF, AES |
+| `src/radio/` | CC1101 worker, FIFO drain, internal/external module selection |
+| `src/ui/` | scenes and canvas views |
+| `src/drivers/` | driver engine and per-manufacturer decoders ([docs/drivers.md](docs/drivers.md)) |
+| `tests/` | host-side regression tests (no Flipper needed) |
+
+Every `.c` file must be listed in `sources` in `application.fam`.
+
+## Adding a meter driver
+
+A typical driver is one C file of 25–50 lines.
+
+### 1. Get the (M, V, T) triple
+
+Each driver matches on the link-header triple: manufacturer code (3 letters),
+version byte and medium byte.
+
+- **From your meter:** enable **Settings → Log to SD**, wait for a frame, and
+  open `/ext/apps_data/wmbuster/log/session_<tick>.log`. Every telegram is a
+  `RAW` line (hex), a `JSON` line with `manuf`, `ver` and `med`, and the
+  decoded `TXT` lines. Pick a frame that decoded cleanly.
+- **From wmbusmeters:** the `mvt =` lines in
+  [`drivers/src/<name>.xmq`](https://github.com/wmbusmeters/wmbusmeters/tree/master/drivers/src)
+  use the same `manufacturer, version, medium` order.
+
+### 2. Write the driver file
+
+Create `src/drivers/europe/<manufacturer>/<product>.c` (or a new vendor
+folder):
+
+```c
+/* <Vendor> <Product> — short description.
+ * wmbusmeters reference: drivers/src/<name>.xmq */
+
+#include "../../engine/driver.h"
+
+static const WmbusMVT k_mvt[] = {
+    {"SEN", 0x68, 0x06},
+    {"SEN", 0x68, 0x07},
+    {"SEN", 0x7C, 0x07},
+    { {0}, 0, 0 }                /* terminator */
+};
+
+const WmbusDriver wmbus_drv_sensus_iperl = {
+    .id     = "sensus-iperl",    /* short kebab-case id, used in logs */
+    .title  = "Sensus iPERL water",
+    .mvt    = k_mvt,
+    .decode = NULL,              /* NULL → generic OMS DIF/VIF walker */
+};
+```
+
+Leave `decode` as `NULL` when the payload is OMS DIF/VIF-conformant. Write a
+custom decoder only when it is not. Existing examples:
+
+- Techem compact frames (`techem/_compact.c`): fixed offsets, custom dates.
+- Qundis / ista / Brunata HCA (`qundis/hca_compact.c`): custom 12-byte
+  preamble before the OMS payload.
+- OMS prefix followed by a manufacturer-specific trailer (`DIF 0x0F/0x1F`):
+  use `oms_split_emit()` from `engine/oms_split.h`, as in
+  `bmeters/hydrodigit.c`.
+- Diehl IZAR (`diehl/izar.c`): needs the meter ID and CI byte, so it uses
+  `decode_ex`, which receives a `WmbusDecodeCtx`.
+
+Rules for custom decoders:
+
+- The first output line is the **title**, shown as the detail-view subtitle.
+- Each following line is `Label  Value`, with the label at most 11
+  characters and the value at most 19. The detail view truncates longer text.
+- Say in a comment which wmbusmeters `src/driver_*.cc` file and lines the
+  byte layout comes from.
+
+### 3. Register and build it
+
+1. Add the file to `sources` in `application.fam`.
+2. In `src/drivers/engine/registry.c`, add an `extern` line and an entry in
+   `wmbus_engine_registry[]`. The first match wins, so put specific MVT
+   triples before brand-wide wildcards such as `{"SEN", 0xFF, 0x07}`.
+3. Add a regression test with a reference telegram to `tests/test_ports.c`
+   (and its source to `PORTS_SRC` in `tests/Makefile`). PRs with a test are
+   merged fastest.
+4. Run `make -C tests check` and `ufbt`, then on a Flipper (`ufbt launch`)
+   check that the meter list shows your title and the detail screen shows
+   numeric fields rather than only hex.
+
+If the meter has quirks worth knowing, add a short note to
+[docs/drivers.md](docs/drivers.md#manufacturer-notes).
+
+### 4. Open the PR
+
+Title: `drivers/<manufacturer>: add <product>`.
+
+- [ ] (M, V, T) triple and the frame it came from (hex, ≤ 80 chars per line,
+      no real keys)
+- [ ] wmbusmeters reference file, when there is one
+- [ ] Test added to `tests/test_ports.c`
+- [ ] `make -C tests check` and `ufbt` pass
+- [ ] Tested on hardware, or replayed from a log
+
+Correctness matters more than cleverness: two extra MVT rows cost far less
+than one mis-decoded field on a real meter.

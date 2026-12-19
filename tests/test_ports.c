@@ -1,11 +1,11 @@
 /* Host-side regression test for the eight RE'd drivers ported from
  * wmbusmeters in Apr 2026. Each test pumps a reference telegram from
- * the upstream `_refs/wmbusmeters/src/driver_*.cc` test footer through
+ * the upstream `wmbusmeters/src/driver_*.cc` test footer through
  * our driver and asserts that the field substring we care about
  * appears in the rendered output. */
 
-#include "../drivers/engine/driver.h"
-#include "../protocol/wmbus_link.h"
+#include "../src/drivers/engine/driver.h"
+#include "../src/protocol/wmbus_link.h"
 
 #include <stdio.h>
 #include <string.h>

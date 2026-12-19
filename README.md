@@ -18,7 +18,7 @@ on the 868 MHz band using only the CC1101 — internal or external module.
 [**Releases**](https://github.com/navysuntum/wmbuster/releases) &nbsp;·&nbsp;
 [**Changelog**](CHANGELOG.md) &nbsp;·&nbsp;
 [**Disclaimer**](DISCLAIMER.md) &nbsp;·&nbsp;
-[**Contributing**](drivers/CONTRIBUTING.md)
+[**Contributing**](CONTRIBUTING.md)
 
 <sub>Based on <a href="https://github.com/i12bp8/wmbuster">i12bp8/wmbuster</a> (GPL-3.0), maintained here with builds for firmware API 88.x.</sub>
 
@@ -67,8 +67,8 @@ on the 868 MHz band using only the CC1101 — internal or external module.
 > [!TIP]
 > Don't see your meter? Most unknown meters still produce useful output via
 > the OMS DIF/VIF fall-through walker. If yours doesn't, see
-> [**Adding a driver**](#adding-a-driver) — porting from `wmbusmeters` is
-> usually a 50-line job.
+> [**CONTRIBUTING**](CONTRIBUTING.md#adding-a-meter-driver) — porting from
+> `wmbusmeters` is usually a 50-line job.
 
 ## What it does not do
 
@@ -112,7 +112,9 @@ make -C tests check
 ## Decryption (AES-128 mode 5)
 
 Newer EU meters (Techem v0x6A, Kamstrup MULTICAL, etc.) ship with AES-128
-enabled. Drop a CSV on the SD card at:
+enabled. Operators are not legally required to give you the key for the radio
+interface; some hand it over on request, but getting it is up to you. Drop a
+CSV on the SD card at:
 
 ```
 /ext/apps_data/wmbuster/keys.csv
@@ -159,72 +161,33 @@ detected the app falls back to the internal radio.
 - **[CHANGELOG](CHANGELOG.md)** — release notes, version-by-version.
 - **[DISCLAIMER](DISCLAIMER.md)** — full legal terms, prohibited use,
   spectrum / AES policy.
-- **[drivers/CONTRIBUTING.md](drivers/CONTRIBUTING.md)** — how to add a
-  new manufacturer driver in one C file.
-- **[drivers/README.md](drivers/README.md)** — driver layout reference.
+- **[CONTRIBUTING](CONTRIBUTING.md)** — ground rules and how to add a
+  manufacturer driver.
+- **[docs/drivers.md](docs/drivers.md)** — driver engine, supported
+  vendors, per-manufacturer notes.
 
 ## Project layout
 
 ```
 wmbuster/
-├── application.fam          # ufbt manifest
-├── wmbus_app.[ch]           # entry point, scene wiring, settings
-├── meters_db.[ch]           # bounded in-RAM meter table
-├── key_store.[ch]           # AES-key CSV loader
-├── logger.[ch]              # SD logging (raw + parsed)
-├── protocol/
-│   ├── wmbus_3of6.[ch]      # EN 13757-4 §6.2.1.1 chip decoder (T1)
-│   ├── wmbus_manchester.[ch]# Manchester decoder (S1)
-│   ├── wmbus_crc.[ch]       # CRC-16/EN-13757 + Format A/B verifiers
-│   ├── wmbus_link.[ch]      # L/C/M/A/CI parsing, encryption-mode tag
-│   ├── wmbus_app_layer.[ch] # DIF/VIF walker + renderer
-│   ├── wmbus_aes.[ch]       # AES-CBC over furi_hal_crypto
-│   ├── wmbus_manuf.[ch]     # 16-bit manuf code <-> 3-letter ASCII
-│   └── wmbus_medium.[ch]    # device-type code -> human string
-├── subghz/
-│   ├── wmbus_worker.[ch]    # CC1101 worker, slicer, CRC, dispatch
-│   ├── wmbus_hal_rx.c       # FIFO drain via SPI (int + ext handles)
-│   └── wmbus_radio.[ch]     # int/ext device selector (ProtoPirate-style)
-├── drivers/
-│   ├── engine/              # registry + uniform driver interface
-│   ├── _oms_split.h         # shared "OMS prefix -> mfct trailer" helper
-│   ├── CONTRIBUTING.md      # how to add a new driver
-│   └── europe/
-│       ├── techem/          # FHKV-3/4 HCA, heat, water, smoke, MK-Radio
-│       ├── kamstrup/        # MULTICAL family
-│       ├── diehl/           # Hydrometer / Sappel / IZAR
-│       ├── qundis/          # Qundis / ista / Brunata HCAs
-│       ├── bmeters/         # Hydrodigit
-│       ├── engelmann/       # Hydroclima HCA
-│       ├── sontex/          # RFM-TX1 water (legacy + OMS firmwares)
-│       ├── zenner/          # Zenner B.One
-│       ├── apator/          # NA-1
-│       ├── misc/            # GWF water, BFW 240-Radio
-│       └── ...              # see drivers/README.md
-├── views/                   # canvas widgets + scenes
-└── tests/                   # host-side regression tests (no Flipper)
+├── application.fam      # ufbt manifest
+├── src/
+│   ├── app/             # entry point, settings, meter table, key store, SD logger
+│   ├── protocol/        # EN 13757: 3-of-6, Manchester, CRC, link, DIF/VIF, AES
+│   ├── radio/           # CC1101 worker, FIFO drain, internal/external selection
+│   ├── ui/              # scenes and canvas views
+│   └── drivers/
+│       ├── engine/      # registry + uniform driver interface
+│       └── europe/      # one folder per manufacturer
+├── assets/              # app icon
+├── tests/               # host-side regression tests (no Flipper)
+└── docs/                # GitHub Pages site + driver reference
 ```
-
-## Adding a driver
-
-We've made adding a manufacturer driver as small a job as we could. The
-common case is **one C file, ~50 lines**: drop it in
-`drivers/europe/<vendor>/<name>.c`, add it to `application.fam` and the
-registry.
-
-A worked example for porting from `wmbusmeters` is in
-[**drivers/CONTRIBUTING.md**](drivers/CONTRIBUTING.md). Pull requests with
-a regression test in `tests/test_ports.c` are merged the fastest.
-
-> [!TIP]
-> **Don't include real telegrams from real meters.** Use the public
-> wmbusmeters reference telegrams (their repo is GPLv3-licensed,
-> compatible with this project) or synthesise a frame.
 
 ## Testing
 
-The host test-suite covers every manufacturer driver against the public
-`wmbusmeters` reference telegrams:
+The host test-suite checks the link layer and the custom-decoder drivers
+against public `wmbusmeters` reference telegrams:
 
 ```sh
 make -C tests check
@@ -248,41 +211,24 @@ rtl_433 -f 868.95M -s 1.6M -Y minmax -R 104 -R 105 -F json > capture.jsonl
 
 The decoders were cross-checked against:
 
-- **Your own meter** — typically legal under EU Directive 2018/2002
-  Art. 9-11, which gives consumers a statutory right of access to
-  their own consumption data. However, operators are not legally required 
-  to provide the AES-128 key for the RF interface, as the symmetric key 
-  often poses a security and configuration risk. Some providers may hand 
-  it over upon request, but acquiring the key is your responsibility. 
-  Equivalent rules exist in non-EU jurisdictions.
-- **Other meters** — can constitute unlawful interception of private
-  communications and unlawful processing of personal data under GDPR
-  (or equivalents). Check your national statutes before pointing this
-  app at a meter that isn't yours.
+- **[wmbusmeters](https://github.com/wmbusmeters/wmbusmeters)** — driver
+  sources and reference telegrams (GPL-3.0).
+- **[rtl_433](https://github.com/merbanan/rtl_433)** — SDR captures of the
+  same air for ground truth.
+
+Reading your own meter is generally lawful; reading other people's meters
+usually is not. See the [DISCLAIMER](DISCLAIMER.md) for details.
 
 ## Contributing
 
-Contributions welcome — bug reports, driver ports, UI polish, docs.
-
-1. **Open an issue first** for non-trivial changes so we can sanity-check
-   the approach.
-2. **Stick to the existing style**: tabs in `Makefile`, 4-space indent in
-   C, no Doxygen, comments explain *why* not *what*.
-3. **Add a test** in `tests/test_ports.c` for any new driver — telegrams
-   from `wmbusmeters/tests/test_*.txt` are fair game.
-4. **Run** `make -C tests check && ufbt` locally and make sure both pass.
-5. **Don't commit real keys, real meter IDs in clear, or decrypted
-   captures of meters that aren't yours.** PRs containing those will be
-   force-pushed clean.
-
-See [drivers/CONTRIBUTING.md](drivers/CONTRIBUTING.md) for the driver
-walkthrough and [DISCLAIMER §5](DISCLAIMER.md#5-aes-keys) for the data
-hygiene policy.
+Bug reports, driver ports, UI fixes and docs are welcome. Read
+[CONTRIBUTING.md](CONTRIBUTING.md) first — it has the ground rules, the
+driver walkthrough and the PR checklist.
 
 ## Roadmap
 
-- Driver ports for the long tail of EU water meters still missing
-  (Maddalena, Aquametro, Sensus iConA, Itron Cyble, Elster v200H).
+- Dedicated decoders for frames that still fall back to the OMS walker
+  (e.g. Kamstrup MULTICAL 21 compact frames).
 - In-app key-fingerprint search (paste a hex, find which meter uses it).
 - RSSI history sparkline per meter on the detail page.
 - Translations.
@@ -305,5 +251,4 @@ Released under the **GNU General Public License v3.0 or later** — see
 [`LICENSE`](LICENSE) for the full text. In short: you may use, study,
 modify, and redistribute this software, but any redistributed copy or
 derivative work must remain under GPLv3 and ship its complete
-corresponding source. The `_refs/` directory used during development is
-not shipped in the `.fap` and remains under its upstream licences.
+corresponding source.
