@@ -81,6 +81,10 @@ A Techem frame with a proprietary CI (0xA0..0xA2) that no driver claims is
 shown as a labelled hex dump, never through the OMS walker: the engine
 (`wmbus_engine_decode_ctx`) does this for every manufacturer.
 
+For any meter no driver claims, the detail screen starts with a
+`Type  V=xx T=yy CI=zz` row (version, medium and CI byte in hex): that
+triple is what a new driver's MVT row needs.
+
 Known limitations:
 
 - The Vario heat decoder converts the raw GJ × 1000 value to kWh with

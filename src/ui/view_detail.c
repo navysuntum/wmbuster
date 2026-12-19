@@ -112,8 +112,18 @@ void wmbus_view_detail_enter(void* ctx) {
 
     push_header(app, &mt);
 
+    /* No driver claims this (M, V, T): the header shows only the medium
+     * name, often "Unknown". Lead with the raw routing bytes so a
+     * screenshot is enough to find or write the matching driver. */
     DetailRow rows[16];
-    size_t n = parse_rows(mt.text, rows, 16);
+    size_t n = 0;
+    if(!wmbus_engine_model_name(mt.manuf, mt.version, mt.medium)) {
+        snprintf(rows[0].label, sizeof(rows[0].label), "Type");
+        snprintf(rows[0].value, sizeof(rows[0].value), "V=%02X T=%02X CI=%02X",
+                 mt.version, mt.medium, mt.ci);
+        n = 1;
+    }
+    n += parse_rows(mt.text, rows + n, 16 - n);
     detail_canvas_set_rows(app->detail_canvas, rows, n);
     /* Pass the most recent APDU so the user can press OK to flip into
      * raw-bytes mode for forensics or RE work. */

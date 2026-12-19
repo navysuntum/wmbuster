@@ -109,8 +109,7 @@ static size_t render_proprietary(const WmbusDecodeCtx* ctx,
     size_t pos = (size_t)snprintf(out, cap,
                                   "%s %s CI=%02X\n"
                                   "Bytes  %u\n"
-                                  "Status  proprietary\n"
-                                  "Repo  navysuntum/wmbuster\n",
+                                  "Status  proprietary\n",
                                   code, wmbus_medium_str(ctx->medium), ctx->ci,
                                   (unsigned)ctx->apdu_len);
     if(pos >= cap) return cap - 1;
@@ -179,8 +178,7 @@ size_t wmbus_engine_render_oms(
      * decoder" status follows on line 3 inside the detail screen. */
     pos += (size_t)snprintf(out + pos, cap - pos,
                             "Bytes  %u\n"
-                            "Status  no decoder\n"
-                            "Repo  navysuntum/wmbuster\n",
+                            "Status  no decoder\n",
                             (unsigned)apdu_len);
     size_t off = 0;
     int rows = 0;

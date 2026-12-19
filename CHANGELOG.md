@@ -7,6 +7,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Changed
+- Detail screen of a meter without a driver starts with a `Type` row:
+  version, medium and CI byte in hex (`V=52 T=62 CI=A2`), so a screenshot
+  identifies the device. The header alone showed only "Unknown".
+- The `Repo` row is gone from the hex dump of undecoded frames.
+
 ## [1.3.2] — 2026-12-19
 
 ### Fixed
