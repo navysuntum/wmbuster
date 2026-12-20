@@ -7,6 +7,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.4.0] — 2026-12-20
+
 ### Added
 - The About screen shows the app version (`wmbuster v1.4.0`), so a bug
   report says which build it came from.
@@ -198,7 +200,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - SD logging of raw + parsed telegrams for offline analysis.
 - Custom canvas views for the meter list and per-meter detail page.
 
-[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.3.3...HEAD
+[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/navysuntum/wmbuster/compare/v1.3.3...v1.4.0
 [1.3.3]: https://github.com/navysuntum/wmbuster/compare/v1.3.2...v1.3.3
 [1.3.2]: https://github.com/navysuntum/wmbuster/compare/v1.3.1...v1.3.2
 [1.3.1]: https://github.com/navysuntum/wmbuster/compare/v1.3.0...v1.3.1
