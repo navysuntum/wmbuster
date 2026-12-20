@@ -217,3 +217,63 @@ void wmbus_ell_build_iv(
     memcpy(&iv[9], sn, 4);
     iv[13] = iv[14] = iv[15] = 0;
 }
+
+/* ---- AES-CMAC (RFC 4493) and the OMS mode 7 key derivation ------------- */
+
+/* Shift a 16-byte block left by one bit; XOR Rb (0x87) into the last byte
+ * when the top bit falls off (RFC 4493 §2.3, Generate_Subkey). */
+static void cmac_dbl(const uint8_t in[16], uint8_t out[16]) {
+    uint8_t carry = (uint8_t)(in[0] >> 7);
+    for(int i = 0; i < 15; i++) out[i] = (uint8_t)((in[i] << 1) | (in[i + 1] >> 7));
+    out[15] = (uint8_t)(in[15] << 1);
+    if(carry) out[15] ^= 0x87;
+}
+
+void wmbus_aes_cmac(const uint8_t key[16], const uint8_t* msg, size_t len, uint8_t mac[16]) {
+    uint8_t rk[176];
+    key_expand(key, rk);
+
+    uint8_t l[16] = {0}, k1[16], k2[16];
+    encrypt_rk(rk, l, l);
+    cmac_dbl(l, k1);
+    cmac_dbl(k1, k2);
+
+    /* All blocks but the last go through plain CBC-MAC. The last one is
+     * XORed with K1 when complete, or padded 0x80 00.. and XORed with K2. */
+    size_t nblocks = (len + 15) / 16;
+    bool last_full = (len > 0) && (len % 16 == 0);
+    if(nblocks == 0) nblocks = 1;
+
+    uint8_t x[16] = {0};
+    for(size_t b = 0; b + 1 < nblocks; b++) {
+        for(int i = 0; i < 16; i++) x[i] ^= msg[b * 16 + i];
+        encrypt_rk(rk, x, x);
+    }
+    uint8_t last[16] = {0};
+    size_t rem = len - (nblocks - 1) * 16;
+    if(rem) memcpy(last, msg + (nblocks - 1) * 16, rem);
+    if(last_full) {
+        for(int i = 0; i < 16; i++) last[i] ^= k1[i];
+    } else {
+        last[rem] = 0x80;
+        for(int i = 0; i < 16; i++) last[i] ^= k2[i];
+    }
+    for(int i = 0; i < 16; i++) x[i] ^= last[i];
+    encrypt_rk(rk, x, mac);
+
+    memset(rk, 0, sizeof(rk));
+    memset(l, 0, sizeof(l));
+    memset(k1, 0, sizeof(k1));
+    memset(k2, 0, sizeof(k2));
+}
+
+void wmbus_aes_kdf_oms(
+    const uint8_t master[16], uint8_t dc, const uint8_t counter[4], const uint8_t id[4],
+    uint8_t out[16]) {
+    uint8_t in[16];
+    in[0] = dc;
+    memcpy(&in[1], counter, 4);
+    memcpy(&in[5], id, 4);
+    memset(&in[9], 0x07, 7);
+    wmbus_aes_cmac(master, in, sizeof(in), out);
+}

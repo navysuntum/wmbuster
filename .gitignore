@@ -29,6 +29,7 @@ tests/test_techem
 tests/test_rssi_hist
 tests/test_settings
 tests/test_favourites
+tests/test_tpl_crypto
 tests/test_*.o
 
 # Claude Code hook state (Stop-hook green marker, failure counter)

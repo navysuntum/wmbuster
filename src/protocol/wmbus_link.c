@@ -13,7 +13,8 @@ static void parse_encryption(const WmbusLinkFrame* f_in, WmbusLinkFrame* f_out) 
     const uint8_t* p = f_in->apdu;
 
     /* Short header: AccessNo(1) Status(1) Conf(2) ... */
-    /* Long header : ID(4) Ver(1) Med(1) AccessNo(1) Status(1) Conf(2) ... */
+    /* Long header : ID(4) M(2) Ver(1) Type(1) AccessNo(1) Status(1) Conf(2) ...
+     * (EN 13757-7 §7.5.3; the TPL address is 8 bytes like the link one). */
     size_t off = 0;
     switch(f_in->ci) {
     case 0x7A: /* short header, response (meter -> other) */
@@ -23,7 +24,7 @@ static void parse_encryption(const WmbusLinkFrame* f_in, WmbusLinkFrame* f_out) 
     case 0x72: /* long header */
     case 0x53:
     case 0x8B:
-        off = 6;
+        off = 8;
         break;
     default:
         return;
@@ -31,6 +32,9 @@ static void parse_encryption(const WmbusLinkFrame* f_in, WmbusLinkFrame* f_out) 
     if(f_in->apdu_len < off + 4) return;
     f_out->access_no = p[off];
     uint16_t conf = (uint16_t)(p[off + 2] | (p[off + 3] << 8));
+    f_out->tpl_cw = conf;
+    f_out->tpl_long = (off == 8);
+    f_out->tpl_hdr_len = (uint8_t)(off + 4);
     /* Encryption mode lives in bits 12..8 of the Configuration Word (per
      * OMS Vol.2 §7.2.5 + EN 13757-3 §6.4 — see also wmbusmeters
      * `meters_common_implementation.cc` which uses `(cw & 0x1F00) >> 8`).
@@ -42,6 +46,52 @@ static void parse_encryption(const WmbusLinkFrame* f_in, WmbusLinkFrame* f_out) 
      * is on file. Verified against rtl_433-captured Techem traffic in
      * a residential building (CW = 0x2510 → mode 5).                  */
     f_out->enc_mode = (uint8_t)((conf >> 8) & 0x1F);
+
+    /* Mode 7 (OMS Vol.2 v4): CW bits 7..4 count the encrypted 16-byte
+     * blocks, and one configuration field extension byte follows the CW;
+     * its bits 5..4 select the key derivation (wmbusmeters
+     * `parseTPLConfig`). */
+    if(f_out->enc_mode == 7) {
+        f_out->tpl_enc_blocks = (uint8_t)((conf >> 4) & 0x0F);
+        if(f_in->apdu_len < off + 5) {
+            f_out->tpl_hdr_len = 0;
+            return;
+        }
+        f_out->tpl_kdf_sel = (uint8_t)((p[off + 4] >> 4) & 0x03);
+        f_out->tpl_hdr_len = (uint8_t)(off + 5);
+    }
+}
+
+/* AFL frame control bits (EN 13757-7 §7.4). */
+#define AFL_FC_MF   0x4000u /* more fragments follow */
+#define AFL_FC_MCLP 0x2000u /* message control present */
+#define AFL_FC_MCRP 0x0800u /* message counter present */
+
+/* Read the AFL that starts at `out->apdu` (right after CI 0x90) and move
+ * `ci` / `apdu` on to the TPL behind it. The fields come in the order
+ * FCL(2) [MCL(1)] [KI(2)] [MCR(4)] [MAC] [ML(2)]; only the counter is
+ * kept, AFL.L gives where the TPL starts. A fragmented message, or an
+ * AFL that does not fit, leaves the frame as CI 0x90 (not decoded). */
+static void parse_afl(WmbusLinkFrame* out) {
+    const uint8_t* p = out->apdu;
+    size_t n = out->apdu_len;
+    if(n < 3) return;
+    size_t afl_len = p[0];
+    if(afl_len < 2 || n < 1 + afl_len + 1) return;
+    uint16_t fc = (uint16_t)(p[1] | (p[2] << 8));
+    if(fc & AFL_FC_MF) return;
+    size_t pos = 3;
+    if(fc & AFL_FC_MCLP) pos += 1;
+    if(fc & 0x0200u) pos += 2; /* KI */
+    if(fc & AFL_FC_MCRP) {
+        if(pos + 4 > 1 + afl_len) return;
+        memcpy(out->afl_counter, &p[pos], 4);
+        out->afl_has_counter = true;
+    }
+    out->has_afl = true;
+    out->ci = p[1 + afl_len];
+    out->apdu = &p[2 + afl_len];
+    out->apdu_len = n - 2 - afl_len;
 }
 
 /* Manufacturers whose frames may carry a non-standard A field, from
@@ -120,6 +170,8 @@ bool wmbus_link_parse(const uint8_t* fr, size_t len, WmbusLinkFrame* out) {
         }
         return true;
     }
+
+    if(out->ci == 0x90) parse_afl(out);
 
     parse_encryption(out, out);
     return true;

@@ -3,6 +3,8 @@
  * AES-128 helpers for wM-Bus / OMS encryption modes.
  *
  *   Mode 5 (TPL): AES-128-CBC, IV = M(2) || A(6) || AccessNo x 8
+ *   Mode 7 (TPL): AES-128-CBC, IV = 0, key = Kenc derived from the
+ *                 meter key by AES-CMAC (OMS Vol.2 v4, KDF selection 1)
  *   ELL (CI 0x8D, security 1): AES-128-CTR,
  *                 IV = M(2) || A(6) || CC || SN(4) || FN(2)=0 || BC=0
  *
@@ -55,3 +57,17 @@ void wmbus_ell_build_iv(
 /* Verify the OMS plaintext prefix `0x2F 0x2F` to detect a successful
  * decryption. */
 bool wmbus_aes_verify_2f2f(const uint8_t* plain, size_t len);
+
+/* AES-CMAC (RFC 4493) of `len` bytes of `msg` under `key`. */
+void wmbus_aes_cmac(const uint8_t key[16], const uint8_t* msg, size_t len, uint8_t mac[16]);
+
+/* Derivation constants for `wmbus_aes_kdf_oms`. */
+#define WMBUS_KDF_KENC_FROM_METER 0x00
+#define WMBUS_KDF_KMAC_FROM_METER 0x01
+
+/* OMS key derivation (KDF selection 1): the 16-byte CMAC under `master`
+ * of DC || counter(4) || id(4) || 0x07 x 7. `counter` is the AFL message
+ * counter and `id` the meter ID, both in wire order. */
+void wmbus_aes_kdf_oms(
+    const uint8_t master[16], uint8_t dc, const uint8_t counter[4], const uint8_t id[4],
+    uint8_t out[16]);

@@ -118,6 +118,36 @@ int main(void) {
         if(!pass) failures++;
     }
 
-    printf("\n%u/%zu tests passed\n", (unsigned)(VCOUNT + 1 - failures), VCOUNT + 1);
+    /* Synthetic mode-7 frame behind an AFL: CI 0x90, AFL.L 0x0F,
+     * FCL 0x2C00 (MCL, MCR and MAC present), MCL 0x25 (8-byte MAC),
+     * MCR 01 02 03 04, MAC, then TPL short header CI 0x7A AN 0x11 ST 00
+     * CW 0x0710 (mode 7, 1 block) and extension 0x10 (KDF 1). */
+    {
+        uint8_t buf[80];
+        size_t n = hex2buf("3044" "2d2c" "78563412" "1b16"
+                           "90" "0f" "002c" "25" "01020304" "a1a2a3a4a5a6a7a8"
+                           "7a" "11" "00" "1007" "10"
+                           "00112233445566778899aabbccddeeff",
+                           buf, sizeof(buf));
+        WmbusLinkFrame f;
+        bool pass = wmbus_link_parse(buf, n, &f) &&
+                    f.has_afl && f.afl_has_counter &&
+                    memcmp(f.afl_counter, "\x01\x02\x03\x04", 4) == 0 &&
+                    f.ci == 0x7A && f.access_no == 0x11 &&
+                    f.enc_mode == 7 && f.tpl_enc_blocks == 1 &&
+                    f.tpl_kdf_sel == 1 && f.tpl_hdr_len == 5 && !f.tpl_long &&
+                    f.apdu_len == 5 + 16 && f.apdu[5] == 0x00;
+        printf("[%s] AFL + mode 7 short header\n", pass ? "PASS" : "FAIL");
+        if(!pass) failures++;
+
+        /* Same frame with the more-fragments bit set: left as CI 0x90. */
+        buf[13] |= 0x40;
+        pass = wmbus_link_parse(buf, n, &f) && !f.has_afl && f.ci == 0x90 &&
+               f.enc_mode == 0;
+        printf("[%s] AFL fragment left undecoded\n", pass ? "PASS" : "FAIL");
+        if(!pass) failures++;
+    }
+
+    printf("\n%u/%zu tests passed\n", (unsigned)(VCOUNT + 3 - failures), VCOUNT + 3);
     return failures == 0 ? 0 : 1;
 }

@@ -5,7 +5,9 @@
  *   - NIST SP 800-38A F.2.2 (CBC-AES128 decrypt) and F.5.1 (CTR-AES128;
  *     the counter's last byte wraps 0xFF -> 0x00 between blocks, so the
  *     big-endian carry is exercised)
+ *   - RFC 4493 §4 AES-CMAC examples 1-4 (0, 16, 40 and 64 bytes)
  *   - mode-5 and ELL IV layout on synthetic header values
+ *   - OMS KDF input layout, checked against a CMAC of the hand-built input
  */
 
 #include "../src/protocol/wmbus_aes.h"
@@ -91,6 +93,37 @@ int main(void) {
     expect("ctr partial tail", out,
            "874d6191b620e3261bef6864990db6ce"
            "9806f66b79");
+
+    /* RFC 4493 §4, examples 1-4 */
+    hex2bin("2b7e151628aed2a6abf7158809cf4f3c", key, 16);
+    hex2bin("6bc1bee22e409f96e93d7e117393172a"
+            "ae2d8a571e03ac9c9eb76fac45af8e51"
+            "30c81c46a35ce411e5fbc1191a0a52ef"
+            "f69f2445df4f9b17ad2b417be66c3710", in, 64);
+    wmbus_aes_cmac(key, in, 0, out);
+    expect("rfc4493 cmac len 0", out, "bb1d6929e95937287fa37d129b756746");
+    wmbus_aes_cmac(key, in, 16, out);
+    expect("rfc4493 cmac len 16", out, "070a16b46b4d4144f79bdd9dd04a287c");
+    wmbus_aes_cmac(key, in, 40, out);
+    expect("rfc4493 cmac len 40", out, "dfa66747de9ae63030ca32611497c827");
+    wmbus_aes_cmac(key, in, 64, out);
+    expect("rfc4493 cmac len 64", out, "51f0bebf7e3b9d92fc49741779363cfe");
+
+    /* OMS KDF: CMAC(master, DC || C(4) || ID(4) || 07 x 7) */
+    {
+        uint8_t ctr[4], id[4], kdf_in[16], want[16], got[16];
+        hex2bin("01020304", ctr, 4);
+        hex2bin("78563412", id, 4);
+        hex2bin("000102030478563412070707070707" "07", kdf_in, 16);
+        wmbus_aes_cmac(key, kdf_in, 16, want);
+        wmbus_aes_kdf_oms(key, WMBUS_KDF_KENC_FROM_METER, ctr, id, got);
+        if(memcmp(got, want, 16) != 0) {
+            printf("FAIL oms kdf input layout\n");
+            failures++;
+        } else {
+            printf("ok   oms kdf input layout\n");
+        }
+    }
 
     /* Mode-5 IV: M(2) A(6) AccessNo x 8 */
     WmbusCryptoIvCtx c5 = {.m_field = 0x2C2D, .access_no = 0xA5};

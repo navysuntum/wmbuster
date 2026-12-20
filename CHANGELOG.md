@@ -7,6 +7,16 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Added
+- OMS security mode 7 (AES-128-CBC with a key derived through AES-CMAC,
+  used by newer OMS 4 meters) is decrypted when the meter's key is in
+  `keys.csv`; these meters were always shown as `ENC`.
+
+### Fixed
+- Mode 5 frames with a long transport header (CI 0x72) read the access
+  number and configuration word from the wrong bytes, so they could show
+  the wrong encryption mode and did not decrypt.
+
 ## [1.7.0] — 2026-12-20
 
 ### Added

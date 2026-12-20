@@ -10,7 +10,7 @@
 #include "wmbus_app_i.h"
 #include "../radio/wmbus_worker.h"
 #include "../drivers/engine/driver.h"
-#include "../protocol/wmbus_aes.h"
+#include "../protocol/wmbus_tpl_crypto.h"
 #include "key_store.h"
 #include "meters_db.h"
 #include "logger.h"
@@ -292,64 +292,24 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
     mt->encrypted = (link.enc_mode != 0);
     mt->decrypted_ok = false;
 
-    /* Encryption mode 5 (AES-CBC, static IV) is the standard for OMS-
-     * conformant EU meters. With a matching key we build the link-header
-     * IV, decrypt, verify the 2F 2F filler, and hand the cleartext to
-     * the OMS walker. Without a key the row keeps the ENC badge. */
+    /* OMS security modes 5 (AES-CBC, static IV) and 7 (AES-CBC, CMAC-
+     * derived key): with a matching key, decrypt, verify the 2F 2F filler
+     * and hand the cleartext to the OMS walker. Without a key the row
+     * keeps the ENC badge. */
     const uint8_t* plain = link.apdu;
     size_t plain_len = link.apdu_len;
     static uint8_t s_plain[WMBUS_MAX_FRAME];
     bool key_found = false, dec_ok = false;
-    if(link.enc_mode == 5 && app->key_store && app->settings.auto_decrypt) {
+    if((link.enc_mode == 5 || link.enc_mode == 7) && app->key_store &&
+       app->settings.auto_decrypt) {
         uint8_t key[16];
         key_found = key_store_lookup(app->key_store, link.M, link.id, key);
-        if(key_found) {
-            /* Short header (CI 0x7A/5A): AN[1] ST[1] CW[2] CT[..].
-             * Long  header (CI 0x72/53/8B): ID[4] Ver[1] Type[1] AN[1] ST[1] CW[2] CT[..].
-             */
-            size_t hdr_off = 0;
-            uint8_t a_field[8];
-            switch(link.ci) {
-                case 0x7A: case 0x5A:
-                    hdr_off = 4;
-                    a_field[0] = (uint8_t)(link.id);
-                    a_field[1] = (uint8_t)(link.id >> 8);
-                    a_field[2] = (uint8_t)(link.id >> 16);
-                    a_field[3] = (uint8_t)(link.id >> 24);
-                    a_field[4] = link.version;
-                    a_field[5] = link.medium;
-                    a_field[6] = a_field[7] = 0;
-                    break;
-                case 0x72: case 0x53: case 0x8B:
-                    hdr_off = 10;
-                    if(link.apdu_len >= 6) memcpy(a_field, link.apdu, 6);
-                    a_field[6] = a_field[7] = 0;
-                    break;
-                default:
-                    hdr_off = 0;
-            }
-            if(hdr_off > 0 && link.apdu_len > hdr_off) {
-                size_t ct_len = link.apdu_len - hdr_off;
-                ct_len &= ~(size_t)0x0F; /* round down to 16-byte block */
-                if(ct_len >= 16) {
-                    WmbusCryptoIvCtx ivx = {
-                        .m_field = link.M,
-                        .access_no = (uint8_t)link.access_no,
-                    };
-                    memcpy(ivx.a_field, a_field, 8);
-                    uint8_t iv[16];
-                    wmbus_aes_build_iv5(&ivx, iv);
-                    if(wmbus_aes_cbc_decrypt(
-                           key, iv,
-                           link.apdu + hdr_off, ct_len, s_plain)) {
-                        if(wmbus_aes_verify_2f2f(s_plain, ct_len)) {
-                            plain = s_plain + 2; /* skip 2F 2F filler */
-                            plain_len = ct_len - 2;
-                            dec_ok = true;
-                        }
-                    }
-                }
-            }
+        if(key_found)
+            dec_ok = wmbus_tpl_decrypt(&link, key, s_plain, sizeof(s_plain), &plain, &plain_len);
+        memset(key, 0, sizeof(key));
+        if(!dec_ok) {
+            plain = link.apdu;
+            plain_len = link.apdu_len;
         }
     }
 

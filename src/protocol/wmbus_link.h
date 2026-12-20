@@ -29,8 +29,22 @@ typedef struct {
 
     /* Encryption flags decoded from CI / configuration word, when present. */
     uint8_t  enc_mode;   /* 0 = none, 5 = AES-128-CBC w/ static IV,
+                          * 7 = AES-128-CBC, IV 0, CMAC-derived key,
                           * WMBUS_ENC_ELL_CTR = ELL AES-128-CTR */
     uint16_t access_no;  /* (for short headers) */
+    uint16_t tpl_cw;     /* TPL configuration word, when present */
+    /* Bytes of TPL header after the CI: 4 short / 12 long, one more for
+     * mode 7's configuration field extension; 0 = no TPL header. */
+    uint8_t  tpl_hdr_len;
+    bool     tpl_long;      /* long header: ID(4) M(2) Ver Type come first */
+    uint8_t  tpl_enc_blocks;/* mode 7: CW bits 7..4, 0 = all the rest */
+    uint8_t  tpl_kdf_sel;   /* mode 7: extension bits 5..4, 1 = OMS KDF */
+
+    /* Authentication and Fragmentation Layer (CI 0x90, EN 13757-7). When
+     * present, `ci` and `apdu` above already describe the TPL after it. */
+    bool     has_afl;
+    bool     afl_has_counter;
+    uint8_t  afl_counter[4];   /* message counter MCR, wire order */
 
     /* Extended Link Layer (CI 0x8C / 0x8D), EN 13757-4 §13.2.11.
      * `apdu` still starts right after the CI byte; the ELL payload

@@ -58,7 +58,8 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   Volume, Mass, Power, Volume flow, Mass flow, Flow / Return / External
   temperatures, Temperature difference, Pressure, On-time, Operating time,
   Date, DateTime, HCA units, Fabrication number, Bus address.
-- **AES-128 decryption** — OMS mode 5 (CBC) and ELL AES-CTR (Kamstrup
+- **AES-128 decryption** — OMS mode 5 (CBC), OMS mode 7 (CBC with a
+  CMAC-derived key) and ELL AES-CTR (Kamstrup
   MULTICAL 21 / flowIQ). Drop a `keys.csv` on the SD card and encrypted
   meters automatically decrypt to readable rows.
 - **Manufacturer drivers** — Techem (HCA / heat / water / smoke), Kamstrup,
@@ -132,9 +133,10 @@ make -C tests check
 ## Decryption (AES-128)
 
 Newer EU meters (Techem v0x6A, Kamstrup MULTICAL, etc.) ship with AES-128
-enabled: OMS security mode 5 (AES-CBC) or, on Kamstrup MULTICAL 21 /
-flowIQ, AES-CTR in the extended link layer (CI 0x8D). Both use the same
-key file. Operators are not legally required to give you the key for the radio
+enabled: OMS security mode 5 (AES-CBC), OMS mode 7 on newer OMS 4 meters
+(AES-CBC with a per-message key that the app derives from the meter key
+with AES-CMAC) or, on Kamstrup MULTICAL 21 / flowIQ, AES-CTR in the
+extended link layer (CI 0x8D). All three use the same key file. Operators are not legally required to give you the key for the radio
 interface; some hand it over on request, but getting it is up to you. Drop a
 CSV on the SD card at:
 
