@@ -3,11 +3,14 @@
  * the CSV export. No furi includes, so it builds in the host tests. The
  * SD file I/O lives in meters_file.c.
  *
- * meters.csv: a `# wM-Buster meters v1` header, then one meter per line:
+ * meters.csv: a `# wM-Buster meters v2` header, then one meter per line:
  *
- *     MFR,IDHEX,ver,med,rssi,count,ci,flags,apduhex,last_value,text
+ *     MFR,IDHEX,ver,med,rssi,count,ci,flags,interval_s,last_rtc,apduhex,last_value,text
  *
- * ver, med, ci and flags are hex bytes, rssi and count decimal. flags:
+ * ver, med, ci and flags are hex bytes; rssi, count, interval_s (learned
+ * transmit interval, 0 = unknown) and last_rtc (RTC Unix time of the last
+ * packet, 0 = unknown) decimal. Version 1 files (written up to 1.9.0) lack
+ * interval_s and last_rtc and still load. flags:
  * bit 0 encrypted, bit 1 decrypted_ok, bit 2 have_key. In last_value and
  * text, `\` is written `\\`, a newline `\n` and a comma `\,`. Lines that
  * do not parse are skipped. */
@@ -17,7 +20,8 @@
 
 #include "meter.h"
 
-#define WMBUS_METERS_HEADER   "# wM-Buster meters v1\n"
+#define WMBUS_METERS_HEADER   "# wM-Buster meters v2\n"
+#define WMBUS_METERS_VERSION  2
 /* Longest meters.csv line, newline and NUL included: every text byte
  * escaped plus the fixed fields. */
 #define WMBUS_METER_LINE_MAX  768
@@ -26,10 +30,16 @@
  * length, or 0 if buf is too small. */
 size_t wmbus_meter_format(const WmbusMeter* m, char* buf, size_t n);
 
-/* Parse one meters.csv line (no '\n') into *out. Returns false, leaving
- * *out unspecified, if the line is malformed. A parsed row is marked
- * `restored`, with last_seen_tick 0 and an empty RSSI history. */
-bool wmbus_meter_parse(const char* line, size_t len, WmbusMeter* out);
+/* The format version named by a `#` header line, or 1 when the line is
+ * not a version header (files written before the header was versioned
+ * are version 1 too). */
+unsigned wmbus_meters_header_version(const char* line, size_t len);
+
+/* Parse one meters.csv line (no '\n') of format `version` (1 or 2) into
+ * *out. Returns false, leaving *out unspecified, if the line is malformed.
+ * A parsed row is marked `restored`, with last_seen_tick 0, an empty RSSI
+ * history and no gaps. */
+bool wmbus_meter_parse(const char* line, size_t len, unsigned version, WmbusMeter* out);
 
 /* The CSV export: header line, then one row per meter (with '\n'). */
 const char* wmbus_meter_export_header(void);

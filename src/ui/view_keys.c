@@ -16,11 +16,14 @@
 #include "../app/key_store.h"
 #include "../protocol/wmbus_manuf.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define KEYS_TEXT_CAP 1024
 
-static char s_keys_text[KEYS_TEXT_CAP];
+/* Allocated while the scene is open, so it costs no RAM the rest of the
+ * time. The text box keeps a pointer to it until _exit resets the box. */
+static char* s_keys_text;
 
 typedef struct {
     char* out;
@@ -49,13 +52,14 @@ static void build_cb(uint16_t m, uint32_t id, const uint8_t key[16], void* ctx) 
 
 void wmbus_view_keys_enter(void* ctx) {
     WmbusApp* app = ctx;
-    BuildCtx b = { s_keys_text, 0, sizeof(s_keys_text), 0 };
+    if(!s_keys_text) s_keys_text = malloc(KEYS_TEXT_CAP);
+    BuildCtx b = { s_keys_text, 0, KEYS_TEXT_CAP, 0 };
     s_keys_text[0] = 0;
     if(app->key_store) key_store_iter(app->key_store, build_cb, &b);
 
     text_box_reset(app->text_box);
     if(b.count == 0) {
-        snprintf(s_keys_text, sizeof(s_keys_text),
+        snprintf(s_keys_text, KEYS_TEXT_CAP,
                  "No keys loaded.\n\n"
                  "Enter one: open a locked\n"
                  "meter, Data page, OK Key.\n\n"
@@ -78,4 +82,6 @@ bool wmbus_view_keys_event(void* ctx, SceneManagerEvent ev) {
 void wmbus_view_keys_exit(void* ctx) {
     WmbusApp* app = ctx;
     text_box_reset(app->text_box);
+    free(s_keys_text);
+    s_keys_text = NULL;
 }

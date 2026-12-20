@@ -6,7 +6,9 @@
  *   y = 13..49   one field per line, FontSecondary, nothing shares a line
  *                with another field, so nothing has to be cut:
  *                model (omitted when no driver claims the meter), medium,
- *                "V=.. T=.. CI=..", latest dBm left + packet count right
+ *                "V=.. T=.. CI=..", latest dBm left + packet count right,
+ *                with the transmit interval ("~4m") between them, or
+ *                "late 2h" once the meter is silent for over 3 intervals
  *   y = 52..63   footer: [< Scan], [OK Pin] / [OK Unpin], [Data >]
  *
  * Data page (live: rows and APDU follow every packet, keeping the scroll
@@ -30,8 +32,10 @@
  *
  * Finder (live, full screen, opened with OK on the Signal page)
  *   y =  0..10   inverted title bar: id left, packet count right
- *   y = 13..30   latest dBm in big digits, change from the previous
- *                packet right ("+3" / "-2" / "=")
+ *   y = 13..30   latest dBm in big digits; on the right the change from
+ *                the previous packet ("+3" / "-2" / "=") and, once the
+ *                interval is known, a countdown to the next packet
+ *                ("next 1:20", "due", "late 0:40")
  *   y = 33..62   RSSI sparkline across the width, taller than on Signal
  *
  * Left/Right step through Info / Data / Signal, Left on the Info page
@@ -44,6 +48,7 @@
 
 #include "detail_canvas.h"
 #include "../app/wmbus_app_i.h"
+#include "../app/meter_interval.h"
 
 #include <gui/canvas.h>
 #include <gui/elements.h>
@@ -67,6 +72,7 @@
 #define SPARK_BASE_Y   39                /* bottom pixel row of the bars */
 #define SPARK_H        (SPARK_BASE_Y - SPARK_TOP + 1)
 #define FINDER_DBM_Y   30                /* baseline of the big dBm digits */
+#define FINDER_DELTA_Y 21                /* baseline of the dBm change */
 #define FINDER_SPARK_TOP    33
 #define FINDER_SPARK_BASE_Y 62
 #define FINDER_SPARK_H      (FINDER_SPARK_BASE_Y - FINDER_SPARK_TOP + 1)
@@ -84,6 +90,8 @@ typedef struct {
     char     type_line[24];
     int8_t   rssi;
     uint32_t telegram_count;
+    uint32_t interval_s;         /* learned transmit interval, 0 = unknown */
+    uint32_t since_s;            /* seconds since the meter's last packet  */
     int8_t   rssi_hist[RSSI_HIST_LEN];   /* oldest first */
     uint8_t  rssi_hist_len;
     char     badge[5];           /* "ENC", "DEC", "BAD" or empty           */
@@ -226,7 +234,49 @@ static void draw_info(Canvas* c, const DetailModel* m) {
     format_dbm(m, dbm, sizeof(dbm));
     format_pkt(m, pkt, sizeof(pkt));
     canvas_draw_str(c, 2, y, dbm);
-    canvas_draw_str(c, 128 - 2 - (int)canvas_string_width(c, pkt), y, pkt);
+    int pkt_x = 128 - 2 - (int)canvas_string_width(c, pkt);
+    canvas_draw_str(c, pkt_x, y, pkt);
+
+    /* Transmit interval between the two, or how long an overdue meter
+     * has been silent. */
+    char iv[20] = "";
+    if(meter_overdue(m->interval_s, m->since_s)) {
+        char d[12];
+        meter_duration_fmt(m->since_s, d, sizeof(d));
+        snprintf(iv, sizeof(iv), "late %s", d);
+    } else {
+        meter_interval_fmt(m->interval_s, iv, sizeof(iv));
+    }
+    if(iv[0]) {
+        int left = 2 + (int)canvas_string_width(c, dbm) + GAP;
+        int w = (int)canvas_string_width(c, iv);
+        if(w <= pkt_x - GAP - left) {
+            int x = 64 - w / 2;
+            if(x < left) x = left;
+            if(x + w > pkt_x - GAP) x = pkt_x - GAP - w;
+            canvas_draw_str(c, x, y, iv);
+        }
+    }
+}
+
+/* Finder countdown to the meter's next packet: "next 1:20", "due" in the
+ * few seconds around the expected time, then "late 0:40" past it. Empty
+ * while the interval is unknown. */
+static void format_next(const DetailModel* m, char* out, size_t cap) {
+    out[0] = 0;
+    if(!m->interval_s) return;
+    uint32_t slack = m->interval_s / 10;
+    if(slack < 3) slack = 3;
+    char t[12];
+    if(m->since_s < m->interval_s) {
+        meter_countdown_fmt(m->interval_s - m->since_s, t, sizeof(t));
+        snprintf(out, cap, "next %s", t);
+    } else if(m->since_s <= m->interval_s + slack) {
+        snprintf(out, cap, "due");
+    } else {
+        meter_countdown_fmt(m->since_s - m->interval_s, t, sizeof(t));
+        snprintf(out, cap, "late %s", t);
+    }
 }
 
 static void draw_signal(Canvas* c, const DetailModel* m) {
@@ -289,9 +339,13 @@ static void draw_finder(Canvas* c, const DetailModel* m) {
         if(d == 0) snprintf(delta, sizeof(delta), "=");
         else       snprintf(delta, sizeof(delta), "%+d", d);
         canvas_set_font(c, FontPrimary);
-        canvas_draw_str(c, 126 - (int)canvas_string_width(c, delta), FINDER_DBM_Y - 4, delta);
+        canvas_draw_str(c, 126 - (int)canvas_string_width(c, delta), FINDER_DELTA_Y, delta);
         canvas_set_font(c, FontSecondary);
     }
+
+    char next[20];
+    format_next(m, next, sizeof(next));
+    if(next[0]) canvas_draw_str(c, 126 - (int)canvas_string_width(c, next), FINDER_DBM_Y, next);
 
     draw_sparkline(c, m, 2, 126, FINDER_SPARK_BASE_Y, FINDER_SPARK_H);
 }
@@ -571,6 +625,15 @@ void detail_canvas_set_header(DetailCanvas* dc,
             m->rssi = rssi;
             m->telegram_count = pkt;
             m->locked = locked;
+        },
+        true);
+}
+
+void detail_canvas_set_timing(DetailCanvas* dc, uint32_t interval_s, uint32_t since_s) {
+    with_view_model(dc->view, DetailModel * m,
+        {
+            m->interval_s = interval_s;
+            m->since_s = since_s;
         },
         true);
 }

@@ -19,6 +19,7 @@
 #include "../ui/about_canvas.h"
 
 #include <furi_hal_light.h>
+#include <furi_hal_rtc.h>
 #include <furi_hal_resources.h>
 #include <lib/subghz/devices/devices.h>
 
@@ -50,13 +51,21 @@ bool wmbus_view_key_entry_event(void*, SceneManagerEvent);
 void wmbus_view_key_entry_exit(void*);
 
 /* GUI tick: refreshes the meter list, or the detail header and RSSI
- * sparkline, when new telegrams have arrived. Pull-based to avoid
+ * sparkline, when new telegrams have arrived (the detail screen on every
+ * tick, for its countdown). Pull-based to avoid
  * dispatcher-queue contention from the worker. */
 extern void wmbus_view_meters_refresh(WmbusApp* app);
 extern void wmbus_view_detail_refresh(WmbusApp* app);
 static void on_tick_event(void* ctx) {
     WmbusApp* app = ctx;
     if(!app->on_meters_view && !app->on_detail_view) return;
+    /* The detail screen refreshes on every tick: the finder countdown and
+     * the Info page's "late" move on without a packet. */
+    if(app->on_detail_view) {
+        app->last_shown_seq = app->telegram_seq;
+        wmbus_view_detail_refresh(app);
+        return;
+    }
     if(app->telegram_seq == app->last_shown_seq) return;
     app->last_shown_seq = app->telegram_seq;
     if(app->on_meters_view) wmbus_view_meters_refresh(app);
@@ -349,17 +358,18 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
      * increasing count even when the meters table is full. */
     app->total_telegrams++;
 
-    /* Snapshot raw frame */
-    memcpy(app->last_frame, fr, len);
-    app->last_frame_len = len;
-    app->last_link = link;
-
     /* Update meter row */
     WmbusMeter* mt = meters_db_upsert(app, link.M, link.id);
     mt->version = link.version;
     mt->medium  = link.medium;
     mt->rssi    = rssi;
     rssi_hist_push(&mt->rssi_hist, rssi);
+    /* Transmit interval: a value restored from meters.csv stays until
+     * this session has seen enough gaps to learn its own. */
+    meter_gaps_push(&mt->gaps, furi_get_tick());
+    uint32_t interval = meter_interval_estimate(&mt->gaps);
+    if(interval) mt->interval_s = interval;
+    mt->last_rtc = furi_hal_rtc_get_timestamp();
     mt->encrypted = (link.enc_mode != 0);
     mt->decrypted_ok = false;
 
@@ -412,14 +422,11 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
     mt->have_key = key_found;
     mt->decrypted_ok = dec_ok;
 
-    /* Stage logging payload locally so SD writes happen outside the lock
-     * (an SD write can take 100 ms and would otherwise stall the GUI). */
+    /* The SD log is written after the lock is released (an SD write can
+     * take 100 ms and would otherwise stall the GUI). It needs no copies:
+     * `fr` and `link` are this call's, and last_text is only ever touched
+     * here, on the worker thread. */
     bool log_request = app->settings.logging;
-    static uint8_t s_log_frame[WMBUS_MAX_FRAME];
-    static char    s_log_text[sizeof(((WmbusApp*)0)->last_text)];
-    static WmbusLinkFrame s_log_link;
-    static int8_t  s_log_rssi;
-    size_t  log_len = 0;
 
     app->last_text[0] = 0;
     if(link.enc_mode != 0 && !dec_ok) {
@@ -506,20 +513,9 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
         mt->last_value[k] = 0;
     }
 
-    if(log_request) {
-        log_len = len;
-        memcpy(s_log_frame, fr, len);
-        memcpy(s_log_text, app->last_text, sizeof(s_log_text));
-        s_log_link = link;
-        s_log_rssi = rssi;
-    }
-
     furi_mutex_release(app->lock);
 
-    if(log_request && log_len) {
-        wmbus_log_telegram(app->storage, s_log_frame, log_len, s_log_rssi,
-                           &s_log_link, s_log_text);
-    }
+    if(log_request) wmbus_log_telegram(app->storage, fr, len, rssi, &link, app->last_text);
 
     /* Bump the GUI sequence counter so the tick handler redraws. */
     app->telegram_seq++;

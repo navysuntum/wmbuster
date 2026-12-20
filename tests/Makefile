@@ -110,11 +110,18 @@ test_favourites: $(FAV_SRC)
 METERS_STORE_SRC = test_meters_store.c \
                    ../src/app/meters_store.c \
                    ../src/app/rssi_hist.c \
+                   ../src/app/meter_interval.c \
                    ../src/protocol/wmbus_manuf.c \
                    ../src/protocol/wmbus_medium.c
 
 test_meters_store: $(METERS_STORE_SRC)
 	$(CC) $(CFLAGS) $(METERS_STORE_SRC) -o $@
+
+METER_INTERVAL_SRC = test_meter_interval.c \
+                     ../src/app/meter_interval.c
+
+test_meter_interval: $(METER_INTERVAL_SRC)
+	$(CC) $(CFLAGS) $(METER_INTERVAL_SRC) -o $@
 
 TPL_CRYPTO_SRC = test_tpl_crypto.c \
                  ../src/protocol/wmbus_tpl_crypto.c \
@@ -148,7 +155,7 @@ REGISTRY_SRC = test_registry.c \
 test_registry: $(REGISTRY_SRC) registry_vectors.h
 	$(CC) $(CFLAGS) $(REGISTRY_SRC) -o $@
 
-check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_tpl_crypto test_key_line test_registry
+check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_interval test_tpl_crypto test_key_line test_registry
 	./test_link
 	./test_izar
 	./test_apator_hca
@@ -160,11 +167,12 @@ check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup tes
 	./test_settings
 	./test_favourites
 	./test_meters_store
+	./test_meter_interval
 	./test_tpl_crypto
 	./test_key_line
 	./test_registry
 
 clean:
-	rm -f test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_tpl_crypto test_key_line test_registry
+	rm -f test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_interval test_tpl_crypto test_key_line test_registry
 
 .PHONY: check clean

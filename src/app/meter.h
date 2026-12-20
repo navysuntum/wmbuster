@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "meter_interval.h"
 #include "rssi_hist.h"
 
 #define WMBUS_MAX_METERS         32
@@ -17,6 +18,9 @@ typedef struct {
     int8_t   rssi;
     RssiHist rssi_hist;     /* last RSSI_HIST_LEN rssi values, for the sparkline */
     uint32_t last_seen_tick;
+    MeterGaps gaps;          /* gaps between packets, this session only */
+    uint32_t interval_s;     /* learned transmit interval, 0 = unknown */
+    uint32_t last_rtc;       /* RTC Unix time of the last packet, 0 = unknown */
     uint32_t telegram_count;
     char     last_value[32];/* short single-line summary for the meter list */
     bool     encrypted;

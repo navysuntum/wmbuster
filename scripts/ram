@@ -1,0 +1,17 @@
+#!/bin/sh
+# RAM use of the app, from the last build or on a connected Flipper. Runs
+# scripts/ram.py with the toolchain's python3 from .ufbt/ (it has pyserial),
+# so nothing is installed. Bootstrap the toolchain with scripts/ufbt first.
+#
+#   scripts/ram static              sections, struct sizes, biggest buffers
+#   scripts/ram device [--reboot]   free heap with the app closed and open
+#
+# `scripts/ram device -h` lists the options.
+set -eu
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+for PY in "$ROOT"/.ufbt/toolchain/*/bin/python3; do
+    [ -x "$PY" ] && exec "$PY" "$ROOT/scripts/ram.py" "$@"
+done
+echo "scripts/ram: no toolchain in .ufbt/; run scripts/ufbt first" >&2
+exit 1

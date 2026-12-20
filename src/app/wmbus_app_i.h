@@ -87,10 +87,8 @@ struct WmbusApp {
     size_t             meter_count;
     int                selected;     /* index into meters[] */
 
-    /* Last raw + parsed telegram (for the Detail view). */
-    uint8_t            last_frame[WMBUS_MAX_FRAME];
-    size_t             last_frame_len;
-    WmbusLinkFrame     last_link;
+    /* Decoded text of the telegram being handled, copied into its meter
+     * row and the SD log. Worker thread only (wmbus_app_on_telegram). */
     char               last_text[512];
 
     WmbusWorker*       worker;

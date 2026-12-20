@@ -68,14 +68,18 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   Engelmann, Sontex, Zenner, Apator, GWF, BFW, and more.
 - **Custom canvas UI** — meter list with RSSI bar, packet counts, and a
   three-page detail screen per meter: Info with the model, frame type
-  bytes, dBm and packet count; Data with the parsed values, the raw
+  bytes, dBm, packet count and the meter's transmit interval (`~4m`,
+  learned from the gaps between its packets; `late 2h` once it has been
+  silent for over three intervals); Data with the parsed values, the raw
   hex and a **Status** row from the frame header (OK, or ALARM, POWER
   LOW, PERM ERR, TEMP ERR…; shown first when not OK, also on encrypted
   meters), updated with every packet; Signal with a live RSSI sparkline of recent packets (handy for
   aiming an antenna).
 - **Meter finder** — OK on the Signal page opens a full-screen finder
   for a meter hidden in a shaft or behind a panel: the latest dBm in big
-  digits, its change from the previous packet and a tall sparkline. Each
+  digits, its change from the previous packet, a countdown to the next
+  expected packet (`next 1:20`, so you know when to stand still) and a
+  tall sparkline. Each
   packet from that meter beeps, higher the stronger the signal; other
   meters stay quiet and the backlight stays on. OK or Back closes it.
 - **SD logging** — raw + parsed telegrams to `/ext/apps_data/wmbuster/` for
@@ -94,13 +98,13 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   pinned meters and keys stay.
 - **Remembered meters** — the meter list, with each meter's last reading,
   is saved to `/ext/apps_data/wmbuster/meters.csv` when you leave the app
-  and comes back on the next launch. Until a meter is heard again its
+  and comes back on the next launch, transmit interval included. Until a meter is heard again its
   signal bars are dotted. **Settings → Clear meter list** (OK) empties
   the list and the file; pins stay.
 - **CSV export** — **Export CSV** in the main menu writes the list to
   `/ext/apps_data/wmbuster/export/meters_<date>_<time>.csv`: one row per
-  meter with manufacturer, ID, medium, version, dBm, packets, encryption
-  state and the reading shown in the list.
+  meter with manufacturer, ID, medium, version, dBm, packets, transmit
+  interval in seconds, encryption state and the reading shown in the list.
 
 > [!TIP]
 > Don't see your meter? Most unknown meters still produce useful output via
@@ -139,6 +143,7 @@ git clone https://github.com/navysuntum/wmbuster.git
 cd wmbuster
 scripts/ufbt          # produces dist/wmbuster.fap
 scripts/ufbt launch   # flash + start on a connected Flipper
+scripts/ram device    # free heap with the app closed and open
 ```
 
 With ufbt (Flipper's build tool) installed globally, against your own
@@ -232,7 +237,7 @@ detected the app falls back to the internal radio.
 wmbuster/
 ├── application.fam      # ufbt manifest
 ├── src/
-│   ├── app/             # entry point, settings, favourites, meter table (saved and exported) and list order, RSSI history, key store, SD logger
+│   ├── app/             # entry point, settings, favourites, meter table (saved and exported) and list order, RSSI history, transmit interval, key store, SD logger
 │   ├── protocol/        # EN 13757: 3-of-6, Manchester, CRC, link, ELL, DIF/VIF, AES
 │   ├── radio/           # CC1101 worker, FIFO drain, internal/external selection
 │   ├── ui/              # scenes and canvas views

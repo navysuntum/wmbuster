@@ -6,10 +6,12 @@
 
 #include <datetime/datetime.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
-/* One line at a time: the table is ~20 KB as text, too big to buffer. */
-static char s_line[WMBUS_METER_LINE_MAX];
+/* One line at a time: the table is ~20 KB as text, too big to buffer.
+ * The line buffer is allocated only while a file is read or written. */
+#define LINE_CAP WMBUS_METER_LINE_MAX
 
 void wmbus_meters_load(Storage* storage, WmbusMeter* rows, size_t* count) {
     *count = 0;
@@ -18,19 +20,21 @@ void wmbus_meters_load(Storage* storage, WmbusMeter* rows, size_t* count) {
         storage_file_free(file); /* no file yet: start with an empty list */
         return;
     }
+    char* line = malloc(LINE_CAP);
     size_t len = 0;
     bool eof = false, skipping = false;
+    unsigned version = 1; /* until a header says otherwise */
     while(*count < WMBUS_MAX_METERS) {
-        if(!eof && len < sizeof(s_line)) {
-            size_t got = storage_file_read(file, s_line + len, sizeof(s_line) - len);
+        if(!eof && len < LINE_CAP) {
+            size_t got = storage_file_read(file, line + len, LINE_CAP - len);
             if(got == 0) eof = true;
             len += got;
         }
         if(len == 0) break;
-        char* nl = memchr(s_line, '\n', len);
+        char* nl = memchr(line, '\n', len);
         size_t line_len;
         if(nl) {
-            line_len = (size_t)(nl - s_line);
+            line_len = (size_t)(nl - line);
         } else if(eof) {
             line_len = len;
         } else {
@@ -39,15 +43,18 @@ void wmbus_meters_load(Storage* storage, WmbusMeter* rows, size_t* count) {
             skipping = true;
             continue;
         }
-        if(!skipping && line_len > 0 && s_line[0] != '#' &&
-           wmbus_meter_parse(s_line, line_len, &rows[*count])) {
+        if(!skipping && line_len > 0 && line[0] == '#') {
+            version = wmbus_meters_header_version(line, line_len);
+        } else if(!skipping && line_len > 0 &&
+                  wmbus_meter_parse(line, line_len, version, &rows[*count])) {
             (*count)++;
         }
         skipping = false;
         size_t used = nl ? line_len + 1 : line_len;
-        memmove(s_line, s_line + used, len - used);
+        memmove(line, line + used, len - used);
         len -= used;
     }
+    free(line);
     storage_file_close(file);
     storage_file_free(file);
 }
@@ -57,12 +64,14 @@ bool wmbus_meters_save(Storage* storage, const WmbusMeter* rows, size_t count) {
     File* file = storage_file_alloc(storage);
     bool ok = storage_file_open(file, WMBUS_APP_METERS_FILE, FSAM_WRITE, FSOM_CREATE_ALWAYS);
     if(ok) {
+        char* line = malloc(LINE_CAP);
         size_t hl = strlen(WMBUS_METERS_HEADER);
         ok = storage_file_write(file, WMBUS_METERS_HEADER, hl) == hl;
         for(size_t i = 0; ok && i < count; i++) {
-            size_t n = wmbus_meter_format(&rows[i], s_line, sizeof(s_line));
-            if(n) ok = storage_file_write(file, s_line, n) == n;
+            size_t n = wmbus_meter_format(&rows[i], line, LINE_CAP);
+            if(n) ok = storage_file_write(file, line, n) == n;
         }
+        free(line);
         storage_file_close(file);
     }
     storage_file_free(file);
@@ -96,6 +105,7 @@ int wmbus_meters_export(WmbusApp* app, char* name, size_t name_cap) {
     /* Copy one row at a time under the lock and write it outside, so the
      * worker never waits on the SD card. */
     static WmbusMeter row;
+    char* line = malloc(LINE_CAP);
     int written = 0;
     for(size_t i = 0; ok; i++) {
         furi_mutex_acquire(app->lock, FuriWaitForever);
@@ -103,12 +113,13 @@ int wmbus_meters_export(WmbusApp* app, char* name, size_t name_cap) {
         if(have) row = app->meters[i];
         furi_mutex_release(app->lock);
         if(!have) break;
-        size_t n = wmbus_meter_export_row(&row, s_line, sizeof(s_line));
+        size_t n = wmbus_meter_export_row(&row, line, LINE_CAP);
         if(n) {
-            ok = storage_file_write(file, s_line, n) == n;
+            ok = storage_file_write(file, line, n) == n;
             if(ok) written++;
         }
     }
+    free(line);
     storage_file_close(file);
     storage_file_free(file);
     return ok ? written : -1;

@@ -6,6 +6,7 @@
 #include "../protocol/wmbus_medium.h"
 #include "../drivers/engine/driver.h"
 #include "detail_canvas.h"
+#include <furi_hal_rtc.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -86,6 +87,17 @@ static void push_header(WmbusApp* app, const WmbusMeter* mt, bool pinned) {
     detail_canvas_set_header(app->detail_canvas, id_line, model ? model : "",
                              med ? med : "", type_line,
                              mt->rssi, mt->telegram_count, badge, locked);
+
+    /* A meter heard this session counts from its tick; one restored from
+     * meters.csv only has the RTC time it was last heard. */
+    uint32_t since = 0;
+    if(!mt->restored) {
+        since = (furi_get_tick() - mt->last_seen_tick) / furi_kernel_get_tick_frequency();
+    } else if(mt->last_rtc) {
+        uint32_t now = furi_hal_rtc_get_timestamp();
+        if(now > mt->last_rtc) since = now - mt->last_rtc;
+    }
+    detail_canvas_set_timing(app->detail_canvas, mt->interval_s, since);
 
     int8_t hist[RSSI_HIST_LEN];
     size_t n = rssi_hist_copy(&mt->rssi_hist, hist, RSSI_HIST_LEN);
@@ -207,8 +219,8 @@ void wmbus_view_detail_enter(void* ctx) {
     view_dispatcher_switch_to_view(app->view_dispatcher, WmbusViewDetailCanvas);
 }
 
-/* Called from the GUI tick when new telegrams arrived. Updates the
- * identity and sparkline, and the Data page rows and APDU when this meter
+/* Called from every GUI tick while the detail screen is open. Updates the
+ * identity, timing and sparkline, and the Data page rows and APDU when this meter
  * sent a new packet (the tick also fires for other meters); the page,
  * scroll position and raw toggle stay where the user left them.
  * If the meter was evicted the screen keeps its last frame. */

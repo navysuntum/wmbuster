@@ -10,6 +10,8 @@ Contributions are welcome: bug reports, driver ports, UI fixes, docs.
    Doxygen, comments explain *why* rather than *what*.
 3. **Run** `make -C tests check && scripts/ufbt` locally (or a global `ufbt`);
    both must pass. `scripts/ufbt` needs no install: it sets itself up in `.ufbt/`.
+   A change that adds buffers or per-meter fields: check `scripts/ram static`
+   before and after (the app runs close to the Flipper's heap limit).
    `git config core.hooksPath .githooks` runs the tests before every commit
    and both checks before every push.
 4. **Never commit real AES keys, real meter IDs, or decrypted captures of
@@ -21,7 +23,7 @@ Contributions are welcome: bug reports, driver ports, UI fixes, docs.
 
 | Path | Contents |
 |---|---|
-| `src/app/` | entry point, settings, favourites, meter table (saved and exported) and list order, RSSI history, key store, SD logger |
+| `src/app/` | entry point, settings, favourites, meter table (saved and exported) and list order, RSSI history, transmit interval, key store, SD logger |
 | `src/protocol/` | EN 13757 codecs: 3-of-6, Manchester, CRC, link layer, ELL, DIF/VIF, AES |
 | `src/radio/` | CC1101 worker, FIFO drain, internal/external module selection |
 | `src/ui/` | scenes and canvas views |

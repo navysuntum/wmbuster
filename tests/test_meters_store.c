@@ -31,11 +31,20 @@ static void sample(WmbusMeter* m) {
     strcpy(m->last_value, "1,234 m3");
     strcpy(m->text, "Water meter\nNow      1,234 m3\nPath     C:\\x\n");
     m->last_seen_tick = 999;
+    m->interval_s = 240;
+    m->last_rtc = 1766236800u; /* 2025-12-20 13:20:00 UTC */
     rssi_hist_push(&m->rssi_hist, -73);
+    meter_gaps_push(&m->gaps, 1000);
+    meter_gaps_push(&m->gaps, 241000);
 }
 
+/* A version 1 line, as written up to 1.9.0. */
 static bool parse_str(const char* s, WmbusMeter* out) {
-    return wmbus_meter_parse(s, strlen(s), out);
+    return wmbus_meter_parse(s, strlen(s), 1, out);
+}
+
+static bool parse_v2(const char* s, WmbusMeter* out) {
+    return wmbus_meter_parse(s, strlen(s), 2, out);
 }
 
 static void test_round_trip(void) {
@@ -45,19 +54,21 @@ static void test_round_trip(void) {
     size_t n = wmbus_meter_format(&a, line, sizeof(line));
     check("format writes a line", n > 0 && line[n - 1] == '\n' && strlen(line) == n);
     check("format: fixed fields",
-          strncmp(line, "ABC,12345678,1A,07,-73,42,7A,07,2F2F041300,", 43) == 0);
+          strncmp(line, "ABC,12345678,1A,07,-73,42,7A,07,240,1766236800,2F2F041300,", 58) == 0);
     check("format: escapes", strstr(line, "1\\,234 m3,Water meter\\nNow") != NULL &&
                              strstr(line, "C:\\\\x\\n\n") != NULL);
-    check("parse back", wmbus_meter_parse(line, n, &b));
+    check("parse back", wmbus_meter_parse(line, n, WMBUS_METERS_VERSION, &b));
     check("same M / ID", b.manuf == a.manuf && b.id == a.id);
     check("same ver / med / rssi / count / ci",
           b.version == 0x1A && b.medium == 0x07 && b.rssi == -73 &&
           b.telegram_count == 42 && b.ci == 0x7A);
     check("same flags", b.encrypted && b.decrypted_ok && b.have_key);
+    check("same interval / last_rtc", b.interval_s == 240 && b.last_rtc == 1766236800u);
     check("same apdu", b.apdu_len == 5 && memcmp(b.apdu, a.apdu, 5) == 0);
     check("same value", strcmp(b.last_value, a.last_value) == 0);
     check("same text", strcmp(b.text, a.text) == 0);
-    check("marked restored", b.restored && b.last_seen_tick == 0 && b.rssi_hist.len == 0);
+    check("marked restored", b.restored && b.last_seen_tick == 0 && b.rssi_hist.len == 0 &&
+                             b.gaps.len == 0 && !b.gaps.have_last);
 }
 
 static void test_max_sizes(void) {
@@ -71,10 +82,13 @@ static void test_max_sizes(void) {
     a.text[sizeof(a.text) - 1] = 0;
     a.rssi = -128;
     a.telegram_count = 0xFFFFFFFFu >> 1;
+    a.interval_s = 0xFFFFFFFFu;
+    a.last_rtc = 0xFFFFFFFFu;
     char line[WMBUS_METER_LINE_MAX];
     size_t n = wmbus_meter_format(&a, line, sizeof(line));
     check("longest line fits WMBUS_METER_LINE_MAX", n > 0);
-    check("longest line parses", wmbus_meter_parse(line, n, &b));
+    check("longest line parses", wmbus_meter_parse(line, n, WMBUS_METERS_VERSION, &b));
+    check("max interval / last_rtc kept", b.interval_s == 0xFFFFFFFFu && b.last_rtc == 0xFFFFFFFFu);
     check("max apdu kept", b.apdu_len == sizeof(a.apdu) && memcmp(b.apdu, a.apdu, sizeof(a.apdu)) == 0);
     check("max text kept", strcmp(b.text, a.text) == 0 && strcmp(b.last_value, a.last_value) == 0);
     check("min rssi kept", b.rssi == -128);
@@ -105,6 +119,28 @@ static void test_malformed(void) {
     check("CRLF tolerated", parse_str("ABC,1,0,0,0,0,0,0,,v,t\r", &m) && strcmp(m.text, "t") == 0);
 }
 
+static void test_versions(void) {
+    WmbusMeter m;
+    check("v1 line: no interval", parse_str("ABC,1,0,0,0,0,0,0,,v,t", &m) &&
+                                  m.interval_s == 0 && m.last_rtc == 0 && strcmp(m.text, "t") == 0);
+    check("v1 line rejected as v2", !parse_v2("ABC,1,0,0,0,0,0,0,,v,t", &m));
+    check("v2 line", parse_v2("ABC,1,0,0,0,0,0,0,30,1766236800,,v,t", &m) &&
+                     m.interval_s == 30 && m.last_rtc == 1766236800u && strcmp(m.text, "t") == 0);
+    check("v2 bad interval", !parse_v2("ABC,1,0,0,0,0,0,0,-5,0,,v,t", &m));
+    check("v2 interval overflow", !parse_v2("ABC,1,0,0,0,0,0,0,4294967296,0,,v,t", &m));
+    check("v2 empty last_rtc", !parse_v2("ABC,1,0,0,0,0,0,0,30,,,v,t", &m));
+    check("unknown version", !wmbus_meter_parse("ABC,1,0,0,0,0,0,0,,v,t", 22, 3, &m));
+
+    const char* h1 = "# wM-Buster meters v1";
+    const char* h2 = "# wM-Buster meters v2";
+    check("header v1", wmbus_meters_header_version(h1, strlen(h1)) == 1);
+    check("header v2", wmbus_meters_header_version(h2, strlen(h2)) == 2);
+    check("header written is current",
+          wmbus_meters_header_version(WMBUS_METERS_HEADER, strlen(WMBUS_METERS_HEADER)) ==
+              WMBUS_METERS_VERSION);
+    check("other comment is v1", wmbus_meters_header_version("# note", 6) == 1);
+}
+
 static void test_export(void) {
     WmbusMeter a;
     sample(&a);
@@ -112,13 +148,16 @@ static void test_export(void) {
     char row[128];
     size_t n = wmbus_meter_export_row(&a, row, sizeof(row));
     check("export row", n > 0 &&
-          strcmp(row, "ABC,12345678,Water,26,-73,42,yes,yes,\"say \"\"hi\"\", 3\"\n") == 0);
+          strcmp(row, "ABC,12345678,Water,26,-73,42,240,yes,yes,\"say \"\"hi\"\", 3\"\n") == 0);
     strcpy(a.last_value, "3 u");
     a.encrypted = false;
     a.decrypted_ok = false;
+    a.interval_s = 0;
     n = wmbus_meter_export_row(&a, row, sizeof(row));
-    check("export row unquoted", n > 0 &&
-          strcmp(row, "ABC,12345678,Water,26,-73,42,no,no,3 u\n") == 0);
+    check("export row unquoted, no interval", n > 0 &&
+          strcmp(row, "ABC,12345678,Water,26,-73,42,,no,no,3 u\n") == 0);
+    check("export header has interval_s",
+          strstr(wmbus_meter_export_header(), ",packets,interval_s,encrypted,") != NULL);
     check("export header", strncmp(wmbus_meter_export_header(), "manufacturer,id,", 16) == 0);
     char small[10];
     check("export too small gives 0", wmbus_meter_export_row(&a, small, sizeof(small)) == 0);
@@ -129,6 +168,7 @@ int main(void) {
     test_max_sizes();
     test_too_small();
     test_malformed();
+    test_versions();
     test_export();
     if(failures) {
         printf("%d failure(s)\n", failures);

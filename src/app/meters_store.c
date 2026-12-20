@@ -55,10 +55,11 @@ size_t wmbus_meter_format(const WmbusMeter* m, char* buf, size_t n) {
     unsigned flags = (m->encrypted ? FLAG_ENCRYPTED : 0) |
                      (m->decrypted_ok ? FLAG_DECRYPTED : 0) |
                      (m->have_key ? FLAG_HAVE_KEY : 0);
-    char head[64];
-    snprintf(head, sizeof(head), "%s,%08lX,%02X,%02X,%d,%lu,%02X,%02X,",
+    char head[96];
+    snprintf(head, sizeof(head), "%s,%08lX,%02X,%02X,%d,%lu,%02X,%02X,%lu,%lu,",
              mfr, (unsigned long)m->id, m->version, m->medium, (int)m->rssi,
-             (unsigned long)m->telegram_count, m->ci, flags);
+             (unsigned long)m->telegram_count, m->ci, flags,
+             (unsigned long)m->interval_s, (unsigned long)m->last_rtc);
     puts_raw(&o, head);
     size_t alen = m->apdu_len > sizeof(m->apdu) ? sizeof(m->apdu) : m->apdu_len;
     for(size_t i = 0; i < alen; i++) {
@@ -133,8 +134,31 @@ static bool parse_dec(const char* s, long lo, long hi, long* v) {
     return true;
 }
 
-bool wmbus_meter_parse(const char* line, size_t len, WmbusMeter* out) {
-    if(!line || !out) return false;
+/* Unsigned 32-bit decimal, digits only. */
+static bool parse_u32(const char* s, uint32_t* v) {
+    if(!*s) return false;
+    uint64_t r = 0;
+    for(; *s; s++) {
+        if(*s < '0' || *s > '9') return false;
+        r = r * 10 + (uint64_t)(*s - '0');
+        if(r > 0xFFFFFFFFu) return false;
+    }
+    *v = (uint32_t)r;
+    return true;
+}
+
+unsigned wmbus_meters_header_version(const char* line, size_t len) {
+    static const char prefix[] = "# wM-Buster meters v";
+    size_t pl = sizeof(prefix) - 1;
+    if(!line || len <= pl || strncmp(line, prefix, pl) != 0) return 1;
+    unsigned v = 0;
+    for(size_t i = pl; i < len && line[i] >= '0' && line[i] <= '9'; i++)
+        v = v * 10 + (unsigned)(line[i] - '0');
+    return v ? v : 1;
+}
+
+bool wmbus_meter_parse(const char* line, size_t len, unsigned version, WmbusMeter* out) {
+    if(!line || !out || version < 1 || version > 2) return false;
     while(len > 0 && (line[len - 1] == '\r' || line[len - 1] == '\n')) len--;
     const char* p = line;
     const char* end = line + len;
@@ -162,6 +186,10 @@ bool wmbus_meter_parse(const char* line, size_t len, WmbusMeter* out) {
     out->encrypted    = (hv & FLAG_ENCRYPTED) != 0;
     out->decrypted_ok = (hv & FLAG_DECRYPTED) != 0;
     out->have_key     = (hv & FLAG_HAVE_KEY) != 0;
+    if(version >= 2) {
+        if(!field(&p, end, f, sizeof(f), false) || !parse_u32(f, &out->interval_s)) return false;
+        if(!field(&p, end, f, sizeof(f), false) || !parse_u32(f, &out->last_rtc)) return false;
+    }
 
     char apdu_hex[sizeof(out->apdu) * 2 + 1];
     if(!field(&p, end, apdu_hex, sizeof(apdu_hex), false)) return false;
@@ -183,7 +211,7 @@ bool wmbus_meter_parse(const char* line, size_t len, WmbusMeter* out) {
 }
 
 const char* wmbus_meter_export_header(void) {
-    return "manufacturer,id,medium,version,rssi_dbm,packets,encrypted,decrypted,value\n";
+    return "manufacturer,id,medium,version,rssi_dbm,packets,interval_s,encrypted,decrypted,value\n";
 }
 
 /* RFC 4180: quote the field when it holds a comma, quote or line break;
@@ -207,12 +235,14 @@ size_t wmbus_meter_export_row(const WmbusMeter* m, char* buf, size_t n) {
     Out o = { buf, n, 0, true };
     char mfr[4];
     wmbus_manuf_decode(m->manuf, mfr);
-    char head[48];
+    char head[64];
     snprintf(head, sizeof(head), "%s,%08lX,", mfr, (unsigned long)m->id);
     puts_raw(&o, head);
     put_csv(&o, wmbus_medium_str(m->medium));
-    snprintf(head, sizeof(head), ",%u,%d,%lu,%s,%s,", m->version, (int)m->rssi,
-             (unsigned long)m->telegram_count, m->encrypted ? "yes" : "no",
+    char interval[12] = "";
+    if(m->interval_s) snprintf(interval, sizeof(interval), "%lu", (unsigned long)m->interval_s);
+    snprintf(head, sizeof(head), ",%u,%d,%lu,%s,%s,%s,", m->version, (int)m->rssi,
+             (unsigned long)m->telegram_count, interval, m->encrypted ? "yes" : "no",
              m->decrypted_ok ? "yes" : "no");
     puts_raw(&o, head);
     put_csv(&o, m->last_value);

@@ -73,6 +73,12 @@ void detail_canvas_set_header(DetailCanvas* dc,
                               const char* badge,
                               bool locked);
 
+/* Transmit timing: the learned interval in seconds (0 = unknown) and the
+ * seconds since the meter's last packet. The Info page shows the interval,
+ * or "late ..." when the meter is overdue; the finder counts down to the
+ * next packet. Pushed live; changes nothing else. */
+void detail_canvas_set_timing(DetailCanvas* dc, uint32_t interval_s, uint32_t since_s);
+
 /* RSSI history for the Signal page sparkline, oldest first. Only the newest
  * RSSI_HIST_LEN samples are kept; fewer than two draw no sparkline. The
  * buffer is copied. Unlike _set_rows / _set_raw this does not reset the

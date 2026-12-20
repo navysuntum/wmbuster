@@ -7,9 +7,23 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.10.0] — 2026-12-20
+
 ### Added
+- **Transmit interval per meter**: the app learns how often each meter
+  sends from the gaps between its packets (repeats and missed packets
+  don't skew it) and shows it on the Info page, e.g. `~4m`. A meter
+  silent for more than three intervals shows `late 2h` instead.
+- The meter finder counts down to the next expected packet
+  (`next 1:20`, then `due`, then `late 0:40`), so you know when to
+  stand still.
+- The interval is kept in `meters.csv` (format v2; v1 files still load)
+  and exported as an `interval_s` column in **Export CSV**.
 - `scripts/ufbt` builds the app without installing anything: on its first
   run it sets up ufbt and the Flipper SDK inside the clone (`.ufbt/`).
+- `scripts/ram` reports the app's RAM use: `static` from the build
+  (sections, struct sizes, biggest buffers), `device` as free heap on a
+  connected Flipper with the app closed and open.
 
 ## [1.9.0] — 2026-12-20
 
@@ -313,7 +327,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - SD logging of raw + parsed telegrams for offline analysis.
 - Custom canvas views for the meter list and per-meter detail page.
 
-[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/navysuntum/wmbuster/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/navysuntum/wmbuster/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/navysuntum/wmbuster/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/navysuntum/wmbuster/compare/v1.6.0...v1.7.0
