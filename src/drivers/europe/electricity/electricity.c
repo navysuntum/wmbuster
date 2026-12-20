@@ -59,6 +59,7 @@ const WmbusDriver wmbus_drv_esys_wm = {
 static const WmbusMVT k_mvt_em24[] = {
     {"GAV", 0x00, 0x02},
     {"GAV", 0xFF, 0x02},
+    {"KAM", 0x33, 0x02},   /* EM24 with a Kamstrup radio (em24.xmq) */
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_em24 = {

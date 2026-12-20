@@ -93,11 +93,11 @@ static size_t decode_hydroclima(const WmbusDecodeCtx* ctx, char* o, size_t cap) 
 
 static const WmbusMVT k_mvt[] = {
     /* MVT-list lives in `hydroclimav2.xmq` — wmbusmeters defers detection
-     * to that XMQ companion driver. The triples below match what the XMQ
-     * declares so we get the same coverage. */
-    {"DEV", 0x33, 0x08},
-    {"DEV", 0x35, 0x08},
-    {"DME", 0x70, 0x08},
+     * to that XMQ companion driver. The triples below are the ones the XMQ
+     * declares; this driver sits before the BMeters walker entry in
+     * registry.c so these frames get the decoder above. */
+    {"BMP", 0x53, 0x08},
+    {"BMP", 0x85, 0x08},
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_engelmann_hydroclima = {

@@ -16,6 +16,8 @@ const WmbusDriver wmbus_drv_maddalena_water = {
 
 static const WmbusMVT k_mvt_microclima[] = {
     {"MAD", 0x00, 0x04},
+    {"MAD", 0x00, 0x0C},
+    {"MAD", 0x00, 0x0D},
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_maddalena_microclima = {

@@ -1,22 +1,9 @@
-/* BMeters (Italy) — HYDRODIGIT, HYDROSONIS, IWM-TX5, Hydrocal M3/M4,
+/* BMeters (Italy) — HYDROSONIS, IWM-TX5, Hydrocal M3/M4,
  * RFM-AMB temp/humidity, Hydroclima HCA. wmbusmeters: drivers/src/
- * {hydrocalm3,hydrocalm4,hydroclimav2,hydrodigit,iwmtx5,rfmamb}.xmq. */
+ * {hydrocalm3,hydrocalm4,hydroclimav2,iwmtx5,rfmamb}.xmq. HYDRODIGIT
+ * has its own decoder in hydrodigit.c. */
 
 #include "../../engine/driver.h"
-
-static const WmbusMVT k_mvt_hydrodigit[] = {
-    {"BMT", 0x06, 0x13},
-    {"BMT", 0x06, 0x17},
-    {"BMT", 0x07, 0x05},
-    {"BMT", 0x07, 0x13},
-    {"BMT", 0x07, 0x15},
-    {"BMT", 0x07, 0x17},
-    { {0}, 0, 0 }
-};
-const WmbusDriver wmbus_drv_bm_hydrodigit = {
-    .id = "hydrodigit", .title = "BMeters HYDRODIGIT",
-    .mvt = k_mvt_hydrodigit, .decode = NULL,
-};
 
 static const WmbusMVT k_mvt_iwm[] = {
     {"BMT", 0x18, 0x06},

@@ -86,6 +86,7 @@ static const WmbusMVT k_mvt_elf[] = {
     {"APA", 0x40, 0x04},
     {"APA", 0x42, 0x04},
     {"APA", 0x42, 0x0D},
+    {"APA", 0x42, 0x0C},
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_apator_elf = {
@@ -208,8 +209,6 @@ static size_t decode_apator_hca(uint16_t m, uint8_t v, uint8_t med,
 static const WmbusMVT k_mvt_apator_hca[] = {
     {"APA", 0x04, 0x08},
     {"APT", 0x04, 0x08},
-    {"APA", 0x08, 0x04},
-    {"APT", 0x08, 0x04},
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_apator_hca = {
@@ -230,6 +229,7 @@ const WmbusDriver wmbus_drv_apator_ultrimis = {
 /* Apator Powogaz / Aquastream (IMT) */
 static const WmbusMVT k_mvt_aquastream[] = {
     {"IMT", 0x01, 0x07},
+    {"IMT", 0x10, 0x07},
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_apator_aquastream = {

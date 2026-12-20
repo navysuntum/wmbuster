@@ -8,6 +8,7 @@ static const WmbusMVT k_mvt_sensostar[] = {
     {"EFE", 0x00, 0x04},
     {"EFE", 0xFF, 0x04},
     {"EFN", 0xFF, 0x04},
+    {"EFE", 0x00, 0x0D},
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_engelmann_sensostar = {
@@ -27,6 +28,8 @@ const WmbusDriver wmbus_drv_engelmann_faw = {
 
 static const WmbusMVT k_mvt_hcae2[] = {
     {"EFE", 0x31, 0x08},
+    {"EFE", 0x25, 0x08},
+    {"EFE", 0x29, 0x08},
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_engelmann_hcae2 = {

@@ -90,7 +90,7 @@ static size_t decode_rfmtx1(const WmbusDecodeCtx* ctx, char* out, size_t cap) {
 }
 
 static const WmbusMVT k_mvt[] = {
-    {"BMT", 0x07, 0x05},
+    {"BMT", 0x05, 0x07},
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_sontex_rfmtx1 = {

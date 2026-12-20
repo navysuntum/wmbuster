@@ -235,7 +235,9 @@ wmbuster/
 ## Testing
 
 The host test-suite checks the link layer and the custom-decoder drivers
-against public `wmbusmeters` reference telegrams:
+against public `wmbusmeters` reference telegrams, and routes about 160 of
+those telegrams through the real driver registry to check that each reaches
+the right driver:
 
 ```sh
 make -C tests check

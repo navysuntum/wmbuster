@@ -78,9 +78,11 @@ static size_t render_hca(const char* title, const uint8_t* a, size_t l,
 
 /* ---- Qundis Q-Caloric ---- */
 static const WmbusMVT k_mvt_qds[] = {
-    {"QDS", 0xFF, 0x08}, {"QDS", 0xFF, 0x04},
+    /* No QDS heat (medium 0x04) rows: Q-Heat meters belong to qundis-heat
+     * (qheatv2.xmq). ZRI,FC,08 is Zenner Caltos (caltose.xmq), zenner-hca. */
+    {"QDS", 0xFF, 0x08},
     {"LSE", 0x18, 0x08}, {"LSE", 0x34, 0x08}, {"LSE", 0x35, 0x08},
-    {"ZRI", 0xFD, 0x08}, {"ZRI", 0xFC, 0x08},
+    {"ZRI", 0xFD, 0x08},
     { {0}, 0, 0 }
 };
 static size_t decode_qds(uint16_t m, uint8_t v, uint8_t med,

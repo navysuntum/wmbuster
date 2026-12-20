@@ -60,8 +60,8 @@ static size_t decode_gwf(const WmbusDecodeCtx* ctx, char* out, size_t cap) {
 }
 
 static const WmbusMVT k_mvt[] = {
-    {"GWF", 0x0E, 0x01},
-    {"GWF", 0x07, 0x3C},
+    {"GWF", 0x01, 0x0E},
+    {"GWF", 0x3C, 0x07},
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_gwf_water = {

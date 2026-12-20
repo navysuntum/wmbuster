@@ -32,6 +32,7 @@ tests/test_favourites
 tests/test_meters_store
 tests/test_tpl_crypto
 tests/test_key_line
+tests/test_registry
 tests/test_*.o
 
 # Claude Code hook state (Stop-hook green marker, failure counter)

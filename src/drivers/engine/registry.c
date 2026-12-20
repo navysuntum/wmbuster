@@ -80,7 +80,6 @@ extern const WmbusDriver wmbus_drv_zenner_minomess;
 extern const WmbusDriver wmbus_drv_zenner_c5isf;
 extern const WmbusDriver wmbus_drv_zenner_hca;
 
-extern const WmbusDriver wmbus_drv_bm_hydrodigit;
 extern const WmbusDriver wmbus_drv_bm_iwmtx5;
 extern const WmbusDriver wmbus_drv_bm_hydrocalm3;
 extern const WmbusDriver wmbus_drv_bm_hydrocalm4;
@@ -212,9 +211,9 @@ const WmbusDriver* const wmbus_engine_registry[] = {
 
     /* Engelmann */
     &wmbus_drv_engelmann_sensostar,
+    &wmbus_drv_waterstarm,             /* EFE,03/70,07 before EFE,*,07 */
     &wmbus_drv_engelmann_faw,
     &wmbus_drv_engelmann_hcae2,
-    &wmbus_drv_waterstarm,
 
     /* Zenner / ZRI */
     &wmbus_drv_zenner_minomess,
@@ -222,7 +221,6 @@ const WmbusDriver* const wmbus_engine_registry[] = {
     &wmbus_drv_zenner_hca,
 
     /* BMeters */
-    &wmbus_drv_bm_hydrodigit,
     &wmbus_drv_bm_iwmtx5,
     &wmbus_drv_bm_hydrocalm3,
     &wmbus_drv_bm_hydrocalm4,
@@ -236,9 +234,9 @@ const WmbusDriver* const wmbus_engine_registry[] = {
     &wmbus_drv_sontex_supercom,
     &wmbus_drv_aquametro_topas,
     &wmbus_drv_aquametro_calec,
+    &wmbus_drv_maddalena_evo868,       /* MAD,50,07 before MAD,*,07 */
     &wmbus_drv_maddalena_water,
     &wmbus_drv_maddalena_microclima,
-    &wmbus_drv_maddalena_evo868,
 
     /* Landis+Gyr / Landis+Staefa */
     &wmbus_drv_lg_ultraheat,

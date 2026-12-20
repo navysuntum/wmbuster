@@ -79,7 +79,7 @@ static size_t decode_bfw(uint16_t m, uint8_t v, uint8_t med,
 /* Replace the placeholder list previously in misc.c — we now have a real
  * decoder, so register the driver here and wire it through registry.c. */
 static const WmbusMVT k_mvt[] = {
-    {"BFW", 0x08, 0x02},   /* canonical wmbusmeters tuple              */
+    {"BFW", 0x02, 0x08},   /* canonical wmbusmeters tuple              */
     {"BFW", 0xFF, 0x08},   /* future-proof: any BFW HCA medium 0x08   */
     { {0}, 0, 0 }
 };

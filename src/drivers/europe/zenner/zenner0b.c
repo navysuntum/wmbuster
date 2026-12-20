@@ -52,7 +52,7 @@ static size_t decode_zenner0b(const WmbusDecodeCtx* ctx, char* out, size_t cap) 
 }
 
 static const WmbusMVT k_mvt[] = {
-    {"ZRI", 0x16, 0x0B},
+    {"ZRI", 0x0B, 0x16},
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_zenner0b = {

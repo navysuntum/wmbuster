@@ -35,6 +35,9 @@ static const WmbusMVT k_mvt_sharky[] = {
     {"DME", 0x41, 0x0D},
     {"HYD", 0x20, 0x04},
     {"SAP", 0x01, 0x04},
+    {"DME", 0x40, 0x0C},
+    {"HYD", 0x2F, 0x04},
+    {"HYD", 0x53, 0x04},
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_diehl_sharky = {

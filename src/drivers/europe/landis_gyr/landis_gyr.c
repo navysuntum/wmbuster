@@ -26,6 +26,9 @@ static const WmbusMVT k_mvt_lse[] = {
     {"LSE", 0x18, 0x06},
     {"LSE", 0x18, 0x07},
     {"LSE", 0xD8, 0x07},
+    {"LSE", 0x17, 0x06},
+    {"LSE", 0xD8, 0x06},
+    {"LSE", 0x33, 0x07},
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_lse_water = {

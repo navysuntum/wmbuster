@@ -31,6 +31,22 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 ### Fixed
 - A `keys.csv` line with a malformed meter ID is skipped; it used to load
   as a key for ID `00000000`.
+- Meters that were never matched by their driver because version and medium
+  were swapped in its table now reach it: Sontex RFM-TX1, Zenner B.One,
+  GWF water (custom decoders), and Zenner Minomess cold water `ZRI,00,16`.
+- BMeters Hydroclima HCAs (`BMP,53,08`, `BMP,85,08`) get the Hydroclima
+  decoder again (averages, temperatures) instead of the plain OMS walker.
+- Qundis Q-Heat heat meters are no longer decoded as Qundis HCAs, and Zenner
+  Caltos HCAs (`ZRI,FC,08`) are labelled Zenner HCA instead of Qundis HCA.
+- `KAM,33,02` is labelled Carlo Gavazzi EM24 instead of Kamstrup OmniPower;
+  Maddalena EVO868 (`MAD,50,07`) and Engelmann Waterstar (`EFE,03/70,07`)
+  are no longer taken by the brand-wide Maddalena water and Engelmann FAW
+  entries.
+- More versions are recognised, as in wmbusmeters: Apator Aquastream
+  `IMT,10,07`, Apator ELF `APA,42,0C`, Engelmann HCA-E2 `EFE,25/29,08`,
+  Sensostar `EFE,00,0D`, Itron heat `ITW,07,0D`, Landis+Staefa water
+  `LSE,17/D8,06` and `LSE,33,07`, Maddalena Microclima `MAD,00,0C/0D`,
+  Diehl Sharky `DME,40,0C` and `HYD,2F/53,04`.
 
 ## [1.8.0] — 2026-12-20
 

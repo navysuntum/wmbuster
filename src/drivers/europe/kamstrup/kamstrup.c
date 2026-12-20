@@ -51,10 +51,10 @@ const WmbusDriver wmbus_drv_kamstrup_flowiq = {
     .mvt = k_mvt_flowiq, .decode = NULL,
 };
 
-/* OmniPower (electricity) and Carlo-Gavazzi-rebadge KAM 0x33,02. */
+/* OmniPower (electricity). KAM,33,02 is the Carlo Gavazzi EM24
+ * (em24.xmq), registered under wmbus_drv_em24. */
 static const WmbusMVT k_mvt_omnipower[] = {
     {"KAM", 0x30, 0x02},
-    {"KAM", 0x33, 0x02},
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_kamstrup_omnipower = {

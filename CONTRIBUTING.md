@@ -101,7 +101,11 @@ Rules for custom decoders:
    triples before brand-wide wildcards such as `{"SEN", 0xFF, 0x07}`.
 3. Add a regression test with a reference telegram to `tests/test_ports.c`
    (and its source to `PORTS_SRC` in `tests/Makefile`). PRs with a test are
-   merged fastest.
+   merged fastest. If the driver ports a wmbusmeters driver, map it in
+   `UPSTREAM_TO_OURS` in `scripts/gen_registry_vectors.py` and regenerate
+   `tests/registry_vectors.h` (usage at the top of the script):
+   `tests/test_registry.c` then checks that its upstream telegrams reach it
+   through the real registry.
 4. Run `make -C tests check` and `ufbt`, then on a Flipper (`ufbt launch`)
    check that the detail screen's Info page shows your title and its Data
    page shows numeric fields rather than only hex.
@@ -117,6 +121,7 @@ Title: `drivers/<manufacturer>: add <product>`.
       no real keys)
 - [ ] wmbusmeters reference file, when there is one
 - [ ] Test added to `tests/test_ports.c`
+- [ ] Upstream driver mapped in `scripts/gen_registry_vectors.py`, vectors regenerated
 - [ ] `make -C tests check` and `ufbt` pass
 - [ ] Tested on hardware, or replayed from a log
 

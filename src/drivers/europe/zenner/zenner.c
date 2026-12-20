@@ -8,7 +8,7 @@ static const WmbusMVT k_mvt_minomess[] = {
     {"ZRI", 0x00, 0x07},
     {"ZRI", 0x01, 0x06},
     {"ZRI", 0x01, 0x16},
-    {"ZRI", 0x16, 0x00},
+    {"ZRI", 0x00, 0x16},
     {"ZRI", 0xFF, 0x07},
     { {0}, 0, 0 }
 };
@@ -31,7 +31,6 @@ const WmbusDriver wmbus_drv_zenner_c5isf = {
 /* CalToSe — Zenner HCA (and the legacy ZRM/ZEN codes). */
 static const WmbusMVT k_mvt_zenhca[] = {
     {"ZRI", 0xFC, 0x08},
-    {"ZRI", 0x16, 0x0B},   /* zenner0b — Zenner cooling-out 0x0b */
     {"ZRM", 0xFF, 0x08},
     {"ZEN", 0xFF, 0x07},
     {"ZRM", 0xFF, 0x07},

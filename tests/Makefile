@@ -133,7 +133,22 @@ KEY_LINE_SRC = test_key_line.c \
 test_key_line: $(KEY_LINE_SRC)
 	$(CC) $(CFLAGS) $(KEY_LINE_SRC) -o $@
 
-check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_tpl_crypto test_key_line
+REGISTRY_SRC = test_registry.c \
+               ../src/drivers/engine/driver.c \
+               ../src/drivers/engine/registry.c \
+               $(wildcard ../src/drivers/europe/*/*.c) \
+               ../src/protocol/wmbus_link.c \
+               ../src/protocol/wmbus_ell.c \
+               ../src/protocol/wmbus_aes.c \
+               ../src/protocol/wmbus_crc.c \
+               ../src/protocol/wmbus_manuf.c \
+               ../src/protocol/wmbus_medium.c \
+               ../src/protocol/wmbus_app_layer.c
+
+test_registry: $(REGISTRY_SRC) registry_vectors.h
+	$(CC) $(CFLAGS) $(REGISTRY_SRC) -o $@
+
+check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_tpl_crypto test_key_line test_registry
 	./test_link
 	./test_izar
 	./test_apator_hca
@@ -147,8 +162,9 @@ check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup tes
 	./test_meters_store
 	./test_tpl_crypto
 	./test_key_line
+	./test_registry
 
 clean:
-	rm -f test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_tpl_crypto test_key_line
+	rm -f test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_tpl_crypto test_key_line test_registry
 
 .PHONY: check clean
