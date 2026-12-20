@@ -68,8 +68,10 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   Engelmann, Sontex, Zenner, Apator, GWF, BFW, and more.
 - **Custom canvas UI** — meter list with RSSI bar, packet counts, and a
   three-page detail screen per meter: Info with the model, frame type
-  bytes, dBm and packet count; Data with the parsed values and the raw
-  hex, updated with every packet; Signal with a live RSSI sparkline of recent packets (handy for
+  bytes, dBm and packet count; Data with the parsed values, the raw
+  hex and a **Status** row from the frame header (OK, or ALARM, POWER
+  LOW, PERM ERR, TEMP ERR…; shown first when not OK, also on encrypted
+  meters), updated with every packet; Signal with a live RSSI sparkline of recent packets (handy for
   aiming an antenna).
 - **Meter finder** — OK on the Signal page opens a full-screen finder
   for a meter hidden in a shaft or behind a panel: the latest dBm in big

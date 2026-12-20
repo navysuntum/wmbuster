@@ -9,6 +9,8 @@
 static void parse_encryption(const WmbusLinkFrame* f_in, WmbusLinkFrame* f_out) {
     f_out->enc_mode = 0;
     f_out->access_no = 0;
+    f_out->has_tpl_status = false;
+    f_out->tpl_status = 0;
     if(f_in->apdu_len < 4) return;
     const uint8_t* p = f_in->apdu;
 
@@ -31,6 +33,8 @@ static void parse_encryption(const WmbusLinkFrame* f_in, WmbusLinkFrame* f_out) 
     }
     if(f_in->apdu_len < off + 4) return;
     f_out->access_no = p[off];
+    f_out->tpl_status = p[off + 1];
+    f_out->has_tpl_status = true;
     uint16_t conf = (uint16_t)(p[off + 2] | (p[off + 3] << 8));
     f_out->tpl_cw = conf;
     f_out->tpl_long = (off == 8);
@@ -177,3 +181,31 @@ bool wmbus_link_parse(const uint8_t* fr, size_t len, WmbusLinkFrame* out) {
     return true;
 }
 
+
+void wmbus_tpl_status_str(uint8_t sts, char* out, size_t cap) {
+    if(!out || cap == 0) return;
+    out[0] = 0;
+    if(sts == 0) {
+        snprintf(out, cap, "OK");
+        return;
+    }
+    static const char* const low2[4] = {NULL, "BUSY", "ERROR", "ALARM"};
+    const char* words[5];
+    size_t n = 0;
+    if(low2[sts & 0x03]) words[n++] = low2[sts & 0x03];
+    if(sts & 0x04) words[n++] = "POWER LOW";
+    if(sts & 0x08) words[n++] = "PERM ERR";
+    if(sts & 0x10) words[n++] = "TEMP ERR";
+    char mfct[8];
+    if(sts & 0xE0) {
+        snprintf(mfct, sizeof(mfct), "MFCT %02X", sts & 0xE0);
+        words[n++] = mfct;
+    }
+    size_t pos = 0;
+    for(size_t i = 0; i < n && pos + 1 < cap; i++) {
+        int w = snprintf(out + pos, cap - pos, "%s%s", i ? " " : "", words[i]);
+        if(w < 0) break;
+        pos += (size_t)w;
+        if(pos >= cap) pos = cap - 1;
+    }
+}

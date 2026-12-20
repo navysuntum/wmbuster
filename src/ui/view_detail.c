@@ -1,6 +1,7 @@
 /* Detail scene: render the selected meter on the DetailCanvas widget. */
 
 #include "../app/wmbus_app_i.h"
+#include "../protocol/wmbus_link.h"
 #include "../protocol/wmbus_manuf.h"
 #include "../protocol/wmbus_medium.h"
 #include "../drivers/engine/driver.h"
@@ -97,7 +98,22 @@ static void push_header(WmbusApp* app, const WmbusMeter* mt, bool pinned) {
  * scroll position and raw toggle. */
 static void push_data(WmbusApp* app, const WmbusMeter* mt, bool live) {
     DetailRow rows[16];
-    size_t n = parse_rows(mt->text, rows, 16);
+    size_t n = parse_rows(mt->text, rows, 15);
+    /* The TPL status byte: first when it reports a problem, so an alarm
+     * or low battery shows without scrolling, else last under the
+     * readings. */
+    if(mt->has_status) {
+        DetailRow st;
+        snprintf(st.label, sizeof(st.label), "Status");
+        wmbus_tpl_status_str(mt->status, st.value, sizeof(st.value));
+        if(mt->status) {
+            memmove(&rows[1], &rows[0], n * sizeof(rows[0]));
+            rows[0] = st;
+        } else {
+            rows[n] = st;
+        }
+        n++;
+    }
     if(live) {
         detail_canvas_update_data(app->detail_canvas, rows, n, mt->apdu, mt->apdu_len);
     } else {

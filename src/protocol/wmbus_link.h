@@ -32,6 +32,10 @@ typedef struct {
                           * 7 = AES-128-CBC, IV 0, CMAC-derived key,
                           * WMBUS_ENC_ELL_CTR = ELL AES-128-CTR */
     uint16_t access_no;  /* (for short headers) */
+    /* TPL status byte (EN 13757-7 §7.5.4), sent in clear even when the
+     * payload is encrypted. Only set when the CI carries a TPL header. */
+    bool     has_tpl_status;
+    uint8_t  tpl_status;
     uint16_t tpl_cw;     /* TPL configuration word, when present */
     /* Bytes of TPL header after the CI: 4 short / 12 long, one more for
      * mode 7's configuration field extension; 0 = no TPL header. */
@@ -84,3 +88,10 @@ typedef enum {
 /* Parse the link header. Returns true if header is well-formed (does not
  * imply payload is decryptable). */
 bool wmbus_link_parse(const uint8_t* frame, size_t len, WmbusLinkFrame* out);
+
+/* The TPL status byte as short words for a Data row, after wmbusmeters
+ * `decodeTPLStatusByteWithMfct` without the per-driver lookups: "OK", or
+ * any of BUSY / ERROR / ALARM (bits 1..0), "POWER LOW" (bit 2),
+ * "PERM ERR" (bit 3), "TEMP ERR" (bit 4), and "MFCT xx" (hex) for the
+ * manufacturer bits 7..5, joined by spaces. Cut to fit `cap`. */
+void wmbus_tpl_status_str(uint8_t sts, char* out, size_t cap);

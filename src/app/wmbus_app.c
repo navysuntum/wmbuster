@@ -467,6 +467,8 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
      * Detail view always shows data for the meter the user picked, not
      * whichever meter happened to transmit most recently. */
     mt->ci = ci;
+    mt->has_status = link.has_tpl_status;
+    mt->status = link.tpl_status;
     {
         size_t n = plain_len > sizeof(mt->apdu) ? sizeof(mt->apdu) : plain_len;
         if(plain && n) memcpy(mt->apdu, plain, n);

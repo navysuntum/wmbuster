@@ -148,6 +148,61 @@ int main(void) {
         if(!pass) failures++;
     }
 
-    printf("\n%u/%zu tests passed\n", (unsigned)(VCOUNT + 3 - failures), VCOUNT + 3);
+    /* TPL status byte. Synthetic frames: short header (CI 0x7A) with
+     * AN 0x21 ST 0x04 CW 0x0000, long header (CI 0x72) with the TPL
+     * address, AN 0x22 ST 0x13 CW 0x0000, and CI 0x78 (no TPL). */
+    unsigned extra = 3;
+    {
+        uint8_t buf[64];
+        WmbusLinkFrame f;
+        size_t n = hex2buf("0f44" "2d2c" "78563412" "1b07"
+                           "7a" "21" "04" "0000" "2f2f", buf, sizeof(buf));
+        bool pass = wmbus_link_parse(buf, n, &f) && f.has_tpl_status &&
+                    f.tpl_status == 0x04 && f.access_no == 0x21;
+        printf("[%s] TPL status, short header\n", pass ? "PASS" : "FAIL");
+        if(!pass) failures++;
+
+        n = hex2buf("1744" "2d2c" "78563412" "1b07"
+                    "72" "78563412" "2d2c" "1b07" "22" "13" "0000" "2f2f",
+                    buf, sizeof(buf));
+        pass = wmbus_link_parse(buf, n, &f) && f.has_tpl_status &&
+               f.tpl_status == 0x13 && f.access_no == 0x22 && f.tpl_long;
+        printf("[%s] TPL status, long header\n", pass ? "PASS" : "FAIL");
+        if(!pass) failures++;
+
+        n = hex2buf("0d44" "2d2c" "78563412" "1b07"
+                    "78" "0413" "10270000", buf, sizeof(buf));
+        pass = wmbus_link_parse(buf, n, &f) && !f.has_tpl_status;
+        printf("[%s] no TPL status without a TPL header\n", pass ? "PASS" : "FAIL");
+        if(!pass) failures++;
+        extra += 3;
+    }
+
+    /* Status words. */
+    {
+        static const struct { uint8_t sts; size_t cap; const char* want; } S[] = {
+            {0x00, 24, "OK"},
+            {0x01, 24, "BUSY"},
+            {0x02, 24, "ERROR"},
+            {0x03, 24, "ALARM"},
+            {0x04, 24, "POWER LOW"},
+            {0x1C, 32, "POWER LOW PERM ERR TEMP ERR"},
+            {0x20, 24, "MFCT 20"},
+            {0xE7, 32, "ALARM POWER LOW MFCT E0"},
+            {0x1C, 12, "POWER LOW P"},
+        };
+        for(size_t i = 0; i < sizeof(S) / sizeof(S[0]); i++) {
+            char out[40];
+            memset(out, 'x', sizeof(out));
+            wmbus_tpl_status_str(S[i].sts, out, S[i].cap);
+            bool pass = strcmp(out, S[i].want) == 0;
+            printf("[%s] status 0x%02X cap %zu -> \"%s\"\n", pass ? "PASS" : "FAIL",
+                   S[i].sts, S[i].cap, out);
+            if(!pass) failures++;
+            extra++;
+        }
+    }
+
+    printf("\n%u/%zu tests passed\n", (unsigned)(VCOUNT + extra - failures), VCOUNT + extra);
     return failures == 0 ? 0 : 1;
 }

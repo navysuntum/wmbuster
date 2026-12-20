@@ -7,6 +7,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.9.0] — 2026-12-20
+
 ### Added
 - The meter list is remembered across launches: every meter with its last
   reading is saved to `meters.csv` on the SD card when you leave the app.
@@ -21,6 +23,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   The key is used from the meter's next packet and appended to
   `keys.csv`; a meter whose key failed opens on that key so a typo is
   quick to fix. On a locked meter a long OK now shows the raw bytes.
+- A **Status** row on the Data page shows the meter's status byte from
+  the frame header: `OK`, or `BUSY` / `ERROR` / `ALARM`, `POWER LOW`,
+  `PERM ERR`, `TEMP ERR` and `MFCT xx` for the manufacturer bits. The
+  row comes first when it is not `OK`, and it is shown on encrypted
+  meters too, since that byte is not encrypted.
 
 ### Changed
 - The detail Data page follows each new packet from the meter: the
@@ -302,7 +309,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - SD logging of raw + parsed telegrams for offline analysis.
 - Custom canvas views for the meter list and per-meter detail page.
 
-[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/navysuntum/wmbuster/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/navysuntum/wmbuster/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/navysuntum/wmbuster/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/navysuntum/wmbuster/compare/v1.5.1...v1.6.0

@@ -29,6 +29,8 @@ typedef struct {
      * view always shows data for the meter the user actually selected,
      * even when other meters are transmitting simultaneously. */
     uint8_t  ci;
+    bool     has_status;     /* the latest telegram had a TPL status byte */
+    uint8_t  status;         /* that byte; not saved to meters.csv */
     uint8_t  apdu_len;
     uint8_t  apdu[80];
     char     text[200];
