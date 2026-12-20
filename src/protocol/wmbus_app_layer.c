@@ -429,17 +429,30 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
                 r.kind = WmbusValueDate; r.s_len = strlen(r.s);
             }
         } else if((vif & 0x7F) == 0x6D) {
-            /* 32-bit "type F" datetime */
-            if(dlen >= 4) {
-                int min = d[0] & 0x3F;
-                int hr  = d[1] & 0x1F;
-                int day = d[2] & 0x1F;
-                int mon = d[3] & 0x0F;
-                int yr  = ((d[2] >> 5) & 0x07) | (((d[3] >> 4) & 0x0F) << 3);
+            /* EN 13757-3 Annex A; wmbusmeters src/dvparser.cc
+             * extractDVdate. The DIF length picks the type:
+             *   4 bytes "type F": min, hour, day|yr_lo, mon|yr_hi
+             *   6 bytes "type I": sec, min, hour|wday, day|yr_lo,
+             *                     mon|yr_hi, week
+             * Year = bits 5-7 of the day byte (low 3) and bits 4-7 of
+             * the month byte (high 4). */
+            if(dlen == 4 || dlen == 6) {
+                const uint8_t* t = (dlen == 6) ? d + 1 : d;
+                int sec = (dlen == 6) ? (d[0] & 0x3F) : -1;
+                int min = t[0] & 0x3F;
+                int hr  = t[1] & 0x1F;
+                int day = t[2] & 0x1F;
+                int mon = t[3] & 0x0F;
+                int yr  = ((t[2] >> 5) & 0x07) | (((t[3] >> 4) & 0x0F) << 3);
                 snprintf(r.s, sizeof(r.s), "%04d-%02d-%02d %02d:%02d",
                          2000 + yr, mon, day, hr, min);
+                /* Seconds only if they fit the detail canvas's
+                 * 19-character value column. */
+                size_t n = strlen(r.s);
+                if(sec >= 0 && n + 3 <= 19)
+                    snprintf(r.s + n, sizeof(r.s) - n, ":%02d", sec);
                 r.kind = WmbusValueDate; r.s_len = strlen(r.s);
-            }
+            } /* other lengths: skipped, as before */
         } else if((dif & 0x0F) == 0x5) {
             /* 32-bit IEEE 754 float */
             union { uint32_t u; float f; } u = { 0 };

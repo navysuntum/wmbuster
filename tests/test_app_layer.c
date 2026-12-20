@@ -1,0 +1,48 @@
+/* Host-side tests for the generic OMS walker (src/protocol/wmbus_app_layer.c).
+ * Records are taken from public wmbusmeters reference telegrams. */
+
+#include "../src/protocol/wmbus_app_layer.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static int failures = 0;
+
+static void check(const char* name, int ok) {
+    printf("%s %s\n", ok ? "ok  " : "FAIL", name);
+    if(!ok) failures++;
+}
+
+static void render(const uint8_t* apdu, size_t len, char* out, size_t cap) {
+    wmbus_app_render(apdu, len, out, cap);
+}
+
+static void test_datetime(void) {
+    char out[256];
+
+    /* VIF 0x6D, 6 bytes ("type I"): record from wmbusmeters
+     * drivers/src/hagersmoke.xmq, meter_datetime 2025-11-09 15:27:40. */
+    static const uint8_t type_i[] = {
+        0x2F, 0x2F, 0x06, 0x6D, 0x28, 0x1B, 0x0F, 0x29, 0x3B, 0x00,
+    };
+    render(type_i, sizeof(type_i), out, sizeof(out));
+    check("type I datetime with seconds",
+          strstr(out, "DateTime  2025-11-09 15:27:40\n") != NULL);
+
+    /* VIF 0x6D, 4 bytes ("type F"): record from wmbusmeters
+     * drivers/src/hcae2.xmq (T1Short), meter_datetime 2026-05-05 20:36. */
+    static const uint8_t type_f[] = { 0x04, 0x6D, 0x24, 0x34, 0x45, 0x35 };
+    render(type_f, sizeof(type_f), out, sizeof(out));
+    check("type F datetime unchanged",
+          strstr(out, "DateTime  2026-05-05 20:36\n") != NULL);
+}
+
+int main(void) {
+    test_datetime();
+    if(failures) {
+        printf("%d test(s) failed\n", failures);
+        return 1;
+    }
+    printf("all app-layer tests passed\n");
+    return 0;
+}

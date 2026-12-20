@@ -23,6 +23,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   heat; Apator Ultrimis also with version 0x20.
 
 ### Fixed
+- Meter date-times sent as 6 bytes (EN 13757-3 "type I", e.g. Hager smoke
+  detector, Joy H100, Develco, Itron eHCA) now show the right date and
+  time with seconds; they were read as the 4-byte format and gave dates
+  such as "2016-09-15 27:40" or "2032-13-17".
 - Unencrypted meters with a TPL header (CI 0x7A / 0x72) no longer show
   made-up first rows such as "Energy 0.02 Wh", and no longer fall back to a
   "no decoder" hex dump when the access number looks like a record (e.g.

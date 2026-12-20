@@ -157,7 +157,13 @@ REGISTRY_SRC = test_registry.c \
 test_registry: $(REGISTRY_SRC) registry_vectors.h
 	$(CC) $(CFLAGS) $(REGISTRY_SRC) -o $@
 
-check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_interval test_tpl_crypto test_key_line test_registry
+APP_LAYER_SRC = test_app_layer.c \
+                ../src/protocol/wmbus_app_layer.c
+
+test_app_layer: $(APP_LAYER_SRC)
+	$(CC) $(CFLAGS) $(APP_LAYER_SRC) -o $@
+
+check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_interval test_tpl_crypto test_key_line test_registry test_app_layer
 	./test_link
 	./test_izar
 	./test_apator_hca
@@ -173,8 +179,9 @@ check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup tes
 	./test_tpl_crypto
 	./test_key_line
 	./test_registry
+	./test_app_layer
 
 clean:
-	rm -f test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_interval test_tpl_crypto test_key_line test_registry
+	rm -f test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_interval test_tpl_crypto test_key_line test_registry test_app_layer
 
 .PHONY: check clean
