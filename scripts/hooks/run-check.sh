@@ -1,10 +1,12 @@
 #!/bin/sh
 # Runs the quality gate for git hooks. Agents get a one-line summary plus the tail on failure.
-# Usage: run-check.sh tests | full   (full = tests + ufbt where installed)
+# Usage: run-check.sh tests | full   (full = tests + ufbt where bootstrapped or installed)
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+. "$ROOT/scripts/hooks/ufbt-gate.sh"
 gate() {
     make -C tests check || return $?
-    if [ "$1" = "full" ] && command -v ufbt >/dev/null 2>&1; then
-        ufbt || return $?
+    if [ "$1" = "full" ]; then
+        ufbt_gate || return $?
     fi
 }
 

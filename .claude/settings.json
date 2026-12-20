@@ -2,7 +2,9 @@
   "permissions": {
     "allow": [
       "Bash(make -C tests *)",
-      "Bash(ufbt)"
+      "Bash(ufbt)",
+      "Bash(scripts/ufbt)",
+      "Bash(scripts/ufbt *)"
     ]
   },
   "hooks": {

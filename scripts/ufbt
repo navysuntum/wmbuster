@@ -1,0 +1,39 @@
+#!/bin/sh
+# Project-local ufbt: no global install. The first run puts a Python venv with
+# ufbt and the Flipper SDK + toolchain (~1 GB) into <repo>/.ufbt/ (gitignored);
+# `rm -rf .ufbt` removes all of it. Every argument goes to ufbt unchanged.
+#
+#   scripts/ufbt                    build dist/wmbuster.fap
+#   scripts/ufbt launch             flash and start on a connected Flipper
+#   scripts/ufbt --bootstrap-only   install without building
+#
+# Environment: UFBT_PYTHON (default python3), UFBT_SDK_BRANCH (SDK the first
+# run installs; default pinned like CI, see .claude/rules/build.md).
+set -eu
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+export UFBT_HOME="$ROOT/.ufbt"
+VENV="$UFBT_HOME/venv"
+SDK_MARKER="$UFBT_HOME/.sdk-installed"
+PYTHON="${UFBT_PYTHON:-python3}"
+SDK_BRANCH="${UFBT_SDK_BRANCH:-1.5.1}"
+
+if [ ! -x "$VENV/bin/ufbt" ]; then
+    echo "scripts/ufbt: first run, installing ufbt into .ufbt/ (the SDK download is about 1 GB)" >&2
+    "$PYTHON" -m venv "$VENV"
+    "$VENV/bin/python" -m pip install --quiet --upgrade pip ufbt
+fi
+
+# A marker, not a probe of ufbt's own state: an interrupted download leaves no
+# marker, so the next run retries it.
+if [ ! -f "$SDK_MARKER" ]; then
+    echo "scripts/ufbt: installing Flipper SDK $SDK_BRANCH into .ufbt/" >&2
+    "$VENV/bin/ufbt" update --branch="$SDK_BRANCH"
+    printf '%s\n' "$SDK_BRANCH" >"$SDK_MARKER"
+fi
+
+if [ "${1:-}" = "--bootstrap-only" ]; then
+    exit 0
+fi
+cd "$ROOT"
+exec "$VENV/bin/ufbt" "$@"

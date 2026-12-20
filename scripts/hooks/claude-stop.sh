@@ -1,5 +1,5 @@
 #!/bin/sh
-# Stop hook: the agent may finish only when host tests (and ufbt, where installed) pass.
+# Stop hook: the agent may finish only when host tests (and ufbt, where bootstrapped or installed) pass.
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 CACHE="$ROOT/.cache"
 GREEN_FILE="$CACHE/last-green"
@@ -10,6 +10,7 @@ TAIL_LINES=120
 input="$(cat)"
 mkdir -p "$CACHE"
 cd "$ROOT" || exit 0
+. "$ROOT/scripts/hooks/ufbt-gate.sh"
 
 tree_hash() {
     git ls-files -co --exclude-standard -z -- src tests application.fam assets \
@@ -22,8 +23,8 @@ before="$(tree_hash)"
 log="$(mktemp)"
 status=0
 make -C tests check >"$log" 2>&1 || status=$?
-if [ "$status" -eq 0 ] && command -v ufbt >/dev/null 2>&1; then
-    ufbt >>"$log" 2>&1 || status=$?
+if [ "$status" -eq 0 ]; then
+    ufbt_gate >>"$log" 2>&1 || status=$?
 fi
 
 if [ "$status" -eq 0 ]; then

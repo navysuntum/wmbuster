@@ -129,14 +129,24 @@ on the 868 MHz band using only the CC1101 — internal or external module.
 
 ### Build from source
 
-```sh
-# Install ufbt (Flipper's build tool)
-pip install --upgrade ufbt
-ufbt update
+Without installing anything (only `python3` is needed): `scripts/ufbt`
+installs ufbt and the Flipper SDK into `.ufbt/` inside the clone on its first
+run (about 1 GB, pinned to the SDK the releases use). `rm -rf .ufbt` removes
+all of it.
 
-# Clone & build
+```sh
 git clone https://github.com/navysuntum/wmbuster.git
 cd wmbuster
+scripts/ufbt          # produces dist/wmbuster.fap
+scripts/ufbt launch   # flash + start on a connected Flipper
+```
+
+With ufbt (Flipper's build tool) installed globally, against your own
+firmware's SDK:
+
+```sh
+pip install --upgrade ufbt
+ufbt update
 ufbt                # produces dist/wmbuster.fap
 ufbt launch         # flash + start on a connected Flipper
 ```

@@ -8,7 +8,8 @@ Contributions are welcome: bug reports, driver ports, UI fixes, docs.
    checked before you write the code.
 2. **Follow the existing style**: 4-space indent in C, tabs in `Makefile`, no
    Doxygen, comments explain *why* rather than *what*.
-3. **Run** `make -C tests check && ufbt` locally; both must pass.
+3. **Run** `make -C tests check && scripts/ufbt` locally (or a global `ufbt`);
+   both must pass. `scripts/ufbt` needs no install: it sets itself up in `.ufbt/`.
    `git config core.hooksPath .githooks` runs the tests before every commit
    and both checks before every push.
 4. **Never commit real AES keys, real meter IDs, or decrypted captures of
@@ -106,7 +107,7 @@ Rules for custom decoders:
    `tests/registry_vectors.h` (usage at the top of the script):
    `tests/test_registry.c` then checks that its upstream telegrams reach it
    through the real registry.
-4. Run `make -C tests check` and `ufbt`, then on a Flipper (`ufbt launch`)
+4. Run `make -C tests check` and `scripts/ufbt`, then on a Flipper (`scripts/ufbt launch`)
    check that the detail screen's Info page shows your title and its Data
    page shows numeric fields rather than only hex.
 
@@ -122,7 +123,7 @@ Title: `drivers/<manufacturer>: add <product>`.
 - [ ] wmbusmeters reference file, when there is one
 - [ ] Test added to `tests/test_ports.c`
 - [ ] Upstream driver mapped in `scripts/gen_registry_vectors.py`, vectors regenerated
-- [ ] `make -C tests check` and `ufbt` pass
+- [ ] `make -C tests check` and `scripts/ufbt` (or `ufbt`) pass
 - [ ] Tested on hardware, or replayed from a log
 
 Correctness matters more than cleverness: two extra MVT rows cost far less

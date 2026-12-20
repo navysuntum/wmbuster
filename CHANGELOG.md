@@ -7,6 +7,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Added
+- `scripts/ufbt` builds the app without installing anything: on its first
+  run it sets up ufbt and the Flipper SDK inside the clone (`.ufbt/`).
+
 ## [1.9.0] — 2026-12-20
 
 ### Added

@@ -424,15 +424,17 @@
   </div>
 
   <h3 style="font-family: 'Press Start 2P', monospace; font-size: 13px; color: var(--accent); margin-top: 28px;">Build from source</h3>
-<pre><code># install ufbt (Flipper's build tool)
-pip install --upgrade ufbt
-ufbt update
-
-# clone &amp; build
+<pre><code># clone &amp; build: no install needed, the first run sets up
+# ufbt + Flipper SDK in .ufbt/ (about 1 GB)
 git clone https://github.com/navysuntum/wmbuster.git
 cd wmbuster
-ufbt                # produces dist/wmbuster.fap
-ufbt launch         # flash + start on a connected Flipper
+scripts/ufbt          # produces dist/wmbuster.fap
+scripts/ufbt launch   # flash + start on a connected Flipper
+
+# or with a global ufbt, against your own firmware's SDK
+pip install --upgrade ufbt
+ufbt update
+ufbt
 
 # run host-side regression tests (no Flipper required)
 make -C tests check</code></pre>

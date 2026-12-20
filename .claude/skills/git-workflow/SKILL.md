@@ -40,7 +40,7 @@ allowed-tools: Bash(git status), Bash(git status *), Bash(git diff *), Bash(git 
 Report:
 
 1. Branch.
-2. What was checked: `make -C tests check`, `ufbt` (or that it is not installed), hardware test or not.
+2. What was checked: `make -C tests check`, `scripts/ufbt` (or that it is not bootstrapped), hardware test or not.
 3. Proposed squash commit message (format above).
 4. Commands for the owner:
    ```sh
