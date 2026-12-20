@@ -75,6 +75,7 @@ static void push_header(WmbusApp* app, const WmbusMeter* mt, bool pinned) {
              mt->version, mt->medium, mt->ci);
 
     const char* badge = "";
+    bool locked = mt->encrypted && !mt->decrypted_ok;
     if(mt->encrypted) {
         if(mt->decrypted_ok)  badge = "DEC";
         else if(mt->have_key) badge = "BAD";
@@ -83,7 +84,7 @@ static void push_header(WmbusApp* app, const WmbusMeter* mt, bool pinned) {
     detail_canvas_set_pinned(app->detail_canvas, pinned);
     detail_canvas_set_header(app->detail_canvas, id_line, model ? model : "",
                              med ? med : "", type_line,
-                             mt->rssi, mt->telegram_count, badge);
+                             mt->rssi, mt->telegram_count, badge, locked);
 
     int8_t hist[RSSI_HIST_LEN];
     size_t n = rssi_hist_copy(&mt->rssi_hist, hist, RSSI_HIST_LEN);
@@ -139,6 +140,13 @@ static void set_finder(WmbusApp* app, bool on) {
                                                     : &sequence_display_backlight_enforce_auto);
 }
 
+/* [OK Key] on a locked meter's Data page: type its key. Back from there
+ * re-enters this scene, which starts again on the Info page. */
+static void on_key(void* ctx) {
+    WmbusApp* app = ctx;
+    scene_manager_next_scene(app->scene_manager, WmbusSceneKeyEntry);
+}
+
 static void on_finder(void* ctx, bool on) {
     set_finder(ctx, on);
 }
@@ -148,6 +156,7 @@ void wmbus_view_detail_enter(void* ctx) {
     detail_canvas_set_leave_callback(app->detail_canvas, on_leave, app);
     detail_canvas_set_pin_callback(app->detail_canvas, on_pin, app);
     detail_canvas_set_finder_callback(app->detail_canvas, on_finder, app);
+    detail_canvas_set_key_callback(app->detail_canvas, on_key, app);
 
     WmbusMeter mt;
     bool valid = false, pinned = false;
@@ -161,7 +170,7 @@ void wmbus_view_detail_enter(void* ctx) {
     }
     if(!valid) {
         detail_canvas_set_pinned(app->detail_canvas, false);
-        detail_canvas_set_header(app->detail_canvas, "(no meter)", "", "", "", 0, 0, "");
+        detail_canvas_set_header(app->detail_canvas, "(no meter)", "", "", "", 0, 0, "", false);
         detail_canvas_set_rssi_history(app->detail_canvas, NULL, 0);
         detail_canvas_set_rows(app->detail_canvas, NULL, 0);
         detail_canvas_set_raw(app->detail_canvas, NULL, 0);

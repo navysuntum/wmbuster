@@ -16,6 +16,7 @@ App(
         "src/app/logger.c",
         "src/app/meters_db.c",
         "src/app/key_store.c",
+        "src/app/key_line.c",
         "src/app/rssi_hist.c",
         "src/app/settings.c",
         "src/app/settings_file.c",
@@ -86,5 +87,6 @@ App(
         "src/ui/detail_canvas.c",
         "src/ui/about_canvas.c",
         "src/ui/view_keys.c",
+        "src/ui/view_key_entry.c",
     ],
 )

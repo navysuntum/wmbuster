@@ -10,6 +10,7 @@
 #include <gui/modules/submenu.h>
 #include <gui/modules/text_box.h>
 #include <gui/modules/popup.h>
+#include <gui/modules/byte_input.h>
 #include <storage/storage.h>
 #include <notification/notification.h>
 #include <notification/notification_messages.h>
@@ -38,6 +39,7 @@ typedef enum {
     WmbusSceneAbout,
     WmbusSceneKeys,
     WmbusSceneExport,
+    WmbusSceneKeyEntry,       /* ByteInput for the detail meter's AES key */
     WmbusScene_Count,
 } WmbusScene;
 
@@ -50,6 +52,7 @@ typedef enum {
     WmbusViewScan,            /* canvas-based meter list (custom) */
     WmbusViewDetailCanvas,    /* canvas-based detail view (custom) */
     WmbusViewAbout,           /* canvas-based about page (custom)  */
+    WmbusViewByteInput,       /* hex keypad for key entry          */
     WmbusView_Count,
 } WmbusView;
 
@@ -69,6 +72,7 @@ struct WmbusApp {
     VariableItemList*  var_list;
     TextBox*           text_box;
     Popup*             popup;
+    ByteInput*         byte_input;
     struct ScanCanvas*   scan_canvas;
     struct DetailCanvas* detail_canvas;
     struct AboutCanvas*  about_canvas;

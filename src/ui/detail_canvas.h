@@ -5,7 +5,8 @@
  * min/max; live), plus the full-screen finder opened from Signal.
  * Left/Right step through the pages, Left on the Info page fires the leave
  * callback (back to the meter list), OK on the Info page fires the pin
- * callback, OK toggles raw on the Data page, OK on the Signal page opens
+ * callback, OK toggles raw on the Data page (on a locked meter OK fires the
+ * key callback and a long OK toggles raw), OK on the Signal page opens
  * the finder and OK or Back closes it.
  *
  * Public API mirrors the philosophy of scan_canvas: caller pushes a
@@ -38,6 +39,11 @@ void detail_canvas_set_leave_callback(DetailCanvas* dc, DetailCanvasLeaveCb cb, 
 typedef void (*DetailCanvasPinCb)(void* ctx);
 void detail_canvas_set_pin_callback(DetailCanvas* dc, DetailCanvasPinCb cb, void* ctx);
 
+/* Called when OK is pressed on the Data page of a locked meter, the
+ * [OK Key] button. The caller opens key entry for the meter shown. */
+typedef void (*DetailCanvasKeyCb)(void* ctx);
+void detail_canvas_set_key_callback(DetailCanvas* dc, DetailCanvasKeyCb cb, void* ctx);
+
 /* Called with on = true when OK on the Signal page opens the finder, and
  * with on = false when OK or Back closes it or a _set_rows / _set_raw
  * call resets the page. The finder is a big live dBm with its change from
@@ -54,7 +60,8 @@ void detail_canvas_set_pinned(DetailCanvas* dc, bool pinned);
  * page's title bar. `model` may be empty when no driver claims the meter;
  * the Info page then leads with `medium`. `type_line` holds the routing
  * bytes, e.g. "V=94 T=72 CI=A2". The `badge` string is drawn at the right
- * of the title bar: "ENC" / "DEC" / "BAD" / "". Does not change the page,
+ * of the title bar: "ENC" / "DEC" / "BAD" / "". `locked` (encrypted and
+ * not decrypted) turns the Data page's OK into [OK Key]. Does not change the page,
  * scroll position or raw toggle, so it can be pushed live. */
 void detail_canvas_set_header(DetailCanvas* dc,
                               const char* id_line,   /* e.g. "TCH 03776014"   */
@@ -63,7 +70,8 @@ void detail_canvas_set_header(DetailCanvas* dc,
                               const char* type_line,
                               int8_t rssi,
                               uint32_t telegram_count,
-                              const char* badge);
+                              const char* badge,
+                              bool locked);
 
 /* RSSI history for the Signal page sparkline, oldest first. Only the newest
  * RSSI_HIST_LEN samples are kept; fewer than two draw no sparkline. The

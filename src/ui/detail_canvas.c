@@ -17,8 +17,10 @@
  *                trailing "." instead of overlapping the label. A row
  *                with an empty label is a narrative line drawn full width.
  *                OK toggles a hex dump of the latest APDU, 8 bytes a row.
- *   y = 52..63   footer: [< Info], with an APDU [OK Raw] / [OK Fields],
- *                and [RSSI >]
+ *                On a locked meter (ENC / BAD) OK opens key entry
+ *                through the key callback and a long OK toggles the dump.
+ *   y = 52..63   footer: [< Info], [OK Key] when locked, else with an APDU
+ *                [OK Raw] / [OK Fields], and [RSSI >]
  *
  * Signal page (live)
  *   y =  0..10   inverted title bar: id left, latest dBm right
@@ -35,7 +37,8 @@
  * Left/Right step through Info / Data / Signal, Left on the Info page
  * leaves the screen through the leave callback (as Back does), OK on the
  * Info page fires the pin callback (pin / unpin the meter), Up/Down
- * scroll the Data page, OK on the Signal page opens the finder and OK or
+ * scroll the Data page, OK on a locked meter's Data page fires the key
+ * callback, OK on the Signal page opens the finder and OK or
  * Back closes it (both fire the finder callback), Back elsewhere leaves
  * via the standard navigation callback. */
 
@@ -85,6 +88,7 @@ typedef struct {
     uint8_t  rssi_hist_len;
     char     badge[5];           /* "ENC", "DEC", "BAD" or empty           */
     bool     pinned;             /* favourite meter                        */
+    bool     locked;             /* encrypted, not decrypted: OK is Key    */
     uint8_t  page;
     DetailRow rows[DETAIL_MAX_ROWS];
     size_t   row_count;
@@ -104,6 +108,8 @@ struct DetailCanvas {
     void*               pin_ctx;
     DetailCanvasFinderCb finder_cb;
     void*               finder_ctx;
+    DetailCanvasKeyCb   key_cb;
+    void*               key_ctx;
 };
 
 /* ---------- Drawing ---------- */
@@ -404,7 +410,8 @@ static void draw_data(Canvas* c, const DetailModel* m) {
     else            draw_rows(c, m);
 
     elements_button_left(c, "Info");
-    if(m->apdu_len > 0) elements_button_center(c, m->raw_view ? "Fields" : "Raw");
+    if(m->locked)            elements_button_center(c, "Key");
+    else if(m->apdu_len > 0) elements_button_center(c, m->raw_view ? "Fields" : "Raw");
     elements_button_right(c, "RSSI");
 }
 
@@ -427,9 +434,16 @@ static bool step_scroll(size_t* scroll, size_t total_rows, InputKey key) {
 
 static bool detail_view_input(InputEvent* ev, void* ctx) {
     DetailCanvas* dc = ctx;
-    if(ev->type != InputTypeShort && ev->type != InputTypeRepeat) return false;
+    /* Long presses only for OK: a long OK on a locked meter's Data page is
+     * the raw toggle, since its short OK opens key entry. */
+    if(ev->type == InputTypeLong) {
+        if(ev->key != InputKeyOk) return false;
+    } else if(ev->type != InputTypeShort && ev->type != InputTypeRepeat) {
+        return false;
+    }
     bool leave = false;
     bool pin = false;
+    bool key = false;
     bool need = false;
     bool finder_on = false, finder_off = false;
     bool consumed = true;
@@ -455,8 +469,13 @@ static bool detail_view_input(InputEvent* ev, void* ctx) {
                     pin = true;
             } else if(m->page == PageData) {
                 if(ev->key == InputKeyOk) {
-                    /* Toggle decoded <-> raw, only when there is an APDU. */
-                    if(ev->type == InputTypeShort && m->apdu_len > 0) {
+                    /* Toggle decoded <-> raw, only when there is an APDU:
+                     * short OK, or long OK on a locked meter, whose short
+                     * OK opens key entry. */
+                    InputType toggle = m->locked ? InputTypeLong : InputTypeShort;
+                    if(m->locked && ev->type == InputTypeShort) {
+                        key = true;
+                    } else if(ev->type == toggle && m->apdu_len > 0) {
                         m->raw_view = !m->raw_view;
                         need = true;
                     }
@@ -476,6 +495,7 @@ static bool detail_view_input(InputEvent* ev, void* ctx) {
     /* Outside the model lock: the callback switches scenes. */
     if(leave && dc->leave_cb) dc->leave_cb(dc->leave_ctx);
     if(pin && dc->pin_cb) dc->pin_cb(dc->pin_ctx);
+    if(key && dc->key_cb) dc->key_cb(dc->key_ctx);
     if((finder_on || finder_off) && dc->finder_cb) dc->finder_cb(dc->finder_ctx, finder_on);
     return consumed;
 }
@@ -522,6 +542,11 @@ static void finder_closed(DetailCanvas* dc, bool was_open) {
     if(was_open && dc->finder_cb) dc->finder_cb(dc->finder_ctx, false);
 }
 
+void detail_canvas_set_key_callback(DetailCanvas* dc, DetailCanvasKeyCb cb, void* ctx) {
+    dc->key_cb = cb;
+    dc->key_ctx = ctx;
+}
+
 void detail_canvas_set_pinned(DetailCanvas* dc, bool pinned) {
     with_view_model(dc->view, DetailModel * m, { m->pinned = pinned; }, true);
 }
@@ -534,7 +559,8 @@ static void copy_str(char* dst, size_t cap, const char* src) {
 void detail_canvas_set_header(DetailCanvas* dc,
                               const char* id_line, const char* model,
                               const char* medium, const char* type_line,
-                              int8_t rssi, uint32_t pkt, const char* badge) {
+                              int8_t rssi, uint32_t pkt, const char* badge,
+                              bool locked) {
     with_view_model(dc->view, DetailModel * m,
         {
             copy_str(m->id_line,   sizeof(m->id_line),   id_line);
@@ -544,6 +570,7 @@ void detail_canvas_set_header(DetailCanvas* dc,
             copy_str(m->badge,     sizeof(m->badge),     badge);
             m->rssi = rssi;
             m->telegram_count = pkt;
+            m->locked = locked;
         },
         true);
 }

@@ -60,8 +60,9 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   Date, DateTime, HCA units, Fabrication number, Bus address.
 - **AES-128 decryption** — OMS mode 5 (CBC), OMS mode 7 (CBC with a
   CMAC-derived key) and ELL AES-CTR (Kamstrup
-  MULTICAL 21 / flowIQ). Drop a `keys.csv` on the SD card and encrypted
-  meters automatically decrypt to readable rows.
+  MULTICAL 21 / flowIQ). Type a meter's key on the Flipper or drop a
+  `keys.csv` on the SD card, and encrypted meters decrypt to readable
+  rows.
 - **Manufacturer drivers** — Techem (HCA / heat / water / smoke), Kamstrup,
   Diehl / Hydrometer / Sappel / IZAR, Qundis / ista / Brunata, BMeters,
   Engelmann, Sontex, Zenner, Apator, GWF, BFW, and more.
@@ -151,8 +152,17 @@ enabled: OMS security mode 5 (AES-CBC), OMS mode 7 on newer OMS 4 meters
 (AES-CBC with a per-message key that the app derives from the meter key
 with AES-CMAC) or, on Kamstrup MULTICAL 21 / flowIQ, AES-CTR in the
 extended link layer (CI 0x8D). All three use the same key file. Operators are not legally required to give you the key for the radio
-interface; some hand it over on request, but getting it is up to you. Drop a
-CSV on the SD card at:
+interface; some hand it over on request, but getting it is up to you.
+
+**On the Flipper:** open the locked meter (`ENC`, or `BAD` when its key
+failed), go to the Data page and press **OK** (`[OK Key]`). Type the 16
+bytes on the hex keypad and save. A `BAD` meter opens on its current key,
+so one wrong digit is quick to fix. The key is used from the meter's next
+packet and appended to `keys.csv`; a later line for the same meter wins
+over an earlier one. On a locked meter a long **OK** shows the raw
+(encrypted) bytes.
+
+**From a computer:** put a CSV on the SD card at:
 
 ```
 /ext/apps_data/wmbuster/keys.csv
@@ -166,7 +176,7 @@ TCH,27404216,0123456789ABCDEF0123456789ABCDEF
 KAM,12345678,FEDCBA9876543210FEDCBA9876543210
 ```
 
-Restart the app to reload the file. Open **Keys** from the root menu to
+Restart the app after editing the file. Up to 32 keys are loaded. Open **Keys** from the root menu to
 confirm the loaded entries (only a fingerprint of each key is shown). When
 a matching key is on file the meter row flips from `ENC` to `DEC` and the
 decoded reading appears.

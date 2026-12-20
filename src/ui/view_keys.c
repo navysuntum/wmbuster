@@ -1,15 +1,14 @@
 /* Keys scene — read-only browser of the AES-128 key store.
  *
- * Editing keys on a 5-button device is genuinely painful (32 hex
- * characters, no on-screen keyboard for hex by default), so the
- * authoritative editor for `keys.csv` is a text editor on a desktop:
+ * Keys come from two places: a key typed on the device ([OK Key] on a
+ * locked meter's Data page, view_key_entry.c), which is appended to
+ * keys.csv, and the file itself, edited on a computer:
  *
  *     /ext/apps_data/wmbuster/keys.csv
  *     # MAN,IDHEX,KEY32HEX
- *     TCH,27404216,0123456789ABCDEF0123456789ABCDEF
- *     KAM,12345678,FEDCBA9876543210FEDCBA9876543210
+ *     TCH,00000001,000102030405060708090A0B0C0D0E0F
  *
- * The app reloads this file at startup. This scene shows the entries
+ * The app reads this file at startup. This scene shows the entries
  * that are currently loaded so the user can verify their additions
  * landed correctly. */
 
@@ -58,12 +57,14 @@ void wmbus_view_keys_enter(void* ctx) {
     if(b.count == 0) {
         snprintf(s_keys_text, sizeof(s_keys_text),
                  "No keys loaded.\n\n"
-                 "Drop keys.csv on the SD card at:\n"
-                 "/ext/apps_data/wmbuster/keys.csv\n\n"
+                 "Enter one: open a locked\n"
+                 "meter, Data page, OK Key.\n\n"
+                 "Or put keys.csv at:\n"
+                 "/ext/apps_data/wmbuster/keys.csv\n"
                  "Format (one line each):\n"
                  "MAN,IDHEX,KEY32HEX\n"
-                 "TCH,27404216,0011...EEFF\n\n"
-                 "Restart the app to reload.");
+                 "Restart the app after\n"
+                 "editing the file.");
     }
     text_box_set_font(app->text_box, TextBoxFontText);
     text_box_set_text(app->text_box, s_keys_text);

@@ -1,10 +1,8 @@
 #include "key_store.h"
 #include "wmbus_app_i.h"
-#include "../protocol/wmbus_manuf.h"
+#include "key_line.h"
 #include <stdio.h>
 #include <string.h>
-
-#define KEY_STORE_MAX 32
 
 typedef struct {
     uint16_t m;
@@ -27,72 +25,64 @@ KeyStore* key_store_alloc(Storage* s) {
 
 void key_store_free(KeyStore* ks) { free(ks); }
 
-static int hex_nyb(char c) {
-    if(c >= '0' && c <= '9') return c - '0';
-    if(c >= 'a' && c <= 'f') return 10 + c - 'a';
-    if(c >= 'A' && c <= 'F') return 10 + c - 'A';
-    return -1;
-}
-
-static bool parse_hex(const char* s, uint8_t* out, size_t n) {
-    for(size_t i = 0; i < n; i++) {
-        int hi = hex_nyb(s[2*i]); int lo = hex_nyb(s[2*i+1]);
-        if(hi < 0 || lo < 0) return false;
-        out[i] = (uint8_t)((hi << 4) | lo);
-    }
-    return true;
-}
-
-static uint16_t encode_manuf(const char* c) {
-    return (uint16_t)((((c[0] - 64) & 0x1F) << 10) |
-                      (((c[1] - 64) & 0x1F) << 5)  |
-                      (((c[2] - 64) & 0x1F)));
-}
-
 bool key_store_load(KeyStore* ks) {
     storage_simply_mkdir(ks->storage, WMBUS_APP_DATA_DIR);
     File* f = storage_file_alloc(ks->storage);
     bool ok = storage_file_open(f, WMBUS_APP_KEYS_FILE, FSAM_READ, FSOM_OPEN_EXISTING);
     if(!ok) { storage_file_free(f); return true; /* no file yet — fine */ }
+    /* A later line for the same meter replaces an earlier one: that is how
+     * a key entered on the device (appended) overrides the file's. */
     char line[128];
     size_t pos = 0;
     while(true) {
         uint8_t b;
         uint16_t r = storage_file_read(f, &b, 1);
-        if(r == 0) { line[pos] = 0; }
         if(r == 0 || b == '\n') {
             line[pos] = 0;
-            if(pos > 5 && line[0] != '#') {
-                /* MAN,IDHEX,KEYHEX */
-                char* c1 = strchr(line, ',');
-                if(c1) {
-                    *c1++ = 0;
-                    char* c2 = strchr(c1, ',');
-                    if(c2 && (size_t)(c2 - c1) == 8) {
-                        *c2++ = 0;
-                        if(strlen(line) >= 3 && strlen(c2) >= 32) {
-                            uint16_t m = encode_manuf(line);
-                            uint32_t id = 0;
-                            for(int i = 0; i < 8; i++) {
-                                int v = hex_nyb(c1[i]); if(v < 0) { id = 0; break; }
-                                id = (id << 4) | (uint32_t)v;
-                            }
-                            uint8_t k[16];
-                            if(parse_hex(c2, k, 16))
-                                key_store_set(ks, m, id, k);
-                        }
-                    }
-                }
-            }
+            uint16_t m;
+            uint32_t id;
+            uint8_t k[16];
+            if(key_line_parse(line, &m, &id, k)) key_store_set(ks, m, id, k);
+            memset(k, 0, sizeof(k));
             pos = 0;
             if(r == 0) break;
             continue;
         }
-        if(b == '\r') continue;
         if(pos < sizeof(line) - 1) line[pos++] = (char)b;
     }
+    memset(line, 0, sizeof(line));
     storage_file_close(f); storage_file_free(f);
     return true;
+}
+
+bool key_store_append(KeyStore* ks, uint16_t m, uint32_t id, const uint8_t key[16]) {
+    char line[KEY_LINE_MAX + 1];
+    /* line[0] is a '\n' written only when the file does not end in one. */
+    size_t n = key_line_format(m, id, key, line + 1, sizeof(line) - 1);
+    if(n == 0) return false;
+
+    storage_simply_mkdir(ks->storage, WMBUS_APP_DATA_DIR);
+    File* f = storage_file_alloc(ks->storage);
+    bool ok = false;
+    if(storage_file_open(f, WMBUS_APP_KEYS_FILE, FSAM_READ_WRITE, FSOM_OPEN_ALWAYS)) {
+        uint64_t size = storage_file_size(f);
+        bool need_nl = false;
+        if(size > 0) {
+            uint8_t last = '\n';
+            if(storage_file_seek(f, (uint32_t)(size - 1), true) &&
+               storage_file_read(f, &last, 1) == 1)
+                need_nl = (last != '\n');
+        }
+        const char* out = need_nl ? line : line + 1;
+        size_t len = need_nl ? n + 1 : n;
+        line[0] = '\n';
+        ok = storage_file_seek(f, (uint32_t)size, true) &&
+             storage_file_write(f, out, len) == len;
+        storage_file_close(f);
+    }
+    storage_file_free(f);
+    memset(line, 0, sizeof(line));
+    return ok;
 }
 
 bool key_store_lookup(KeyStore* ks, uint16_t m, uint32_t id, uint8_t out[16]) {

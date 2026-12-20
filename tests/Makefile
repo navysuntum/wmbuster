@@ -126,7 +126,14 @@ TPL_CRYPTO_SRC = test_tpl_crypto.c \
 test_tpl_crypto: $(TPL_CRYPTO_SRC)
 	$(CC) $(CFLAGS) $(TPL_CRYPTO_SRC) -o $@
 
-check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_tpl_crypto
+KEY_LINE_SRC = test_key_line.c \
+               ../src/app/key_line.c \
+               ../src/protocol/wmbus_manuf.c
+
+test_key_line: $(KEY_LINE_SRC)
+	$(CC) $(CFLAGS) $(KEY_LINE_SRC) -o $@
+
+check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_tpl_crypto test_key_line
 	./test_link
 	./test_izar
 	./test_apator_hca
@@ -139,8 +146,9 @@ check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup tes
 	./test_favourites
 	./test_meters_store
 	./test_tpl_crypto
+	./test_key_line
 
 clean:
-	rm -f test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_tpl_crypto
+	rm -f test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_tpl_crypto test_key_line
 
 .PHONY: check clean

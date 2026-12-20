@@ -45,6 +45,9 @@ void wmbus_view_settings_exit(void*);
 void wmbus_view_keys_enter(void*);
 bool wmbus_view_keys_event(void*, SceneManagerEvent);
 void wmbus_view_keys_exit(void*);
+void wmbus_view_key_entry_enter(void*);
+bool wmbus_view_key_entry_event(void*, SceneManagerEvent);
+void wmbus_view_key_entry_exit(void*);
 
 /* GUI tick: refreshes the meter list, or the detail header and RSSI
  * sparkline, when new telegrams have arrived. Pull-based to avoid
@@ -160,6 +163,7 @@ static void (* const k_on_enter[])(void*) = {
     [WmbusSceneAbout]    = about_enter,
     [WmbusSceneKeys]     = wmbus_view_keys_enter,
     [WmbusSceneExport]   = export_enter,
+    [WmbusSceneKeyEntry] = wmbus_view_key_entry_enter,
 };
 static bool (* const k_on_event[])(void*, SceneManagerEvent) = {
     [WmbusSceneStart]    = start_event,
@@ -169,6 +173,7 @@ static bool (* const k_on_event[])(void*, SceneManagerEvent) = {
     [WmbusSceneAbout]    = about_event,
     [WmbusSceneKeys]     = wmbus_view_keys_event,
     [WmbusSceneExport]   = export_event,
+    [WmbusSceneKeyEntry] = wmbus_view_key_entry_event,
 };
 static void (* const k_on_exit[])(void*) = {
     [WmbusSceneStart]    = start_exit,
@@ -178,6 +183,7 @@ static void (* const k_on_exit[])(void*) = {
     [WmbusSceneAbout]    = about_exit,
     [WmbusSceneKeys]     = wmbus_view_keys_exit,
     [WmbusSceneExport]   = export_exit,
+    [WmbusSceneKeyEntry] = wmbus_view_key_entry_exit,
 };
 static const SceneManagerHandlers k_scene_handlers = {
     .on_enter_handlers  = k_on_enter,
@@ -233,6 +239,7 @@ WmbusApp* wmbus_app_alloc(void) {
     app->var_list = variable_item_list_alloc();
     app->text_box = text_box_alloc();
     app->popup = popup_alloc();
+    app->byte_input = byte_input_alloc();
     app->scan_canvas   = scan_canvas_alloc();
     app->detail_canvas = detail_canvas_alloc();
     app->about_canvas  = about_canvas_alloc();
@@ -244,6 +251,7 @@ WmbusApp* wmbus_app_alloc(void) {
     view_dispatcher_add_view(app->view_dispatcher, WmbusViewScan,         scan_canvas_get_view(app->scan_canvas));
     view_dispatcher_add_view(app->view_dispatcher, WmbusViewDetailCanvas, detail_canvas_get_view(app->detail_canvas));
     view_dispatcher_add_view(app->view_dispatcher, WmbusViewAbout,        about_canvas_get_view(app->about_canvas));
+    view_dispatcher_add_view(app->view_dispatcher, WmbusViewByteInput,    byte_input_get_view(app->byte_input));
 
     view_dispatcher_attach_to_gui(app->view_dispatcher, app->gui, ViewDispatcherTypeFullscreen);
 
@@ -267,11 +275,13 @@ void wmbus_app_free(WmbusApp* app) {
     view_dispatcher_remove_view(app->view_dispatcher, WmbusViewScan);
     view_dispatcher_remove_view(app->view_dispatcher, WmbusViewDetailCanvas);
     view_dispatcher_remove_view(app->view_dispatcher, WmbusViewAbout);
+    view_dispatcher_remove_view(app->view_dispatcher, WmbusViewByteInput);
 
     submenu_free(app->submenu);
     variable_item_list_free(app->var_list);
     text_box_free(app->text_box);
     popup_free(app->popup);
+    byte_input_free(app->byte_input);
     scan_canvas_free(app->scan_canvas);
     detail_canvas_free(app->detail_canvas);
     about_canvas_free(app->about_canvas);
@@ -421,10 +431,10 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
             snprintf(mode, sizeof(mode), "mode %u", link.enc_mode);
         if(!key_found) {
             snprintf(app->last_text, sizeof(app->last_text),
-                     "Locked (%s)\nNo key on file\nAdd to keys.csv\n", mode);
+                     "Locked (%s)\nNo key on file\nOK: enter key\n", mode);
         } else {
             snprintf(app->last_text, sizeof(app->last_text),
-                     "Locked (%s)\nKey found, decrypt failed\nWrong key?\n", mode);
+                     "Locked (%s)\nKey found, decrypt failed\nWrong key? OK: edit\n", mode);
         }
     } else if(link.is_ell && !ell_ok) {
         snprintf(app->last_text, sizeof(app->last_text),

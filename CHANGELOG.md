@@ -16,12 +16,21 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - **Export CSV** in the main menu writes the meter list to
   `export/meters_<date>_<time>.csv` (manufacturer, ID, medium, version,
   dBm, packets, encryption state, reading).
+- **Key entry on the Flipper**: OK on the Data page of a locked meter
+  (`[OK Key]`, badge `ENC` or `BAD`) opens a hex keypad for its AES key.
+  The key is used from the meter's next packet and appended to
+  `keys.csv`; a meter whose key failed opens on that key so a typo is
+  quick to fix. On a locked meter a long OK now shows the raw bytes.
 
 ### Changed
 - The detail Data page follows each new packet from the meter: the
   readings and the raw hex update in place, keeping the scroll position
   and the Raw / Fields choice. They used to stay as they were when the
   meter was opened.
+
+### Fixed
+- A `keys.csv` line with a malformed meter ID is skipped; it used to load
+  as a key for ID `00000000`.
 
 ## [1.8.0] — 2026-12-20
 
