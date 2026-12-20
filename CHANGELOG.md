@@ -15,7 +15,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - The detail screen has two pages with button footers. Info: ID, model,
   medium, the `V=.. T=.. CI=..` bytes (now for every meter, not only those
   without a driver), a larger live RSSI sparkline, dBm and packet count;
-  Right opens Data. Data: the readings, 4 rows with scrolling, and OK to
+  Right opens Data, Left goes back to the meter list (as Back does). Data: the readings, 4 rows with scrolling, and OK to
   toggle the hex dump; Left goes back to Info. Replaces the small "OK raw"
   hint drawn over the last row.
 - The meter list shows the reading without its label: `120.1 m3`, not

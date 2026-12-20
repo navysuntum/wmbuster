@@ -6,7 +6,7 @@
  *   y = 22..29   medium left (when the model is shown), "V=.. T=.. CI=.."
  *                right
  *   y = 34..50   RSSI sparkline, latest dBm and packet count to its right
- *   y = 52..63   footer: [Data >] button
+ *   y = 52..63   footer: [< Scan] and [Data >] buttons
  *
  * Data page (snapshot taken on entry)
  *   y =  0..10   inverted title bar: id left, packet count right
@@ -17,8 +17,9 @@
  *                OK toggles a hex dump of the latest APDU, 8 bytes a row.
  *   y = 52..63   footer: [< Info] and, with an APDU, [OK Raw] / [OK Fields]
  *
- * Left/Right switch pages, Up/Down scroll the Data page, Back leaves the
- * screen via the standard navigation callback. */
+ * Left/Right switch pages, Left on the Info page leaves the screen through
+ * the leave callback (as Back does), Up/Down scroll the Data page, Back
+ * leaves via the standard navigation callback. */
 
 #include "detail_canvas.h"
 #include "../app/wmbus_app_i.h"
@@ -70,7 +71,9 @@ typedef struct {
 } DetailModel;
 
 struct DetailCanvas {
-    View* view;
+    View*               view;
+    DetailCanvasLeaveCb leave_cb;
+    void*               leave_ctx;
 };
 
 /* ---------- Drawing ---------- */
@@ -147,6 +150,7 @@ static void draw_title(Canvas* c, const char* id, bool bold_id, const char* righ
 
 static void draw_info(Canvas* c, const DetailModel* m) {
     draw_title(c, m->id_line, true, m->badge);
+    elements_button_left(c, "Scan");
     canvas_set_font(c, FontSecondary);
 
     if(m->telegram_count == 0) {
@@ -313,6 +317,7 @@ static bool detail_view_input(InputEvent* ev, void* ctx) {
     DetailCanvas* dc = ctx;
     if(ev->type != InputTypeShort && ev->type != InputTypeRepeat) return false;
     if(ev->key == InputKeyBack) return false;
+    bool leave = false;
     bool need = false;
     with_view_model(dc->view, DetailModel * m,
         {
@@ -320,6 +325,8 @@ static bool detail_view_input(InputEvent* ev, void* ctx) {
                 m->page = PageData; need = true;
             } else if(ev->key == InputKeyLeft && m->page == PageData) {
                 m->page = PageInfo; need = true;
+            } else if(ev->key == InputKeyLeft && ev->type == InputTypeShort) {
+                leave = true;   /* Info page: back to the meter list */
             } else if(m->page == PageData) {
                 if(ev->key == InputKeyOk) {
                     /* Toggle decoded <-> raw, only when there is an APDU. */
@@ -335,6 +342,8 @@ static bool detail_view_input(InputEvent* ev, void* ctx) {
             }
         },
         need);
+    /* Outside the model lock: the callback switches scenes. */
+    if(leave && dc->leave_cb) dc->leave_cb(dc->leave_ctx);
     return true;
 }
 
@@ -358,6 +367,11 @@ void detail_canvas_free(DetailCanvas* dc) {
 }
 
 View* detail_canvas_get_view(DetailCanvas* dc) { return dc->view; }
+
+void detail_canvas_set_leave_callback(DetailCanvas* dc, DetailCanvasLeaveCb cb, void* ctx) {
+    dc->leave_cb = cb;
+    dc->leave_ctx = ctx;
+}
 
 static void copy_str(char* dst, size_t cap, const char* src) {
     strncpy(dst, src ? src : "", cap - 1);

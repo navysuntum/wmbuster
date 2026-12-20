@@ -89,8 +89,15 @@ static void push_header(WmbusApp* app, const WmbusMeter* mt) {
     detail_canvas_set_rssi_history(app->detail_canvas, hist, n);
 }
 
+/* [< Scan] on the Info page: leave exactly as the Back key does. */
+static void on_leave(void* ctx) {
+    WmbusApp* app = ctx;
+    scene_manager_handle_back_event(app->scene_manager);
+}
+
 void wmbus_view_detail_enter(void* ctx) {
     WmbusApp* app = ctx;
+    detail_canvas_set_leave_callback(app->detail_canvas, on_leave, app);
 
     WmbusMeter mt;
     bool valid = false;

@@ -2,7 +2,8 @@
  * Custom canvas detail view for one meter, in two pages: Info (identity,
  * RSSI sparkline, packet count; live) and Data (label-aligned decoded
  * values or a hex dump of the APDU, scrolled with Up/Down). Left/Right
- * switch pages, OK toggles raw on the Data page.
+ * switch pages, Left on the Info page fires the leave callback (back to
+ * the meter list), OK toggles raw on the Data page.
  *
  * Public API mirrors the philosophy of scan_canvas: caller pushes a
  * snapshot of the data via _set_*, the widget owns its own model and
@@ -21,6 +22,11 @@ typedef struct DetailCanvas DetailCanvas;
 DetailCanvas* detail_canvas_alloc(void);
 void          detail_canvas_free(DetailCanvas* dc);
 View*         detail_canvas_get_view(DetailCanvas* dc);
+
+/* Called when Left is pressed on the Info page, the [< Scan] button. The
+ * caller leaves the screen the same way Back does. */
+typedef void (*DetailCanvasLeaveCb)(void* ctx);
+void detail_canvas_set_leave_callback(DetailCanvas* dc, DetailCanvasLeaveCb cb, void* ctx);
 
 /* Meter identity, shown on the Info page and (id + packets) in the Data
  * page's title bar. `model` may be empty when no driver claims the meter;
