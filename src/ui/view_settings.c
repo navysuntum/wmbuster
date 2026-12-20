@@ -9,6 +9,11 @@ static const char* k_filter_names[] = { "All", "Top 10", "Top 5", "Top 3", "Mine
 static const char* k_sort_names[]   = { "Signal", "Recent", "ID", "Packets" };
 static const char* k_module_names[] = { "Auto", "Internal", "External" };
 
+/* "Reset to default" is an action, not a value: it follows the settings
+ * rows and reacts to OK. */
+#define SETTINGS_RESET_INDEX 5
+#define SETTINGS_EVENT_RESET 1
+
 /* Settings as they were on entry: saved to SD on exit only if changed. */
 static WmbusSettings s_on_enter;
 
@@ -51,11 +56,16 @@ static void on_module_change(VariableItem* it) {
     variable_item_set_current_value_text(it, k_module_names[i]);
 }
 
-void wmbus_view_settings_enter(void* ctx) {
+/* The list calls this from inside its own input handler, so the rebuild
+ * is left to the scene event. */
+static void on_enter_press(void* ctx, uint32_t index) {
     WmbusApp* app = ctx;
-    /* Stop the radio so mode changes apply on next start. */
-    wmbus_scanning_stop(app);
-    s_on_enter = app->settings;
+    if(index == SETTINGS_RESET_INDEX)
+        view_dispatcher_send_custom_event(app->view_dispatcher, SETTINGS_EVENT_RESET);
+}
+
+/* (Re)fill the list from app->settings. */
+static void settings_build(WmbusApp* app) {
     variable_item_list_reset(app->var_list);
 
     VariableItem* it;
@@ -84,11 +94,27 @@ void wmbus_view_settings_enter(void* ctx) {
     variable_item_set_current_value_index(it, app->settings.module);
     variable_item_set_current_value_text(it, k_module_names[app->settings.module]);
 
+    variable_item_list_add(app->var_list, "Reset to default", 1, NULL, NULL);
+    variable_item_list_set_enter_callback(app->var_list, on_enter_press, app);
+}
+
+void wmbus_view_settings_enter(void* ctx) {
+    WmbusApp* app = ctx;
+    /* Stop the radio so mode changes apply on next start. */
+    wmbus_scanning_stop(app);
+    s_on_enter = app->settings;
+    settings_build(app);
+    variable_item_list_set_selected_item(app->var_list, 0);
     view_dispatcher_switch_to_view(app->view_dispatcher, WmbusViewSettings);
 }
 
 bool wmbus_view_settings_event(void* ctx, SceneManagerEvent ev) {
-    (void)ctx; (void)ev; return false;
+    WmbusApp* app = ctx;
+    if(ev.type != SceneManagerEventTypeCustom || ev.event != SETTINGS_EVENT_RESET) return false;
+    wmbus_settings_defaults(&app->settings);
+    settings_build(app);
+    variable_item_list_set_selected_item(app->var_list, SETTINGS_RESET_INDEX);
+    return true;
 }
 
 void wmbus_view_settings_exit(void* ctx) {

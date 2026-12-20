@@ -7,7 +7,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.7.0] — 2026-12-20
+
 ### Added
+- **Settings → Reset to default** (press OK) puts Mode, Filter, Sort by,
+  Log to SD and Module back to their factory values. Pinned meters and
+  keys are not touched.
 - Favourite meters: OK on a meter's Info page pins or unpins it
   (`[OK Pin]` / `[OK Unpin]`). Pinned meters are listed first with a pin
   mark, are never evicted when the 32-meter table is full, and stay in the
@@ -238,7 +243,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - SD logging of raw + parsed telegrams for offline analysis.
 - Custom canvas views for the meter list and per-meter detail page.
 
-[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/navysuntum/wmbuster/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/navysuntum/wmbuster/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/navysuntum/wmbuster/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/navysuntum/wmbuster/compare/v1.4.1...v1.5.0

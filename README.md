@@ -81,6 +81,8 @@ on the 868 MHz band using only the CC1101 — internal or external module.
 - **Remembered settings** — Mode, Filter, Sort by and Module are kept in
   `/ext/apps_data/wmbuster/settings.txt` across launches. **Log to SD**
   always starts Off, so a forgotten switch can't fill the card.
+  **Settings → Reset to default** (OK) restores the factory values;
+  pinned meters and keys stay.
 
 > [!TIP]
 > Don't see your meter? Most unknown meters still produce useful output via
