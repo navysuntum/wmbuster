@@ -7,6 +7,7 @@ WmbusMeter* meters_db_upsert(WmbusApp* app, uint16_t m, uint32_t id) {
         if(app->meters[i].manuf == m && app->meters[i].id == id) {
             app->meters[i].last_seen_tick = furi_get_tick();
             app->meters[i].telegram_count++;
+            app->meters[i].restored = false;
             return &app->meters[i];
         }
     }

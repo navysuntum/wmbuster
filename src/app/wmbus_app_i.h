@@ -15,7 +15,7 @@
 #include <notification/notification_messages.h>
 
 #include "../protocol/wmbus_link.h"
-#include "rssi_hist.h"
+#include "meter.h"
 #include "favourites.h"
 #include "settings.h"
 
@@ -24,34 +24,11 @@
 #define WMBUS_APP_KEYS_FILE      WMBUS_APP_DATA_DIR "/keys.csv"
 #define WMBUS_APP_SETTINGS_FILE  WMBUS_APP_DATA_DIR "/settings.txt"
 #define WMBUS_APP_FAVOURITES_FILE WMBUS_APP_DATA_DIR "/favourites.csv"
+#define WMBUS_APP_METERS_FILE    WMBUS_APP_DATA_DIR "/meters.csv"
 #define WMBUS_APP_LOG_DIR        WMBUS_APP_DATA_DIR "/log"
+#define WMBUS_APP_EXPORT_DIR     WMBUS_APP_DATA_DIR "/export"
 
-#define WMBUS_MAX_METERS         32
 #define WMBUS_MAX_FRAME          290    /* L can be up to 255 + overhead */
-
-typedef struct {
-    uint32_t id;            /* device id (binary or BCD as transmitted) */
-    uint16_t manuf;         /* M field */
-    uint8_t  version;
-    uint8_t  medium;
-    int8_t   rssi;
-    RssiHist rssi_hist;     /* last RSSI_HIST_LEN rssi values, for the sparkline */
-    uint32_t last_seen_tick;
-    uint32_t telegram_count;
-    char     last_value[32];/* short single-line summary for the meter list */
-    bool     encrypted;
-    bool     decrypted_ok;
-    bool     have_key;       /* a key for this meter is present in the store */
-
-    /* Per-meter snapshot of the most recent telegram. We keep these next
-     * to the meter row (instead of a single global "last") so the Detail
-     * view always shows data for the meter the user actually selected,
-     * even when other meters are transmitting simultaneously. */
-    uint8_t  ci;
-    uint8_t  apdu_len;
-    uint8_t  apdu[80];
-    char     text[200];
-} WmbusMeter;
 
 typedef enum {
     WmbusSceneStart,
@@ -60,6 +37,7 @@ typedef enum {
     WmbusSceneSettings,
     WmbusSceneAbout,
     WmbusSceneKeys,
+    WmbusSceneExport,
     WmbusScene_Count,
 } WmbusScene;
 
@@ -151,6 +129,18 @@ bool wmbus_settings_save(Storage* storage, const WmbusSettings* s);
  * leaves *f as it is. */
 void wmbus_favourites_load(Storage* storage, WmbusFavourites* f);
 bool wmbus_favourites_save(Storage* storage, const WmbusFavourites* f);
+
+/* meters.csv on the SD card (meters_file.c): the meter table kept across
+ * launches. load gives the rows read (marked `restored`); a missing file
+ * gives none. clear removes the file. */
+void wmbus_meters_load(Storage* storage, WmbusMeter* rows, size_t* count);
+bool wmbus_meters_save(Storage* storage, const WmbusMeter* rows, size_t count);
+bool wmbus_meters_clear(Storage* storage);
+
+/* Write the meter table to WMBUS_APP_EXPORT_DIR/meters_<date>_<time>.csv
+ * (file name into `name`). Takes app->lock per row. Returns the rows
+ * written, or -1 if the SD card refused. */
+int  wmbus_meters_export(WmbusApp* app, char* name, size_t name_cap);
 
 /* Lifecycle */
 WmbusApp* wmbus_app_alloc(void);

@@ -10,7 +10,8 @@
  * Each row is drawn as:
  *   [4 vertical signal bars, 11 px] [pin] [head text]   [...value at right]
  * The pin column (a 3x6 mark at x = 14) exists only while some row in the
- * list is pinned; otherwise the head starts at x = 14.
+ * list is pinned; otherwise the head starts at x = 14. A meter restored
+ * from meters.csv and not heard yet this session has dotted signal bars.
  *
  * The currently selected row is rendered inverted (filled rectangle with
  * white-on-black text) so the cursor is unmistakable even when many rows
@@ -61,7 +62,9 @@ struct ScanCanvas {
  * pen colour BEFORE and AFTER the call — we never reset it, so the rest
  * of the row continues painting in the same colour (matters for the
  * inverted/selected row). */
-static void draw_signal_bars(Canvas* c, int x, int y, int8_t rssi) {
+/* A `faded` set (a meter restored from meters.csv, not heard this
+ * session) draws the bars at the saved level in a dotted pattern. */
+static void draw_signal_bars(Canvas* c, int x, int y, int8_t rssi, bool faded) {
     int level = 0;
     if(rssi >= -55)      level = 4;
     else if(rssi >= -65) level = 3;
@@ -71,8 +74,10 @@ static void draw_signal_bars(Canvas* c, int x, int y, int8_t rssi) {
         int h  = (i + 1) * 2;
         int bx = x + i * 3;
         int by = y - h;
-        if(i < level) canvas_draw_box(c, bx, by, 2, h);
-        else          canvas_draw_dot(c, bx, y - 1);
+        if(i >= level)  canvas_draw_dot(c, bx, y - 1);
+        else if(!faded) canvas_draw_box(c, bx, by, 2, h);
+        else
+            for(int k = 0; k < h; k += 2) canvas_draw_dot(c, bx + (k / 2) % 2, by + k);
     }
 }
 
@@ -208,7 +213,7 @@ static void draw_row(Canvas* c, int y_top, const ScanRow* r, bool selected,
         canvas_set_color(c, ColorBlack);
     }
 
-    draw_signal_bars(c, 1, y_top + SCAN_ROW_HEIGHT - 1, r->rssi);
+    draw_signal_bars(c, 1, y_top + SCAN_ROW_HEIGHT - 1, r->rssi, r->restored);
 
     canvas_set_font(c, FontSecondary);
     int text_y = y_top + SCAN_ROW_HEIGHT - 2;

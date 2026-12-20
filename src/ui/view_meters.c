@@ -26,6 +26,7 @@ typedef struct {
     bool     have_key;
     bool     decrypted_ok;
     bool     pinned;
+    bool     restored;
     uint32_t last_seen_tick;
     uint32_t telegram_count;
     char     last_value[32];
@@ -50,6 +51,7 @@ static bool snapshot(WmbusApp* app, MeterRow* snap, size_t* total_out,
         snap[i].have_key = m->have_key;
         snap[i].decrypted_ok = m->decrypted_ok;
         snap[i].pinned = wmbus_favourites_contains(&app->favourites, m->manuf, m->id);
+        snap[i].restored = m->restored;
         snap[i].last_seen_tick = m->last_seen_tick;
         snap[i].telegram_count = m->telegram_count;
         memcpy(snap[i].last_value, m->last_value, sizeof(snap[i].last_value));
@@ -171,6 +173,7 @@ static void rebuild(WmbusApp* app) {
         rows[i].rssi = r->rssi;
         rows[i].encrypted = r->encrypted;
         rows[i].pinned = r->pinned;
+        rows[i].restored = r->restored;
         format_head(r, rows[i].head, sizeof(rows[i].head));
         if(r->encrypted && !r->decrypted_ok) {
             /* Distinguish ENC (no key) vs BAD (key wrong/decrypt failed)

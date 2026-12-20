@@ -29,6 +29,7 @@ tests/test_techem
 tests/test_rssi_hist
 tests/test_settings
 tests/test_favourites
+tests/test_meters_store
 tests/test_tpl_crypto
 tests/test_*.o
 

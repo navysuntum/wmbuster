@@ -18,6 +18,7 @@ typedef struct {
     int8_t   rssi;
     bool     encrypted;
     bool     pinned;     /* favourite: drawn with a pin mark         */
+    bool     restored;   /* from meters.csv, not heard: dotted bars */
     char     head[28];   /* friendly model / manufacturer name      */
     char     value[20];  /* short reading, e.g. "Now 3 u"           */
 } ScanRow;

@@ -1,0 +1,221 @@
+/* meters.csv codec and CSV export rows. The format is in meters_store.h. */
+
+#include "meters_store.h"
+#include "../protocol/wmbus_manuf.h"
+#include "../protocol/wmbus_medium.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define FLAG_ENCRYPTED 0x01
+#define FLAG_DECRYPTED 0x02
+#define FLAG_HAVE_KEY  0x04
+
+/* Bounded writer: once it runs out of room, `ok` stays false. */
+typedef struct {
+    char*  buf;
+    size_t n;
+    size_t pos;
+    bool   ok;
+} Out;
+
+static void put(Out* o, char c) {
+    if(o->pos + 1 >= o->n) { o->ok = false; return; }
+    o->buf[o->pos++] = c;
+}
+
+static void puts_raw(Out* o, const char* s) {
+    while(*s) put(o, *s++);
+}
+
+static void puts_escaped(Out* o, const char* s) {
+    for(; *s; s++) {
+        if(*s == '\\')      { put(o, '\\'); put(o, '\\'); }
+        else if(*s == '\n') { put(o, '\\'); put(o, 'n'); }
+        else if(*s == ',')  { put(o, '\\'); put(o, ','); }
+        else                put(o, *s);
+    }
+}
+
+static size_t finish(Out* o) {
+    if(!o->ok) {
+        if(o->n) o->buf[0] = 0;
+        return 0;
+    }
+    o->buf[o->pos] = 0;
+    return o->pos;
+}
+
+size_t wmbus_meter_format(const WmbusMeter* m, char* buf, size_t n) {
+    if(!buf || n == 0) return 0;
+    Out o = { buf, n, 0, true };
+    char mfr[4];
+    wmbus_manuf_decode(m->manuf, mfr);
+    unsigned flags = (m->encrypted ? FLAG_ENCRYPTED : 0) |
+                     (m->decrypted_ok ? FLAG_DECRYPTED : 0) |
+                     (m->have_key ? FLAG_HAVE_KEY : 0);
+    char head[64];
+    snprintf(head, sizeof(head), "%s,%08lX,%02X,%02X,%d,%lu,%02X,%02X,",
+             mfr, (unsigned long)m->id, m->version, m->medium, (int)m->rssi,
+             (unsigned long)m->telegram_count, m->ci, flags);
+    puts_raw(&o, head);
+    size_t alen = m->apdu_len > sizeof(m->apdu) ? sizeof(m->apdu) : m->apdu_len;
+    for(size_t i = 0; i < alen; i++) {
+        char hx[3];
+        snprintf(hx, sizeof(hx), "%02X", m->apdu[i]);
+        puts_raw(&o, hx);
+    }
+    put(&o, ',');
+    puts_escaped(&o, m->last_value);
+    put(&o, ',');
+    puts_escaped(&o, m->text);
+    put(&o, '\n');
+    return finish(&o);
+}
+
+static int hex_nyb(char c) {
+    if(c >= '0' && c <= '9') return c - '0';
+    if(c >= 'a' && c <= 'f') return 10 + c - 'a';
+    if(c >= 'A' && c <= 'F') return 10 + c - 'A';
+    return -1;
+}
+
+/* Read the next field of [*p, end) up to an unescaped comma (or the end
+ * when `last`). Escapes are decoded into out (capacity cap, NUL-terminated).
+ * Fails on a missing comma, a bad escape or a field longer than cap - 1. */
+static bool field(const char** p, const char* end, char* out, size_t cap, bool last) {
+    size_t k = 0;
+    const char* s = *p;
+    while(s < end && *s != ',') {
+        char c = *s++;
+        if(c == '\\') {
+            if(s >= end) return false;
+            char e = *s++;
+            if(e == 'n') c = '\n';
+            else if(e == '\\' || e == ',') c = e;
+            else return false;
+        }
+        if(k + 1 >= cap) return false;
+        out[k++] = c;
+    }
+    out[k] = 0;
+    if(last) {
+        if(s != end) return false;
+    } else {
+        if(s >= end) return false;
+        s++; /* skip the comma */
+    }
+    *p = s;
+    return true;
+}
+
+/* Whole-field hex (1..max_digits digits) or signed decimal. */
+static bool parse_hex(const char* s, unsigned max_digits, unsigned long* v) {
+    size_t len = strlen(s);
+    if(len == 0 || len > max_digits) return false;
+    unsigned long r = 0;
+    for(size_t i = 0; i < len; i++) {
+        int d = hex_nyb(s[i]);
+        if(d < 0) return false;
+        r = (r << 4) | (unsigned long)d;
+    }
+    *v = r;
+    return true;
+}
+
+static bool parse_dec(const char* s, long lo, long hi, long* v) {
+    if(!*s) return false;
+    char* e;
+    long r = strtol(s, &e, 10);
+    if(*e || r < lo || r > hi) return false;
+    *v = r;
+    return true;
+}
+
+bool wmbus_meter_parse(const char* line, size_t len, WmbusMeter* out) {
+    if(!line || !out) return false;
+    while(len > 0 && (line[len - 1] == '\r' || line[len - 1] == '\n')) len--;
+    const char* p = line;
+    const char* end = line + len;
+    memset(out, 0, sizeof(*out));
+
+    char f[16];
+    unsigned long hv;
+    long dv;
+
+    if(!field(&p, end, f, sizeof(f), false) || strlen(f) != 3) return false;
+    if(!wmbus_manuf_encode(f, &out->manuf)) return false;
+    if(!field(&p, end, f, sizeof(f), false) || !parse_hex(f, 8, &hv)) return false;
+    out->id = (uint32_t)hv;
+    if(!field(&p, end, f, sizeof(f), false) || !parse_hex(f, 2, &hv)) return false;
+    out->version = (uint8_t)hv;
+    if(!field(&p, end, f, sizeof(f), false) || !parse_hex(f, 2, &hv)) return false;
+    out->medium = (uint8_t)hv;
+    if(!field(&p, end, f, sizeof(f), false) || !parse_dec(f, -128, 127, &dv)) return false;
+    out->rssi = (int8_t)dv;
+    if(!field(&p, end, f, sizeof(f), false) || !parse_dec(f, 0, 2147483647L, &dv)) return false;
+    out->telegram_count = (uint32_t)dv;
+    if(!field(&p, end, f, sizeof(f), false) || !parse_hex(f, 2, &hv)) return false;
+    out->ci = (uint8_t)hv;
+    if(!field(&p, end, f, sizeof(f), false) || !parse_hex(f, 2, &hv)) return false;
+    out->encrypted    = (hv & FLAG_ENCRYPTED) != 0;
+    out->decrypted_ok = (hv & FLAG_DECRYPTED) != 0;
+    out->have_key     = (hv & FLAG_HAVE_KEY) != 0;
+
+    char apdu_hex[sizeof(out->apdu) * 2 + 1];
+    if(!field(&p, end, apdu_hex, sizeof(apdu_hex), false)) return false;
+    size_t hl = strlen(apdu_hex);
+    if(hl % 2) return false;
+    for(size_t i = 0; i < hl / 2; i++) {
+        int a = hex_nyb(apdu_hex[2 * i]), b = hex_nyb(apdu_hex[2 * i + 1]);
+        if(a < 0 || b < 0) return false;
+        out->apdu[i] = (uint8_t)((a << 4) | b);
+    }
+    out->apdu_len = (uint8_t)(hl / 2);
+
+    if(!field(&p, end, out->last_value, sizeof(out->last_value), false)) return false;
+    if(!field(&p, end, out->text, sizeof(out->text), true)) return false;
+
+    out->restored = true;
+    out->last_seen_tick = 0;
+    return true;
+}
+
+const char* wmbus_meter_export_header(void) {
+    return "manufacturer,id,medium,version,rssi_dbm,packets,encrypted,decrypted,value\n";
+}
+
+/* RFC 4180: quote the field when it holds a comma, quote or line break;
+ * double the quotes inside. */
+static void put_csv(Out* o, const char* s) {
+    /* (strpbrk is not in the firmware API.) */
+    bool quote = false;
+    for(const char* q = s; *q && !quote; q++)
+        quote = *q == ',' || *q == '"' || *q == '\r' || *q == '\n';
+    if(!quote) { puts_raw(o, s); return; }
+    put(o, '"');
+    for(; *s; s++) {
+        if(*s == '"') put(o, '"');
+        put(o, *s);
+    }
+    put(o, '"');
+}
+
+size_t wmbus_meter_export_row(const WmbusMeter* m, char* buf, size_t n) {
+    if(!buf || n == 0) return 0;
+    Out o = { buf, n, 0, true };
+    char mfr[4];
+    wmbus_manuf_decode(m->manuf, mfr);
+    char head[48];
+    snprintf(head, sizeof(head), "%s,%08lX,", mfr, (unsigned long)m->id);
+    puts_raw(&o, head);
+    put_csv(&o, wmbus_medium_str(m->medium));
+    snprintf(head, sizeof(head), ",%u,%d,%lu,%s,%s,", m->version, (int)m->rssi,
+             (unsigned long)m->telegram_count, m->encrypted ? "yes" : "no",
+             m->decrypted_ok ? "yes" : "no");
+    puts_raw(&o, head);
+    put_csv(&o, m->last_value);
+    put(&o, '\n');
+    return finish(&o);
+}

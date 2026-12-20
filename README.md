@@ -89,6 +89,15 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   always starts Off, so a forgotten switch can't fill the card.
   **Settings → Reset to default** (OK) restores the factory values;
   pinned meters and keys stay.
+- **Remembered meters** — the meter list, with each meter's last reading,
+  is saved to `/ext/apps_data/wmbuster/meters.csv` when you leave the app
+  and comes back on the next launch. Until a meter is heard again its
+  signal bars are dotted. **Settings → Clear meter list** (OK) empties
+  the list and the file; pins stay.
+- **CSV export** — **Export CSV** in the main menu writes the list to
+  `/ext/apps_data/wmbuster/export/meters_<date>_<time>.csv`: one row per
+  meter with manufacturer, ID, medium, version, dBm, packets, encryption
+  state and the reading shown in the list.
 
 > [!TIP]
 > Don't see your meter? Most unknown meters still produce useful output via
@@ -201,7 +210,7 @@ detected the app falls back to the internal radio.
 wmbuster/
 ├── application.fam      # ufbt manifest
 ├── src/
-│   ├── app/             # entry point, settings, favourites, meter table and list order, RSSI history, key store, SD logger
+│   ├── app/             # entry point, settings, favourites, meter table (saved and exported) and list order, RSSI history, key store, SD logger
 │   ├── protocol/        # EN 13757: 3-of-6, Manchester, CRC, link, ELL, DIF/VIF, AES
 │   ├── radio/           # CC1101 worker, FIFO drain, internal/external selection
 │   ├── ui/              # scenes and canvas views

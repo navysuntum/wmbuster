@@ -107,6 +107,15 @@ FAV_SRC = test_favourites.c \
 test_favourites: $(FAV_SRC)
 	$(CC) $(CFLAGS) $(FAV_SRC) -o $@
 
+METERS_STORE_SRC = test_meters_store.c \
+                   ../src/app/meters_store.c \
+                   ../src/app/rssi_hist.c \
+                   ../src/protocol/wmbus_manuf.c \
+                   ../src/protocol/wmbus_medium.c
+
+test_meters_store: $(METERS_STORE_SRC)
+	$(CC) $(CFLAGS) $(METERS_STORE_SRC) -o $@
+
 TPL_CRYPTO_SRC = test_tpl_crypto.c \
                  ../src/protocol/wmbus_tpl_crypto.c \
                  ../src/protocol/wmbus_aes.c \
@@ -117,7 +126,7 @@ TPL_CRYPTO_SRC = test_tpl_crypto.c \
 test_tpl_crypto: $(TPL_CRYPTO_SRC)
 	$(CC) $(CFLAGS) $(TPL_CRYPTO_SRC) -o $@
 
-check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_tpl_crypto
+check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_tpl_crypto
 	./test_link
 	./test_izar
 	./test_apator_hca
@@ -128,9 +137,10 @@ check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup tes
 	./test_rssi_hist
 	./test_settings
 	./test_favourites
+	./test_meters_store
 	./test_tpl_crypto
 
 clean:
-	rm -f test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_tpl_crypto
+	rm -f test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_tpl_crypto
 
 .PHONY: check clean

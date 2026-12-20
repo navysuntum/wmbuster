@@ -61,13 +61,14 @@ static void on_tick_event(void* ctx) {
 }
 
 /* ------------- Start (root menu) scene ------------- */
-enum { StartIdxScan = 0, StartIdxSettings, StartIdxKeys, StartIdxAbout };
+enum { StartIdxScan = 0, StartIdxSettings, StartIdxKeys, StartIdxExport, StartIdxAbout };
 
 static void start_pick(void* ctx, uint32_t idx) {
     WmbusApp* app = ctx;
     if(idx == StartIdxScan)          scene_manager_next_scene(app->scene_manager, WmbusSceneMeters);
     else if(idx == StartIdxSettings) scene_manager_next_scene(app->scene_manager, WmbusSceneSettings);
     else if(idx == StartIdxKeys)     scene_manager_next_scene(app->scene_manager, WmbusSceneKeys);
+    else if(idx == StartIdxExport)   scene_manager_next_scene(app->scene_manager, WmbusSceneExport);
     else if(idx == StartIdxAbout)    scene_manager_next_scene(app->scene_manager, WmbusSceneAbout);
 }
 
@@ -79,6 +80,59 @@ static void about_enter(void* ctx) {
 static bool about_event(void* ctx, SceneManagerEvent e) { (void)ctx; (void)e; return false; }
 static void about_exit(void* ctx) { (void)ctx; }
 
+/* ------------- Export scene ------------- *
+ * Writes the meter table to export/meters_<date>_<time>.csv and says how
+ * it went in a popup that closes itself after 2 s (or on Back). */
+#define EXPORT_EVENT_DONE 1
+
+static void export_popup_done(void* ctx) {
+    WmbusApp* app = ctx;
+    view_dispatcher_send_custom_event(app->view_dispatcher, EXPORT_EVENT_DONE);
+}
+
+static void export_enter(void* ctx) {
+    WmbusApp* app = ctx;
+    static char name[40];
+    static char text[96];
+    furi_mutex_acquire(app->lock, FuriWaitForever);
+    size_t count = app->meter_count;
+    furi_mutex_release(app->lock);
+
+    const char* title;
+    if(count == 0) {
+        title = "No meters";
+        snprintf(text, sizeof(text), "Nothing to export yet");
+    } else {
+        int n = wmbus_meters_export(app, name, sizeof(name));
+        if(n < 0) {
+            title = "SD card error";
+            snprintf(text, sizeof(text), "Export failed");
+        } else {
+            title = "Exported";
+            snprintf(text, sizeof(text), "%d meter%s to\nexport/%s", n, n == 1 ? "" : "s", name);
+        }
+    }
+    popup_reset(app->popup);
+    popup_set_header(app->popup, title, 64, 12, AlignCenter, AlignCenter);
+    popup_set_text(app->popup, text, 64, 38, AlignCenter, AlignCenter);
+    popup_set_context(app->popup, app);
+    popup_set_callback(app->popup, export_popup_done);
+    popup_set_timeout(app->popup, 2000);
+    popup_enable_timeout(app->popup);
+    view_dispatcher_switch_to_view(app->view_dispatcher, WmbusViewPopup);
+}
+
+static bool export_event(void* ctx, SceneManagerEvent e) {
+    WmbusApp* app = ctx;
+    if(e.type == SceneManagerEventTypeCustom && e.event == EXPORT_EVENT_DONE) {
+        scene_manager_previous_scene(app->scene_manager);
+        return true;
+    }
+    return false;
+}
+
+static void export_exit(void* ctx) { WmbusApp* app = ctx; popup_reset(app->popup); }
+
 static void start_enter(void* ctx) {
     WmbusApp* app = ctx;
     /* Keep the worker alive across navigation; only the LED is gated by
@@ -89,6 +143,7 @@ static void start_enter(void* ctx) {
     submenu_add_item(app->submenu, "Scan",     StartIdxScan,     start_pick, app);
     submenu_add_item(app->submenu, "Settings", StartIdxSettings, start_pick, app);
     submenu_add_item(app->submenu, "Keys",     StartIdxKeys,     start_pick, app);
+    submenu_add_item(app->submenu, "Export CSV", StartIdxExport, start_pick, app);
     submenu_add_item(app->submenu, "About",    StartIdxAbout,    start_pick, app);
     view_dispatcher_switch_to_view(app->view_dispatcher, WmbusViewSubmenu);
 }
@@ -104,6 +159,7 @@ static void (* const k_on_enter[])(void*) = {
     [WmbusSceneSettings] = wmbus_view_settings_enter,
     [WmbusSceneAbout]    = about_enter,
     [WmbusSceneKeys]     = wmbus_view_keys_enter,
+    [WmbusSceneExport]   = export_enter,
 };
 static bool (* const k_on_event[])(void*, SceneManagerEvent) = {
     [WmbusSceneStart]    = start_event,
@@ -112,6 +168,7 @@ static bool (* const k_on_event[])(void*, SceneManagerEvent) = {
     [WmbusSceneSettings] = wmbus_view_settings_event,
     [WmbusSceneAbout]    = about_event,
     [WmbusSceneKeys]     = wmbus_view_keys_event,
+    [WmbusSceneExport]   = export_event,
 };
 static void (* const k_on_exit[])(void*) = {
     [WmbusSceneStart]    = start_exit,
@@ -120,6 +177,7 @@ static void (* const k_on_exit[])(void*) = {
     [WmbusSceneSettings] = wmbus_view_settings_exit,
     [WmbusSceneAbout]    = about_exit,
     [WmbusSceneKeys]     = wmbus_view_keys_exit,
+    [WmbusSceneExport]   = export_exit,
 };
 static const SceneManagerHandlers k_scene_handlers = {
     .on_enter_handlers  = k_on_enter,
@@ -158,6 +216,7 @@ WmbusApp* wmbus_app_alloc(void) {
     app->storage = furi_record_open(RECORD_STORAGE);
     wmbus_settings_load(app->storage, &app->settings);
     wmbus_favourites_load(app->storage, &app->favourites);
+    wmbus_meters_load(app->storage, app->meters, &app->meter_count);
     app->notifications = furi_record_open(RECORD_NOTIFICATION);
 
     app->key_store = key_store_alloc(app->storage);
@@ -198,6 +257,8 @@ void wmbus_app_free(WmbusApp* app) {
      * anything — leaving the cyan blink on after exit was a visible bug. */
     wmbus_scanning_stop(app);
     wmbus_worker_free(app->worker);
+    /* The worker is gone, so the table is ours without the lock. */
+    wmbus_meters_save(app->storage, app->meters, app->meter_count);
 
     view_dispatcher_remove_view(app->view_dispatcher, WmbusViewSubmenu);
     view_dispatcher_remove_view(app->view_dispatcher, WmbusViewSettings);

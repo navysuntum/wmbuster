@@ -7,6 +7,16 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Added
+- The meter list is remembered across launches: every meter with its last
+  reading is saved to `meters.csv` on the SD card when you leave the app.
+  Restored meters show dotted signal bars until they are heard again.
+  **Settings → Clear meter list** (OK) empties the list and the file;
+  pinned meters stay pinned.
+- **Export CSV** in the main menu writes the meter list to
+  `export/meters_<date>_<time>.csv` (manufacturer, ID, medium, version,
+  dBm, packets, encryption state, reading).
+
 ### Changed
 - The detail Data page follows each new packet from the meter: the
   readings and the raw hex update in place, keeping the scroll position
