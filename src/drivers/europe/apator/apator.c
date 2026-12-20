@@ -10,7 +10,7 @@
 
 #include <stdio.h>
 
-/* amiplus — smart electricity (relabelled by NES, DEV, APT). */
+/* amiplus — smart electricity (relabelled by NES, DEV, APT, EGM). */
 static const WmbusMVT k_mvt_amiplus[] = {
     {"APA", 0x01, 0x02},
     {"APA", 0x02, 0x02},
@@ -19,6 +19,7 @@ static const WmbusMVT k_mvt_amiplus[] = {
     {"DEV", 0x00, 0x02},
     {"DEV", 0x01, 0x02},
     {"DEV", 0x02, 0x37},
+    {"EGM", 0x01, 0x02},
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_apator_amiplus = {

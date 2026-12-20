@@ -7,6 +7,18 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Added
+- 31 more meter versions from wmbusmeters are recognised by name: Qundis
+  Q-Water, Q-Heat and Q-Smoke (also with the LSE code), Kamstrup MULTICAL,
+  Diehl Hydrus and Apator amiplus (EGM). They used to show as a generic
+  OMS meter.
+- `scripts/gen_registry_vectors.py --mvt` prints the wmbusmeters MVT rows
+  our drivers miss, ready to paste; `--unmapped` lists the wmbusmeters
+  drivers not ported yet.
+
+### Fixed
+- Zenner C5-ISF meters with medium 0x07 (ZRI,88,07) were shown as Minomess water.
+
 ## [1.10.0] — 2026-12-20
 
 ### Added

@@ -26,9 +26,11 @@ static const WmbusMVT k_mvt_multical[] = {
     {"KAM", 0x34, 0x0D},
     {"KAM", 0x35, 0x04},
     {"KAM", 0x35, 0x0C},
+    {"KAM", 0x35, 0x0D},
     {"KAM", 0x39, 0x04},
     {"KAM", 0x40, 0x04},
     {"KAM", 0x40, 0x0C},
+    {"KAM", 0x40, 0x0D},
     /* Wildcard medium fallbacks for older firmware variants. */
     {"KAM", 0xFF, 0x04},
     { {0}, 0, 0 }

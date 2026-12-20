@@ -216,8 +216,8 @@ const WmbusDriver* const wmbus_engine_registry[] = {
     &wmbus_drv_engelmann_hcae2,
 
     /* Zenner / ZRI */
+    &wmbus_drv_zenner_c5isf,           /* ZRI,88,07 before minomess ZRI,*,07 */
     &wmbus_drv_zenner_minomess,
-    &wmbus_drv_zenner_c5isf,
     &wmbus_drv_zenner_hca,
 
     /* BMeters */

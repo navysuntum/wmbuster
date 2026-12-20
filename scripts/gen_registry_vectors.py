@@ -5,6 +5,8 @@ Usage:
     git clone --depth 1 https://github.com/wmbusmeters/wmbusmeters _refs/wmbusmeters
     python3 -I scripts/gen_registry_vectors.py _refs/wmbusmeters          # write header
     python3 -I scripts/gen_registry_vectors.py _refs/wmbusmeters --audit  # MVT report
+    python3 -I scripts/gen_registry_vectors.py _refs/wmbusmeters --mvt    # rows to paste
+    python3 -I scripts/gen_registry_vectors.py _refs/wmbusmeters --unmapped  # unported drivers
 
 The telegrams are the public test telegrams of wmbusmeters
 (`drivers/src/*.xmq` `telegram =` lines and the `// Test:` blocks in
@@ -17,6 +19,16 @@ to that driver.
 over every upstream `mvt =` row of a mapped driver and prints the rows
 our registry sends elsewhere, plus our rows that look transposed (the
 row with version and medium swapped is an upstream row). Report only.
+
+--mvt prints the audit's missing rows as C, grouped by the file and
+driver they go into, to paste by hand. A row our driver already has but
+an earlier registry entry claims is printed as ORDER; a row for a driver
+with its own decoder goes under CHECK LAYOUT, because its byte layout
+must be checked for that version first.
+
+--unmapped lists the upstream drivers missing from UPSTREAM_TO_OURS:
+their rows, where our registry sends each one today, and how many
+upstream test telegrams they have. The starting point for new drivers.
 """
 
 import glob
@@ -243,8 +255,11 @@ def upstream_mvts(refs):
     return out
 
 
-def our_drivers():
-    """symbol -> list of (M, V or None, T or None); registry order list."""
+def our_drivers(info=None):
+    """symbol -> list of (M, V or None, T or None); registry order list.
+
+    If `info` is a dict, it is filled with symbol -> (source file,
+    True when the driver has its own decode/decode_ex)."""
     drivers = {}
     for f in glob.glob(os.path.join(ROOT, "src", "drivers", "europe", "**", "*.c"), recursive=True):
         t = open(f, encoding="utf-8").read()
@@ -257,6 +272,9 @@ def our_drivers():
         for sym, body in re.findall(r"const WmbusDriver (wmbus_drv_\w+)\s*=\s*\{(.*?)\};", t, re.S):
             mm = re.search(r"\.mvt\s*=\s*(\w+)", body)
             drivers[sym] = arrs.get(mm.group(1), []) if mm else []
+            if info is not None:
+                dec = re.findall(r"\.decode(?:_ex)?\s*=\s*(\w+)", body)
+                info[sym] = (os.path.relpath(f, ROOT), any(d != "NULL" for d in dec))
     reg = open(os.path.join(ROOT, "src", "drivers", "engine", "registry.c"), encoding="utf-8").read()
     body = reg.split("wmbus_engine_registry[] = {", 1)[1].split("};", 1)[0]
     order = re.findall(r"&(wmbus_drv_\w+)", body)
@@ -303,6 +321,63 @@ def audit(refs):
                 continue
             if (m, t, v) in allrows:
                 print("SWAP?   %-32s %s (upstream has %s)" % (sym, fmt((m, v, t)), fmt((m, t, v))))
+
+
+def missing_rows(refs, drivers, order):
+    """Audit ROUTE rows: (upstream driver, (M, V, T), our symbol, current symbol)."""
+    out = []
+    for drv, rows in sorted(upstream_mvts(refs).items()):
+        for (m, v, t) in rows:
+            want = target(drv, m)
+            if not want or v is None or t is None:
+                continue
+            got = find(drivers, order, m, v, t)
+            if got != want:
+                out.append((drv, (m, v, t), want, got))
+    return out
+
+
+def mvt_rows(refs):
+    info = {}
+    drivers, order = our_drivers(info)
+    paste, check, reorder = {}, [], []
+    for drv, mvt, want, got in missing_rows(refs, drivers, order):
+        if mvt in drivers.get(want, []):
+            reorder.append("ORDER   %s %s is in %s, but %s comes first in the registry"
+                           % (drv, fmt(mvt), want, got))
+        elif info[want][1]:
+            check.append("CHECK   %s %s -> %s (%s)" % (drv, fmt(mvt), want, info[want][0]))
+        else:
+            paste.setdefault((info[want][0], want), []).append((drv, mvt))
+    for (path, sym), rows in sorted(paste.items()):
+        print("/* %s: %s */" % (path, sym))
+        for drv, (m, v, t) in rows:
+            print('    {"%s", 0x%02X, 0x%02X},  /* %s */' % (m, v, t, drv))
+        print()
+    if reorder:
+        print("# Registry order")
+        print("\n".join(reorder))
+    if check:
+        print("# CHECK LAYOUT: own decoder, check the byte layout for this version first")
+        print("\n".join(check))
+
+
+def unmapped(refs):
+    drivers, order = our_drivers()
+    ups = upstream_mvts(refs)
+    tests = {}
+    for drv, _name, _hx in upstream_tests(refs):
+        tests[drv] = tests.get(drv, 0) + 1
+    print("# Upstream drivers with no counterpart (not in UPSTREAM_TO_OURS)")
+    for drv in sorted(ups):
+        if drv in UPSTREAM_TO_OURS:
+            continue
+        rows = ["%s -> %s" % (fmt((m, v, t)), find(drivers, order, m, v, t)
+                              if v is not None and t is not None else "?")
+                for (m, v, t) in ups[drv]]
+        if not rows:
+            continue
+        print("%-16s tests=%d  %s" % (drv, tests.get(drv, 0), "; ".join(rows)))
 
 
 def generate(refs):
@@ -380,6 +455,10 @@ def main():
     refs = os.path.abspath(args[0])
     if "--audit" in sys.argv:
         audit(refs)
+    elif "--mvt" in sys.argv:
+        mvt_rows(refs)
+    elif "--unmapped" in sys.argv:
+        unmapped(refs)
     else:
         generate(refs)
 
