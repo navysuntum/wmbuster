@@ -9,7 +9,8 @@
  *                "V=.. T=.. CI=..", latest dBm left + packet count right
  *   y = 52..63   footer: [< Scan], [OK Pin] / [OK Unpin], [Data >]
  *
- * Data page (snapshot taken on entry)
+ * Data page (live: rows and APDU follow every packet, keeping the scroll
+ *            position and the raw toggle)
  *   y =  0..10   inverted title bar: id left, packet count right
  *   y = 12..51   4 rows of 10 px: label in FontPrimary (bold) on the left,
  *                value in FontSecondary on the right, truncated with a
@@ -596,4 +597,29 @@ void detail_canvas_set_raw(DetailCanvas* dc,
         },
         true);
     finder_closed(dc, was_finder);
+}
+
+void detail_canvas_update_data(DetailCanvas* dc,
+                               const DetailRow* rows, size_t n,
+                               const uint8_t* apdu, size_t apdu_len) {
+    if(!rows) n = 0;
+    if(n > DETAIL_MAX_ROWS) n = DETAIL_MAX_ROWS;
+    with_view_model(dc->view, DetailModel * m,
+        {
+            for(size_t i = 0; i < n; i++) m->rows[i] = rows[i];
+            m->row_count = n;
+            size_t cap = sizeof(m->apdu);
+            size_t len = (apdu && apdu_len) ? apdu_len : 0;
+            if(len > cap) len = cap;
+            if(len) memcpy(m->apdu, apdu, len);
+            m->apdu_len = len;
+            if(len == 0) m->raw_view = false;
+            /* A shorter text or frame must not leave the view scrolled
+             * past its end. */
+            size_t max = detail_scroll_max(m->row_count);
+            if(m->scroll > max) m->scroll = max;
+            max = detail_scroll_max(raw_rows(m));
+            if(m->raw_scroll > max) m->raw_scroll = max;
+        },
+        true);
 }

@@ -68,7 +68,7 @@ on the 868 MHz band using only the CC1101 — internal or external module.
 - **Custom canvas UI** — meter list with RSSI bar, packet counts, and a
   three-page detail screen per meter: Info with the model, frame type
   bytes, dBm and packet count; Data with the parsed values and the raw
-  hex; Signal with a live RSSI sparkline of recent packets (handy for
+  hex, updated with every packet; Signal with a live RSSI sparkline of recent packets (handy for
   aiming an antenna).
 - **Meter finder** — OK on the Signal page opens a full-screen finder
   for a meter hidden in a shaft or behind a panel: the latest dBm in big

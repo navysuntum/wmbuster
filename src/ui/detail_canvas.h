@@ -1,7 +1,7 @@
 /*
  * Custom canvas detail view for one meter, in three pages: Info (identity,
  * dBm, packet count; live), Data (label-aligned decoded values or a hex
- * dump of the APDU, scrolled with Up/Down) and Signal (RSSI sparkline with
+ * dump of the APDU, scrolled with Up/Down; live) and Signal (RSSI sparkline with
  * min/max; live), plus the full-screen finder opened from Signal.
  * Left/Right step through the pages, Left on the Info page fires the leave
  * callback (back to the meter list), OK on the Info page fires the pin
@@ -80,6 +80,15 @@ typedef struct {
 } DetailRow;
 
 void detail_canvas_set_rows(DetailCanvas* dc, const DetailRow* rows, size_t n);
+
+/* Replace the Data page rows and the APDU of the meter already shown, for
+ * live updates. Unlike _set_rows / _set_raw this keeps the page, the raw
+ * toggle and an open finder; scroll positions are clamped to the new
+ * length, and raw mode is left when the new APDU is empty. Both buffers
+ * are copied. */
+void detail_canvas_update_data(DetailCanvas* dc,
+                               const DetailRow* rows, size_t n,
+                               const uint8_t* apdu, size_t apdu_len);
 
 /* Push the raw APDU bytes so the user can toggle the Data page into a
  * hex dump with OK. When `apdu` is NULL or `apdu_len` is zero the canvas

@@ -90,6 +90,22 @@ static void push_header(WmbusApp* app, const WmbusMeter* mt, bool pinned) {
     detail_canvas_set_rssi_history(app->detail_canvas, hist, n);
 }
 
+/* Decoded rows and the latest APDU for the Data page; OK there flips into
+ * raw bytes for forensics or RE work. On entry (`live` false) the canvas
+ * starts on the Info page in fields mode; a live update keeps the page,
+ * scroll position and raw toggle. */
+static void push_data(WmbusApp* app, const WmbusMeter* mt, bool live) {
+    DetailRow rows[16];
+    size_t n = parse_rows(mt->text, rows, 16);
+    if(live) {
+        detail_canvas_update_data(app->detail_canvas, rows, n, mt->apdu, mt->apdu_len);
+    } else {
+        detail_canvas_set_rows(app->detail_canvas, rows, n);
+        detail_canvas_set_raw(app->detail_canvas, mt->apdu, mt->apdu_len);
+    }
+    app->detail_shown_count = mt->telegram_count;
+}
+
 /* [< Scan] on the Info page: leave exactly as the Back key does. */
 static void on_leave(void* ctx) {
     WmbusApp* app = ctx;
@@ -154,13 +170,7 @@ void wmbus_view_detail_enter(void* ctx) {
     }
 
     push_header(app, &mt, pinned);
-
-    DetailRow rows[16];
-    size_t n = parse_rows(mt.text, rows, 16);
-    detail_canvas_set_rows(app->detail_canvas, rows, n);
-    /* Pass the most recent APDU so the user can press OK on the Data
-     * page to flip into raw-bytes mode for forensics or RE work. */
-    detail_canvas_set_raw(app->detail_canvas, mt.apdu, mt.apdu_len);
+    push_data(app, &mt, false);
 
     /* Live refresh from the GUI tick: by (M, ID), not by `selected`,
      * because LRU eviction can hand this slot to another meter. */
@@ -172,9 +182,10 @@ void wmbus_view_detail_enter(void* ctx) {
     view_dispatcher_switch_to_view(app->view_dispatcher, WmbusViewDetailCanvas);
 }
 
-/* Called from the GUI tick when new telegrams arrived. Updates only the
- * identity and sparkline: the fields keep their entry snapshot, and the
- * page, scroll position and raw toggle stay where the user left them.
+/* Called from the GUI tick when new telegrams arrived. Updates the
+ * identity and sparkline, and the Data page rows and APDU when this meter
+ * sent a new packet (the tick also fires for other meters); the page,
+ * scroll position and raw toggle stay where the user left them.
  * If the meter was evicted the screen keeps its last frame. */
 void wmbus_view_detail_refresh(WmbusApp* app) {
     if(!app->on_detail_view) return;
@@ -193,7 +204,9 @@ void wmbus_view_detail_refresh(WmbusApp* app) {
         }
         furi_mutex_release(app->lock);
     }
-    if(found) push_header(app, &mt, pinned);
+    if(!found) return;
+    push_header(app, &mt, pinned);
+    if(mt.telegram_count != app->detail_shown_count) push_data(app, &mt, true);
 }
 
 bool wmbus_view_detail_event(void* ctx, SceneManagerEvent ev) {

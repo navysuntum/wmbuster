@@ -115,9 +115,10 @@ struct WmbusApp {
     FuriMutex*         lock;
     bool               led_active;     /* set while cyan blink is running */
     bool               on_meters_view; /* tick callback rebuilds list while true */
-    bool               on_detail_view; /* tick callback refreshes the detail header */
+    bool               on_detail_view; /* tick callback refreshes the detail page */
     uint16_t           detail_manuf;   /* meter shown on the detail page: looked up */
     uint32_t           detail_id;      /* by (M, ID), since eviction reuses slots   */
+    uint32_t           detail_shown_count; /* its telegram_count on the Data page */
     /* Finder open on the detail screen: the worker mutes the per-telegram
      * alert and beeps, pitched by RSSI, only for detail_manuf / detail_id. */
     volatile bool      finder_active;

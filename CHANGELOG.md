@@ -7,6 +7,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Changed
+- The detail Data page follows each new packet from the meter: the
+  readings and the raw hex update in place, keeping the scroll position
+  and the Raw / Fields choice. They used to stay as they were when the
+  meter was opened.
+
 ## [1.8.0] — 2026-12-20
 
 ### Added
