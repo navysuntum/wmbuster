@@ -58,9 +58,9 @@ static size_t parse_rows(const char* text, DetailRow* rows, size_t cap) {
     return n;
 }
 
-/* Identity and RSSI sparkline for the Info page: the parts that change
- * with every packet, so the live refresh pushes only these. */
-static void push_header(WmbusApp* app, const WmbusMeter* mt) {
+/* Identity, pin state and RSSI sparkline for the Info page: the parts that
+ * change with every packet, so the live refresh pushes only these. */
+static void push_header(WmbusApp* app, const WmbusMeter* mt, bool pinned) {
     char m[4]; wmbus_manuf_decode(mt->manuf, m);
     const char* model = wmbus_engine_model_name(mt->manuf, mt->version, mt->medium);
     const char* med   = wmbus_medium_str(mt->medium);
@@ -80,6 +80,7 @@ static void push_header(WmbusApp* app, const WmbusMeter* mt) {
         else if(mt->have_key) badge = "BAD";
         else                  badge = "ENC";
     }
+    detail_canvas_set_pinned(app->detail_canvas, pinned);
     detail_canvas_set_header(app->detail_canvas, id_line, model ? model : "",
                              med ? med : "", type_line,
                              mt->rssi, mt->telegram_count, badge);
@@ -95,20 +96,39 @@ static void on_leave(void* ctx) {
     scene_manager_handle_back_event(app->scene_manager);
 }
 
+/* [OK Pin] / [OK Unpin] on the Info page: toggle the shown meter's pin
+ * and save favourites.csv. A full set (32 pins) leaves it unpinned. */
+static void on_pin(void* ctx) {
+    WmbusApp* app = ctx;
+    WmbusFavourites copy;
+    bool pinned = false, changed = false;
+    if(furi_mutex_acquire(app->lock, 50) != FuriStatusOk) return;
+    changed = wmbus_favourites_toggle(&app->favourites, app->detail_manuf, app->detail_id);
+    pinned = wmbus_favourites_contains(&app->favourites, app->detail_manuf, app->detail_id);
+    copy = app->favourites;
+    furi_mutex_release(app->lock);
+    /* SD write outside the lock, so the worker never waits on it. */
+    if(changed) wmbus_favourites_save(app->storage, &copy);
+    detail_canvas_set_pinned(app->detail_canvas, pinned);
+}
+
 void wmbus_view_detail_enter(void* ctx) {
     WmbusApp* app = ctx;
     detail_canvas_set_leave_callback(app->detail_canvas, on_leave, app);
+    detail_canvas_set_pin_callback(app->detail_canvas, on_pin, app);
 
     WmbusMeter mt;
-    bool valid = false;
+    bool valid = false, pinned = false;
     if(furi_mutex_acquire(app->lock, 50) == FuriStatusOk) {
         if(app->selected >= 0 && (size_t)app->selected < app->meter_count) {
             mt = app->meters[app->selected];
+            pinned = wmbus_favourites_contains(&app->favourites, mt.manuf, mt.id);
             valid = true;
         }
         furi_mutex_release(app->lock);
     }
     if(!valid) {
+        detail_canvas_set_pinned(app->detail_canvas, false);
         detail_canvas_set_header(app->detail_canvas, "(no meter)", "", "", "", 0, 0, "");
         detail_canvas_set_rssi_history(app->detail_canvas, NULL, 0);
         detail_canvas_set_rows(app->detail_canvas, NULL, 0);
@@ -117,7 +137,7 @@ void wmbus_view_detail_enter(void* ctx) {
         return;
     }
 
-    push_header(app, &mt);
+    push_header(app, &mt, pinned);
 
     DetailRow rows[16];
     size_t n = parse_rows(mt.text, rows, 16);
@@ -144,8 +164,9 @@ void wmbus_view_detail_refresh(WmbusApp* app) {
     if(!app->on_detail_view) return;
 
     WmbusMeter mt;
-    bool found = false;
+    bool found = false, pinned = false;
     if(furi_mutex_acquire(app->lock, 50) == FuriStatusOk) {
+        pinned = wmbus_favourites_contains(&app->favourites, app->detail_manuf, app->detail_id);
         for(size_t i = 0; i < app->meter_count; i++) {
             if(app->meters[i].manuf == app->detail_manuf &&
                app->meters[i].id    == app->detail_id) {
@@ -156,7 +177,7 @@ void wmbus_view_detail_refresh(WmbusApp* app) {
         }
         furi_mutex_release(app->lock);
     }
-    if(found) push_header(app, &mt);
+    if(found) push_header(app, &mt, pinned);
 }
 
 bool wmbus_view_detail_event(void* ctx, SceneManagerEvent ev) {

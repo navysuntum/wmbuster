@@ -7,6 +7,13 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Added
+- Favourite meters: OK on a meter's Info page pins or unpins it
+  (`[OK Pin]` / `[OK Unpin]`). Pinned meters are listed first with a pin
+  mark, are never evicted when the 32-meter table is full, and stay in the
+  list under the Top 10 / 5 / 3 filters. The new **Filter → Mine** shows
+  only pinned meters. Pins are kept in `favourites.csv` on the SD card.
+
 ## [1.6.0] — 2026-12-20
 
 ### Added

@@ -16,12 +16,14 @@
 
 #include "../protocol/wmbus_link.h"
 #include "rssi_hist.h"
+#include "favourites.h"
 #include "settings.h"
 
 #define WMBUS_APP_NAME           "wM-Buster"
 #define WMBUS_APP_DATA_DIR       EXT_PATH("apps_data/wmbuster")
 #define WMBUS_APP_KEYS_FILE      WMBUS_APP_DATA_DIR "/keys.csv"
 #define WMBUS_APP_SETTINGS_FILE  WMBUS_APP_DATA_DIR "/settings.txt"
+#define WMBUS_APP_FAVOURITES_FILE WMBUS_APP_DATA_DIR "/favourites.csv"
 #define WMBUS_APP_LOG_DIR        WMBUS_APP_DATA_DIR "/log"
 
 #define WMBUS_MAX_METERS         32
@@ -98,6 +100,7 @@ struct WmbusApp {
     NotificationApp*   notifications;
 
     WmbusSettings      settings;
+    WmbusFavourites    favourites;   /* pinned meters; guarded by `lock` */
     WmbusMeter         meters[WMBUS_MAX_METERS];
     size_t             meter_count;
     int                selected;     /* index into meters[] */
@@ -139,6 +142,11 @@ struct WmbusApp {
  * value keeps what *s already holds. */
 void wmbus_settings_load(Storage* storage, WmbusSettings* s);
 bool wmbus_settings_save(Storage* storage, const WmbusSettings* s);
+
+/* favourites.csv on the SD card (favourites_file.c). A missing file
+ * leaves *f as it is. */
+void wmbus_favourites_load(Storage* storage, WmbusFavourites* f);
+bool wmbus_favourites_save(Storage* storage, const WmbusFavourites* f);
 
 /* Lifecycle */
 WmbusApp* wmbus_app_alloc(void);

@@ -5,7 +5,7 @@
 #include <stdio.h>
 
 static const char* k_mode_names[]   = { "T1", "C1", "T+C", "S1" };
-static const char* k_filter_names[] = { "All", "Top 10", "Top 5", "Top 3" };
+static const char* k_filter_names[] = { "All", "Top 10", "Top 5", "Top 3", "Mine" };
 static const char* k_sort_names[]   = { "Signal", "Recent", "ID", "Packets" };
 static const char* k_module_names[] = { "Auto", "Internal", "External" };
 
@@ -63,7 +63,8 @@ void wmbus_view_settings_enter(void* ctx) {
     variable_item_set_current_value_index(it, app->settings.mode);
     variable_item_set_current_value_text(it, k_mode_names[app->settings.mode]);
 
-    /* Top-N filters are useful when 100+ neighbour meters dominate. */
+    /* Top-N filters are useful when 100+ neighbour meters dominate;
+     * Mine shows only the meters pinned on the detail Info page. */
     it = variable_item_list_add(app->var_list, "Filter", WmbusFilter_Count,
                                 on_filter_change, app);
     variable_item_set_current_value_index(it, app->settings.filter);

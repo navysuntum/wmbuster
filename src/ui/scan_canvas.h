@@ -17,6 +17,7 @@ typedef struct {
     uint16_t meter_idx;
     int8_t   rssi;
     bool     encrypted;
+    bool     pinned;     /* favourite: drawn with a pin mark         */
     char     head[28];   /* friendly model / manufacturer name      */
     char     value[20];  /* short reading, e.g. "Now 3 u"           */
 } ScanRow;
@@ -40,3 +41,7 @@ void scan_canvas_set_meta(ScanCanvas* sc, const char* band,
                           const char* filter, const char* sort,
                           uint32_t total_telegrams,
                           const char* stats_tail);
+
+/* Text shown centred when the list has no rows; "" or NULL shows
+ * "Listening...". */
+void scan_canvas_set_empty_text(ScanCanvas* sc, const char* text);

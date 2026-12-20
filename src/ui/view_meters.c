@@ -1,8 +1,9 @@
 /* Meter list scene: snapshot app->meters[] under the lock, sort and
- * filter, push the result to ScanCanvas. The widget owns its own
+ * filter (meter_order.c), push the result to ScanCanvas. The widget owns its own
  * cursor/scroll state; we re-render row contents in place. */
 
 #include "../app/wmbus_app_i.h"
+#include "../app/meter_order.h"
 #include "../protocol/wmbus_manuf.h"
 #include "../protocol/wmbus_medium.h"
 #include "../drivers/engine/driver.h"
@@ -24,6 +25,7 @@ typedef struct {
     bool     encrypted;
     bool     have_key;
     bool     decrypted_ok;
+    bool     pinned;
     uint32_t last_seen_tick;
     uint32_t telegram_count;
     char     last_value[32];
@@ -47,66 +49,13 @@ static bool snapshot(WmbusApp* app, MeterRow* snap, size_t* total_out,
         snap[i].encrypted = m->encrypted;
         snap[i].have_key = m->have_key;
         snap[i].decrypted_ok = m->decrypted_ok;
+        snap[i].pinned = wmbus_favourites_contains(&app->favourites, m->manuf, m->id);
         snap[i].last_seen_tick = m->last_seen_tick;
         snap[i].telegram_count = m->telegram_count;
         memcpy(snap[i].last_value, m->last_value, sizeof(snap[i].last_value));
     }
     furi_mutex_release(app->lock);
     return true;
-}
-
-/* ---- Filter + sort ---- */
-
-static int row_cmp(const MeterRow* a, const MeterRow* b, WmbusSort sort) {
-    switch(sort) {
-    case WmbusSortRecent:
-        return (int32_t)(a->last_seen_tick - b->last_seen_tick) > 0 ? 1 :
-               (int32_t)(a->last_seen_tick - b->last_seen_tick) < 0 ? -1 : 0;
-    case WmbusSortId:
-        if(a->id < b->id) return 1;
-        if(a->id > b->id) return -1;
-        return 0;
-    case WmbusSortPackets:
-        if(a->telegram_count > b->telegram_count) return 1;
-        if(a->telegram_count < b->telegram_count) return -1;
-        return 0;
-    case WmbusSortRssi:
-    default:
-        return (a->rssi > b->rssi) ? 1 : (a->rssi < b->rssi ? -1 : 0);
-    }
-}
-
-static size_t build_order(const MeterRow* snap, size_t total,
-                          WmbusFilter filter, WmbusSort sort,
-                          uint16_t* order) {
-    for(size_t i = 0; i < total; i++) order[i] = (uint16_t)i;
-    size_t n = total;
-    /* Top-N by RSSI before applying the user-chosen sort. */
-    size_t cap = total;
-    if(filter == WmbusFilterTop10) cap = 10;
-    else if(filter == WmbusFilterTop5) cap = 5;
-    else if(filter == WmbusFilterTop3) cap = 3;
-    if(cap < n) {
-        for(size_t i = 1; i < n; i++) {
-            uint16_t v = order[i]; int8_t r = snap[v].rssi;
-            size_t j = i;
-            while(j > 0 && snap[order[j-1]].rssi < r) {
-                order[j] = order[j-1]; j--;
-            }
-            order[j] = v;
-        }
-        n = cap;
-    }
-    /* Now apply user-selected sort. */
-    for(size_t i = 1; i < n; i++) {
-        uint16_t v = order[i];
-        size_t j = i;
-        while(j > 0 && row_cmp(&snap[v], &snap[order[j-1]], sort) > 0) {
-            order[j] = order[j-1]; j--;
-        }
-        order[j] = v;
-    }
-    return n;
 }
 
 /* ---- Friendly head string ----
@@ -174,6 +123,7 @@ static const char* filter_label(WmbusFilter f) {
         case WmbusFilterTop10: return "Top10";
         case WmbusFilterTop5:  return "Top5";
         case WmbusFilterTop3:  return "Top3";
+        case WmbusFilterMine:  return "Mine";
         default: return "All";
     }
 }
@@ -203,7 +153,15 @@ static void rebuild(WmbusApp* app) {
     WmbusSort   sort;
     size_t total = 0;
     if(!snapshot(app, snap, &total, &filter, &sort)) return;
-    size_t n = build_order(snap, total, filter, sort, order);
+    MeterOrderRow keys[WMBUS_MAX_METERS];
+    for(size_t i = 0; i < total; i++) {
+        keys[i].rssi           = snap[i].rssi;
+        keys[i].pinned         = snap[i].pinned;
+        keys[i].id             = snap[i].id;
+        keys[i].last_seen_tick = snap[i].last_seen_tick;
+        keys[i].telegram_count = snap[i].telegram_count;
+    }
+    size_t n = meter_order_build(keys, total, filter, sort, order);
 
     /* Translate ordered MeterRow → ScanRow for the widget. */
     static ScanRow rows[WMBUS_MAX_METERS];   /* GUI thread only */
@@ -212,6 +170,7 @@ static void rebuild(WmbusApp* app) {
         rows[i].meter_idx = order[i];
         rows[i].rssi = r->rssi;
         rows[i].encrypted = r->encrypted;
+        rows[i].pinned = r->pinned;
         format_head(r, rows[i].head, sizeof(rows[i].head));
         if(r->encrypted && !r->decrypted_ok) {
             /* Distinguish ENC (no key) vs BAD (key wrong/decrypt failed)
@@ -226,6 +185,9 @@ static void rebuild(WmbusApp* app) {
         }
     }
     scan_canvas_set_rows(app->scan_canvas, rows, n);
+    /* Mine with nothing pinned heard yet: say why the list is empty. */
+    scan_canvas_set_empty_text(app->scan_canvas,
+                               (filter == WmbusFilterMine && total > 0) ? "No pinned meters" : "");
 
     char band[16];
     format_band(app, band, sizeof(band));

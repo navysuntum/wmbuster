@@ -8,7 +8,9 @@
  *   y = 53..63  footer bar:   "Top 3   Sort: Signal"
  *
  * Each row is drawn as:
- *   [4 vertical signal bars, 11 px]   [head text]   [...value at right]
+ *   [4 vertical signal bars, 11 px] [pin] [head text]   [...value at right]
+ * The pin column (a 3x6 mark at x = 14) exists only while some row in the
+ * list is pinned; otherwise the head starts at x = 14.
  *
  * The currently selected row is rendered inverted (filled rectangle with
  * white-on-black text) so the cursor is unmistakable even when many rows
@@ -43,6 +45,7 @@ typedef struct {
     char    filter[14];
     char    sort[14];
     char    stats_tail[24];   /* receiver diagnostics, e.g. "Sy 42 Dec 38" */
+    char    empty_text[24];   /* shown when there are no rows           */
     uint32_t total_telegrams;
 } ScanModel;
 
@@ -140,31 +143,49 @@ static int right_edge_for(bool has_scrollbar) {
     return has_scrollbar ? 122 : 126;
 }
 
-#define SCAN_TEXT_X 14
+#define SCAN_TEXT_X     14
+#define SCAN_PIN_X      SCAN_TEXT_X
+#define SCAN_TEXT_X_PIN (SCAN_TEXT_X + 5)
+
+/* The head's x: shifted right to make room for the pin mark when any row
+ * is pinned, so heads stay aligned across rows. */
+static int scan_text_x(const ScanModel* m) {
+    for(size_t i = 0; i < m->row_count; i++)
+        if(m->rows[i].pinned) return SCAN_TEXT_X_PIN;
+    return SCAN_TEXT_X;
+}
+
+/* Pin mark: a 3x3 head on a 1-px stem, bottom at `y`, in the current pen
+ * colour (so it inverts with the selected row). */
+static void draw_pin(Canvas* c, int x, int y) {
+    canvas_draw_box(c, x, y - 6, 3, 3);
+    canvas_draw_line(c, x + 1, y - 3, x + 1, y - 1);
+}
 
 /* The row's value, cut from the right so that the compact head always
  * keeps its room: the head ("MFR ID") is the only stable identifier. The
  * width is measured, not fixed, because wide digits make "TCH 5620" wider
  * than "TCH 5614". Returns the value's width. */
-static int fit_row_value(Canvas* c, const ScanRow* r, int right_edge, char* val, size_t cap) {
+static int fit_row_value(Canvas* c, const ScanRow* r, int right_edge, int text_x,
+                         char* val, size_t cap) {
     char compact[28];
     make_head(r->head, HeadCompact, compact, sizeof(compact));
     snprintf(val, cap, "%s", r->value);
-    int max_val_w = right_edge - SCAN_TEXT_X - (int)canvas_string_width(c, compact) - 4;
+    int max_val_w = right_edge - text_x - (int)canvas_string_width(c, compact) - 4;
     if(max_val_w < 0) max_val_w = 0;
     fit_scan_text(c, val, max_val_w);
     return val[0] ? (int)canvas_string_width(c, val) : 0;
 }
 
 /* The fullest head form that fits in every row of the list. */
-static int scan_head_form(Canvas* c, const ScanModel* m, bool has_scrollbar) {
+static int scan_head_form(Canvas* c, const ScanModel* m, bool has_scrollbar, int text_x) {
     canvas_set_font(c, FontSecondary);
     int right_edge = right_edge_for(has_scrollbar);
     int form = HeadFull;
     for(size_t i = 0; i < m->row_count && form < HeadCompact; i++) {
         const ScanRow* r = &m->rows[i];
         char val[24];
-        int max_head_w = right_edge - SCAN_TEXT_X - fit_row_value(c, r, right_edge, val, sizeof(val)) - 4;
+        int max_head_w = right_edge - text_x - fit_row_value(c, r, right_edge, text_x, val, sizeof(val)) - 4;
         char head[28];
         for(;;) {
             make_head(r->head, form, head, sizeof(head));
@@ -176,7 +197,7 @@ static int scan_head_form(Canvas* c, const ScanModel* m, bool has_scrollbar) {
 }
 
 static void draw_row(Canvas* c, int y_top, const ScanRow* r, bool selected,
-                     bool has_scrollbar, int head_form) {
+                     bool has_scrollbar, int head_form, int text_x) {
     /* Selected rows paint inverted; the pen colour must remain set across
      * every draw call in the row. */
     if(selected) {
@@ -196,15 +217,16 @@ static void draw_row(Canvas* c, int y_top, const ScanRow* r, bool selected,
     /* The caller fills `value` with the decoded reading or a status
      * badge (ENC / BAD / DEC). */
     char val[24];
-    int vw = fit_row_value(c, r, right_edge, val, sizeof(val));
+    int vw = fit_row_value(c, r, right_edge, text_x, val, sizeof(val));
 
     char head[28];
     make_head(r->head, head_form, head, sizeof(head));
-    int max_head_w = right_edge - SCAN_TEXT_X - vw - 4;
+    int max_head_w = right_edge - text_x - vw - 4;
     if(max_head_w < 0) max_head_w = 0;
     fit_scan_text(c, head, max_head_w);   /* safety net, not reached normally */
 
-    canvas_draw_str(c, SCAN_TEXT_X, text_y, head);
+    if(r->pinned) draw_pin(c, SCAN_PIN_X, text_y);
+    canvas_draw_str(c, text_x, text_y, head);
     if(val[0]) canvas_draw_str(c, right_edge - vw, text_y, val);
 
     canvas_set_color(c, ColorBlack);
@@ -220,20 +242,21 @@ static void scan_view_draw(Canvas* c, void* m_) {
     if(m->row_count == 0) {
         canvas_set_font(c, FontPrimary);
         canvas_draw_str_aligned(c, 64, 32, AlignCenter, AlignCenter,
-                                "Listening...");
+                                m->empty_text[0] ? m->empty_text : "Listening...");
         draw_footer(c, m);
         return;
     }
 
     bool has_scrollbar = m->row_count > SCAN_VISIBLE_ROWS;
-    int head_form = scan_head_form(c, m, has_scrollbar);
+    int text_x = scan_text_x(m);
+    int head_form = scan_head_form(c, m, has_scrollbar, text_x);
 
     /* Visible window: rows[scroll .. scroll+SCAN_VISIBLE_ROWS-1]. */
     for(size_t i = 0; i < SCAN_VISIBLE_ROWS; i++) {
         size_t idx = m->scroll + i;
         if(idx >= m->row_count) break;
         int y = SCAN_LIST_TOP + (int)i * SCAN_ROW_HEIGHT;
-        draw_row(c, y, &m->rows[idx], idx == m->cursor, has_scrollbar, head_form);
+        draw_row(c, y, &m->rows[idx], idx == m->cursor, has_scrollbar, head_form, text_x);
     }
 
     /* Scrollbar — thin column on the right edge of the list area. */
@@ -342,3 +365,11 @@ void scan_canvas_set_meta(ScanCanvas* sc, const char* band,
         true);
 }
 
+void scan_canvas_set_empty_text(ScanCanvas* sc, const char* text) {
+    with_view_model(sc->view, ScanModel * m,
+        {
+            strncpy(m->empty_text, text ? text : "", sizeof(m->empty_text) - 1);
+            m->empty_text[sizeof(m->empty_text) - 1] = 0;
+        },
+        true);
+}

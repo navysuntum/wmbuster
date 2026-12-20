@@ -18,6 +18,20 @@ void wmbus_manuf_decode(uint16_t m, char out[4]) {
     out[3] = '\0';
 }
 
+bool wmbus_manuf_encode(const char* code, uint16_t* out) {
+    if(!code) return false;
+    uint16_t m = 0;
+    for(int i = 0; i < 3; i++) {
+        char c = code[i];
+        if(c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
+        if(c < 'A' || c > 'Z') return false;
+        m = (uint16_t)((m << 5) | (uint16_t)(c - 64));
+    }
+    if(code[3] != 0) return false;
+    *out = m;
+    return true;
+}
+
 static const struct { const char* code; const char* name; } k_manuf[] = {
     /* --- water / heat / HCA majors (most-seen on EU radio) --- */
     {"KAM", "Kamstrup"},

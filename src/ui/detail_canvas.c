@@ -1,12 +1,13 @@
 /* Detail canvas — one meter on three pages of the 128x64 monochrome canvas.
  *
  * Info page (live: follows every packet)
- *   y =  0..10   inverted title bar: id (bold), badge ENC/DEC/BAD right
+ *   y =  0..10   inverted title bar: pin mark when pinned, id (bold),
+ *                badge ENC/DEC/BAD right
  *   y = 13..49   one field per line, FontSecondary, nothing shares a line
  *                with another field, so nothing has to be cut:
  *                model (omitted when no driver claims the meter), medium,
  *                "V=.. T=.. CI=..", latest dBm left + packet count right
- *   y = 52..63   footer: [< Scan] and [Data >] buttons
+ *   y = 52..63   footer: [< Scan], [OK Pin] / [OK Unpin], [Data >]
  *
  * Data page (snapshot taken on entry)
  *   y =  0..10   inverted title bar: id left, packet count right
@@ -25,7 +26,8 @@
  *   y = 52..63   footer: [< Data] button
  *
  * Left/Right step through Info / Data / Signal, Left on the Info page
- * leaves the screen through the leave callback (as Back does), Up/Down
+ * leaves the screen through the leave callback (as Back does), OK on the
+ * Info page fires the pin callback (pin / unpin the meter), Up/Down
  * scroll the Data page, Back leaves via the standard navigation callback. */
 
 #include "detail_canvas.h"
@@ -68,6 +70,7 @@ typedef struct {
     int8_t   rssi_hist[RSSI_HIST_LEN];   /* oldest first */
     uint8_t  rssi_hist_len;
     char     badge[5];           /* "ENC", "DEC", "BAD" or empty           */
+    bool     pinned;             /* favourite meter                        */
     uint8_t  page;
     DetailRow rows[DETAIL_MAX_ROWS];
     size_t   row_count;
@@ -83,6 +86,8 @@ struct DetailCanvas {
     View*               view;
     DetailCanvasLeaveCb leave_cb;
     void*               leave_ctx;
+    DetailCanvasPinCb   pin_cb;
+    void*               pin_ctx;
 };
 
 /* ---------- Drawing ---------- */
@@ -150,7 +155,8 @@ static void draw_sparkline(Canvas* c, const DetailModel* m, int left, int right)
  * for the id (Info page); `right` is drawn right-aligned. Leaves FontSecondary
  * set: elements_button_* draw in the current font, and every footer must be
  * regular. */
-static void draw_title(Canvas* c, const char* id, bool bold_id, const char* right) {
+static void draw_title(Canvas* c, const char* id, bool bold_id, bool pinned,
+                       const char* right) {
     canvas_set_color(c, ColorBlack);
     canvas_draw_box(c, 0, 0, 128, TITLE_H);
     canvas_set_color(c, ColorWhite);
@@ -160,15 +166,23 @@ static void draw_title(Canvas* c, const char* id, bool bold_id, const char* righ
     if(right && right[0]) right_x -= (int)canvas_string_width(c, right);
     if(right && right[0]) canvas_draw_str(c, right_x, 9, right);
 
+    int id_x = 2;
+    if(pinned) {
+        /* Pin mark, as in the meter list: 3x3 head on a 1-px stem. */
+        canvas_draw_box(c, 2, 2, 3, 3);
+        canvas_draw_line(c, 3, 5, 3, 7);
+        id_x = 7;
+    }
     canvas_set_font(c, bold_id ? FontPrimary : FontSecondary);
-    draw_fit(c, 2, 9, id, right_x - GAP - 2);
+    draw_fit(c, id_x, 9, id, right_x - GAP - id_x);
     canvas_set_color(c, ColorBlack);
     canvas_set_font(c, FontSecondary);
 }
 
 static void draw_info(Canvas* c, const DetailModel* m) {
-    draw_title(c, m->id_line, true, m->badge);
+    draw_title(c, m->id_line, true, m->pinned, m->badge);
     elements_button_left(c, "Scan");
+    if(m->telegram_count) elements_button_center(c, m->pinned ? "Unpin" : "Pin");
     elements_button_right(c, "Data");
     canvas_set_font(c, FontSecondary);
 
@@ -194,7 +208,7 @@ static void draw_info(Canvas* c, const DetailModel* m) {
 static void draw_signal(Canvas* c, const DetailModel* m) {
     char dbm[12];
     format_dbm(m, dbm, sizeof(dbm));
-    draw_title(c, m->id_line, false, m->telegram_count ? dbm : "");
+    draw_title(c, m->id_line, false, m->pinned, m->telegram_count ? dbm : "");
     elements_button_left(c, "Data");
 
     if(m->telegram_count == 0) {
@@ -330,7 +344,7 @@ static void draw_raw(Canvas* c, const DetailModel* m) {
 static void draw_data(Canvas* c, const DetailModel* m) {
     char pkt[16];
     format_pkt(m, pkt, sizeof(pkt));
-    draw_title(c, m->id_line, false, m->telegram_count ? pkt : "");
+    draw_title(c, m->id_line, false, m->pinned, m->telegram_count ? pkt : "");
 
     if(m->raw_view) draw_raw(c, m);
     else            draw_rows(c, m);
@@ -361,6 +375,7 @@ static bool detail_view_input(InputEvent* ev, void* ctx) {
     if(ev->type != InputTypeShort && ev->type != InputTypeRepeat) return false;
     if(ev->key == InputKeyBack) return false;
     bool leave = false;
+    bool pin = false;
     bool need = false;
     with_view_model(dc->view, DetailModel * m,
         {
@@ -370,6 +385,9 @@ static bool detail_view_input(InputEvent* ev, void* ctx) {
                 m->page--; need = true;
             } else if(ev->key == InputKeyLeft && ev->type == InputTypeShort) {
                 leave = true;   /* Info page: back to the meter list */
+            } else if(m->page == PageInfo) {
+                if(ev->key == InputKeyOk && ev->type == InputTypeShort && m->telegram_count)
+                    pin = true;
             } else if(m->page == PageData) {
                 if(ev->key == InputKeyOk) {
                     /* Toggle decoded <-> raw, only when there is an APDU. */
@@ -387,6 +405,7 @@ static bool detail_view_input(InputEvent* ev, void* ctx) {
         need);
     /* Outside the model lock: the callback switches scenes. */
     if(leave && dc->leave_cb) dc->leave_cb(dc->leave_ctx);
+    if(pin && dc->pin_cb) dc->pin_cb(dc->pin_ctx);
     return true;
 }
 
@@ -414,6 +433,15 @@ View* detail_canvas_get_view(DetailCanvas* dc) { return dc->view; }
 void detail_canvas_set_leave_callback(DetailCanvas* dc, DetailCanvasLeaveCb cb, void* ctx) {
     dc->leave_cb = cb;
     dc->leave_ctx = ctx;
+}
+
+void detail_canvas_set_pin_callback(DetailCanvas* dc, DetailCanvasPinCb cb, void* ctx) {
+    dc->pin_cb = cb;
+    dc->pin_ctx = ctx;
+}
+
+void detail_canvas_set_pinned(DetailCanvas* dc, bool pinned) {
+    with_view_model(dc->view, DetailModel * m, { m->pinned = pinned; }, true);
 }
 
 static void copy_str(char* dst, size_t cap, const char* src) {

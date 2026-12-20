@@ -20,7 +20,7 @@ Contributions are welcome: bug reports, driver ports, UI fixes, docs.
 
 | Path | Contents |
 |---|---|
-| `src/app/` | entry point, settings, meter table, RSSI history, key store, SD logger |
+| `src/app/` | entry point, settings, favourites, meter table and list order, RSSI history, key store, SD logger |
 | `src/protocol/` | EN 13757 codecs: 3-of-6, Manchester, CRC, link layer, ELL, DIF/VIF, AES |
 | `src/radio/` | CC1101 worker, FIFO drain, internal/external module selection |
 | `src/ui/` | scenes and canvas views |

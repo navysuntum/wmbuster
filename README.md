@@ -71,6 +71,13 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   aiming an antenna).
 - **SD logging** — raw + parsed telegrams to `/ext/apps_data/wmbuster/` for
   offline analysis with `rtl_433` or `wmbusmeters`.
+- **Favourite meters** — press OK on a meter's Info page to pin it. Pinned
+  meters sit at the top of the list with a pin mark, are never dropped
+  when the 32-meter table fills, and **Settings → Filter → Mine** hides
+  everyone else's. The pins are kept in
+  `/ext/apps_data/wmbuster/favourites.csv`, one `MFR,ID` per line
+  (`TCH,12345678`); a Top 10 / 5 / 3 filter always keeps the pinned
+  meters too.
 - **Remembered settings** — Mode, Filter, Sort by and Module are kept in
   `/ext/apps_data/wmbuster/settings.txt` across launches. **Log to SD**
   always starts Off, so a forgotten switch can't fill the card.
@@ -185,7 +192,7 @@ detected the app falls back to the internal radio.
 wmbuster/
 ├── application.fam      # ufbt manifest
 ├── src/
-│   ├── app/             # entry point, settings, meter table, RSSI history, key store, SD logger
+│   ├── app/             # entry point, settings, favourites, meter table and list order, RSSI history, key store, SD logger
 │   ├── protocol/        # EN 13757: 3-of-6, Manchester, CRC, link, ELL, DIF/VIF, AES
 │   ├── radio/           # CC1101 worker, FIFO drain, internal/external selection
 │   ├── ui/              # scenes and canvas views

@@ -3,8 +3,8 @@
  * dBm, packet count; live), Data (label-aligned decoded values or a hex
  * dump of the APDU, scrolled with Up/Down) and Signal (RSSI sparkline with
  * min/max; live). Left/Right step through the pages, Left on the Info page
- * fires the leave callback (back to the meter list), OK toggles raw on the
- * Data page.
+ * fires the leave callback (back to the meter list), OK on the Info page
+ * fires the pin callback, OK toggles raw on the Data page.
  *
  * Public API mirrors the philosophy of scan_canvas: caller pushes a
  * snapshot of the data via _set_*, the widget owns its own model and
@@ -17,6 +17,7 @@
 #include <gui/view.h>
 #include <stdint.h>
 #include <stddef.h>
+#include <stdbool.h>
 
 typedef struct DetailCanvas DetailCanvas;
 
@@ -28,6 +29,17 @@ View*         detail_canvas_get_view(DetailCanvas* dc);
  * caller leaves the screen the same way Back does. */
 typedef void (*DetailCanvasLeaveCb)(void* ctx);
 void detail_canvas_set_leave_callback(DetailCanvas* dc, DetailCanvasLeaveCb cb, void* ctx);
+
+/* Called when OK is pressed on the Info page, the [OK Pin] / [OK Unpin]
+ * button (shown once the meter has a packet). The caller toggles the pin
+ * and pushes the new state with detail_canvas_set_pinned. */
+typedef void (*DetailCanvasPinCb)(void* ctx);
+void detail_canvas_set_pin_callback(DetailCanvas* dc, DetailCanvasPinCb cb, void* ctx);
+
+/* Whether the meter shown is pinned: a pin mark in the title bar and the
+ * Info page's centre button. Does not change the page, scroll position or
+ * raw toggle, so it can be pushed live. */
+void detail_canvas_set_pinned(DetailCanvas* dc, bool pinned);
 
 /* Meter identity, shown on the Info page and (id + packets) in the Data
  * page's title bar. `model` may be empty when no driver claims the meter;

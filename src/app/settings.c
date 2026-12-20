@@ -8,7 +8,7 @@
 
 /* Index = enum value. Matching on parse is case-insensitive. */
 static const char* const k_mode[WmbusMode_Count]     = { "T1", "C1", "CT", "S1" };
-static const char* const k_filter[WmbusFilter_Count] = { "All", "Top10", "Top5", "Top3" };
+static const char* const k_filter[WmbusFilter_Count] = { "All", "Top10", "Top5", "Top3", "Mine" };
 static const char* const k_sort[WmbusSort_Count]     = { "Signal", "Recent", "ID", "Packets" };
 static const char* const k_module[WmbusModule_Count] = { "Auto", "Internal", "External" };
 

@@ -103,6 +103,9 @@ static void test_tolerant_parse(void) {
     check("one bad value keeps the others",
           s.mode == WmbusModeS1 && s.filter == WmbusFilterAll && s.sort == WmbusSortId);
 
+    parse_str("filter=Mine\n", &s);
+    check("filter Mine parses", s.filter == WmbusFilterMine);
+
     parse_str("color=red\nmodule=External\n", &s);
     check("unknown keys are ignored", s.module == WmbusModuleExternal);
 

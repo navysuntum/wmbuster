@@ -19,10 +19,19 @@ WmbusMeter* meters_db_upsert(WmbusApp* app, uint16_t m, uint32_t id) {
         row->telegram_count = 1;
         return row;
     }
-    /* Evict LRU */
+    /* Evict the least recently heard meter that is not pinned; only when
+     * every row is pinned does a pinned one go. */
     size_t lru = 0;
-    for(size_t i = 1; i < app->meter_count; i++)
-        if(app->meters[i].last_seen_tick < app->meters[lru].last_seen_tick) lru = i;
+    bool lru_pinned = true;
+    for(size_t i = 0; i < app->meter_count; i++) {
+        const WmbusMeter* r = &app->meters[i];
+        bool pinned = wmbus_favourites_contains(&app->favourites, r->manuf, r->id);
+        if(i == 0 || (lru_pinned && !pinned) ||
+           (pinned == lru_pinned && r->last_seen_tick < app->meters[lru].last_seen_tick)) {
+            lru = i;
+            lru_pinned = pinned;
+        }
+    }
     memset(&app->meters[lru], 0, sizeof(app->meters[lru]));
     app->meters[lru].manuf = m;
     app->meters[lru].id = id;

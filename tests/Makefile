@@ -99,7 +99,15 @@ SETTINGS_SRC = test_settings.c \
 test_settings: $(SETTINGS_SRC)
 	$(CC) $(CFLAGS) $(SETTINGS_SRC) -o $@
 
-check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings
+FAV_SRC = test_favourites.c \
+          ../src/app/favourites.c \
+          ../src/app/meter_order.c \
+          ../src/protocol/wmbus_manuf.c
+
+test_favourites: $(FAV_SRC)
+	$(CC) $(CFLAGS) $(FAV_SRC) -o $@
+
+check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites
 	./test_link
 	./test_izar
 	./test_apator_hca
@@ -109,8 +117,9 @@ check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup tes
 	./test_techem
 	./test_rssi_hist
 	./test_settings
+	./test_favourites
 
 clean:
-	rm -f test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings
+	rm -f test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites
 
 .PHONY: check clean

@@ -37,6 +37,7 @@ typedef enum {
     WmbusFilterTop10,          /* show 10 strongest signals only       */
     WmbusFilterTop5,           /* show 5  strongest signals only       */
     WmbusFilterTop3,           /* show 3  strongest signals only       */
+    WmbusFilterMine,           /* show pinned (favourite) meters only  */
     WmbusFilter_Count,
 } WmbusFilter;
 
@@ -60,7 +61,7 @@ typedef struct {
     uint32_t  freq_hz;     /* derived from mode; kept in sync */
     bool      logging;
     bool      auto_decrypt;
-    WmbusFilter filter;    /* RSSI-based filter for the meter list */
+    WmbusFilter filter;    /* meter list filter (signal or pinned) */
     WmbusSort   sort;      /* ordering of the meter list */
     WmbusModuleSetting module; /* internal vs external CC1101       */
 } WmbusSettings;
