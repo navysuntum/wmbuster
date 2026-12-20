@@ -27,6 +27,7 @@ tests/test_aes
 tests/test_kamstrup
 tests/test_techem
 tests/test_rssi_hist
+tests/test_settings
 tests/test_*.o
 
 # Claude Code hook state (Stop-hook green marker, failure counter)

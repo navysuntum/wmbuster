@@ -16,39 +16,16 @@
 
 #include "../protocol/wmbus_link.h"
 #include "rssi_hist.h"
+#include "settings.h"
 
 #define WMBUS_APP_NAME           "wM-Buster"
 #define WMBUS_APP_DATA_DIR       EXT_PATH("apps_data/wmbuster")
 #define WMBUS_APP_KEYS_FILE      WMBUS_APP_DATA_DIR "/keys.csv"
+#define WMBUS_APP_SETTINGS_FILE  WMBUS_APP_DATA_DIR "/settings.txt"
 #define WMBUS_APP_LOG_DIR        WMBUS_APP_DATA_DIR "/log"
 
 #define WMBUS_MAX_METERS         32
 #define WMBUS_MAX_FRAME          290    /* L can be up to 255 + overhead */
-
-/* RX modes the user can pick from Settings.
- *
- *   T1   — 868.95 MHz, 100 kbps 3-of-6 encoded, sync 0x543D.
- *          Used by older Techem firmware and most Diehl/Itron meters.
- *
- *   C1   — 868.95 MHz, 100 kbps NRZ, sync 0x543D + 0xCD/0x3D postamble.
- *          The slicer auto-detects Format A (0xCD) vs Format B (0x3D).
- *          Used by newer Techem firmware (v0x6A) and many Kamstrup units.
- *
- *   CT   — Combined T+C scan on a single CC1101 config. The sync word is
- *          identical for both modes; we route on the first byte after
- *          sync (0xCD/0x3D = C1, anything else = T1 chip stream).
- *          Recommended default — doubles coverage with no extra battery
- *          cost compared to single-mode listening.
- *
- *   S1   — 868.30 MHz, 32.768 kbps Manchester. Older drinking-water and
- *          gas meters. Lower bit rate but very long range.                */
-typedef enum {
-    WmbusModeT1 = 0,
-    WmbusModeC1,                /* auto Format A / Format B               */
-    WmbusModeCT,                /* combined T+C — recommended default     */
-    WmbusModeS1,
-    WmbusMode_Count,
-} WmbusMode;
 
 typedef struct {
     uint32_t id;            /* device id (binary or BCD as transmitted) */
@@ -73,39 +50,6 @@ typedef struct {
     uint8_t  apdu[80];
     char     text[200];
 } WmbusMeter;
-
-typedef enum {
-    WmbusFilterAll = 0,        /* show every meter                     */
-    WmbusFilterTop10,          /* show 10 strongest signals only       */
-    WmbusFilterTop5,           /* show 5  strongest signals only       */
-    WmbusFilterTop3,           /* show 3  strongest signals only       */
-    WmbusFilter_Count,
-} WmbusFilter;
-
-typedef enum {
-    WmbusSortRssi = 0,         /* strongest first  (find your meter)  */
-    WmbusSortRecent,           /* most recently heard first           */
-    WmbusSortId,               /* by device id ascending              */
-    WmbusSortPackets,          /* most chatty meter first             */
-    WmbusSort_Count,
-} WmbusSort;
-
-typedef enum {
-    WmbusModuleAuto     = 0,    /* probe external first, fall back   */
-    WmbusModuleInternal = 1,    /* force on-board CC1101             */
-    WmbusModuleExternal = 2,    /* force GPIO-attached external      */
-    WmbusModule_Count,
-} WmbusModuleSetting;
-
-typedef struct {
-    WmbusMode mode;
-    uint32_t  freq_hz;     /* derived from mode; kept in sync */
-    bool      logging;
-    bool      auto_decrypt;
-    WmbusFilter filter;    /* RSSI-based filter for the meter list */
-    WmbusSort   sort;      /* ordering of the meter list */
-    WmbusModuleSetting module; /* internal vs external CC1101       */
-} WmbusSettings;
 
 typedef enum {
     WmbusSceneStart,
@@ -190,6 +134,11 @@ struct WmbusApp {
     uint16_t           row_count;
     uint32_t           last_full_rebuild_tick;
 };
+
+/* settings.txt on the SD card (settings_file.c). A missing file or a bad
+ * value keeps what *s already holds. */
+void wmbus_settings_load(Storage* storage, WmbusSettings* s);
+bool wmbus_settings_save(Storage* storage, const WmbusSettings* s);
 
 /* Lifecycle */
 WmbusApp* wmbus_app_alloc(void);

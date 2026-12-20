@@ -71,6 +71,9 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   aiming an antenna).
 - **SD logging** — raw + parsed telegrams to `/ext/apps_data/wmbuster/` for
   offline analysis with `rtl_433` or `wmbusmeters`.
+- **Remembered settings** — Mode, Filter, Sort by and Module are kept in
+  `/ext/apps_data/wmbuster/settings.txt` across launches. **Log to SD**
+  always starts Off, so a forgotten switch can't fill the card.
 
 > [!TIP]
 > Don't see your meter? Most unknown meters still produce useful output via

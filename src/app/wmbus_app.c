@@ -146,12 +146,7 @@ WmbusApp* wmbus_app_alloc(void) {
     WmbusApp* app = malloc(sizeof(WmbusApp));
     memset(app, 0, sizeof(*app));
 
-    /* Combined T+C is the broadest single-config receiver in the EU. */
-    app->settings.mode      = WmbusModeCT;
-    app->settings.freq_hz   = 868950000;
-    app->settings.logging   = false;
-    app->settings.auto_decrypt = true;
-    app->settings.module    = WmbusModuleAuto;
+    wmbus_settings_defaults(&app->settings);
     app->selected = -1;
 
     subghz_devices_init();
@@ -161,6 +156,7 @@ WmbusApp* wmbus_app_alloc(void) {
 
     app->gui = furi_record_open(RECORD_GUI);
     app->storage = furi_record_open(RECORD_STORAGE);
+    wmbus_settings_load(app->storage, &app->settings);
     app->notifications = furi_record_open(RECORD_NOTIFICATION);
 
     app->key_store = key_store_alloc(app->storage);

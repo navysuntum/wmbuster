@@ -93,7 +93,13 @@ RSSI_HIST_SRC = test_rssi_hist.c \
 test_rssi_hist: $(RSSI_HIST_SRC)
 	$(CC) $(CFLAGS) $(RSSI_HIST_SRC) -o $@
 
-check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist
+SETTINGS_SRC = test_settings.c \
+               ../src/app/settings.c
+
+test_settings: $(SETTINGS_SRC)
+	$(CC) $(CFLAGS) $(SETTINGS_SRC) -o $@
+
+check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings
 	./test_link
 	./test_izar
 	./test_apator_hca
@@ -102,8 +108,9 @@ check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup tes
 	./test_kamstrup
 	./test_techem
 	./test_rssi_hist
+	./test_settings
 
 clean:
-	rm -f test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist
+	rm -f test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings
 
 .PHONY: check clean

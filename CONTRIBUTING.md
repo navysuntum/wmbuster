@@ -38,7 +38,8 @@ A typical driver is one C file of 25–50 lines.
 Each driver matches on the link-header triple: manufacturer code (3 letters),
 version byte and medium byte.
 
-- **From your meter:** enable **Settings → Log to SD**, wait for a frame, and
+- **From your meter:** enable **Settings → Log to SD** (it starts Off on
+  every launch), wait for a frame, and
   open `/ext/apps_data/wmbuster/log/session_<tick>.log`. Every telegram is a
   `RAW` line (hex), a `JSON` line with `manuf`, `ver` and `med`, and the
   decoded `TXT` lines. Pick a frame that decoded cleanly.

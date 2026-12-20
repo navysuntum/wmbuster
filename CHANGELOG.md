@@ -7,6 +7,13 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.6.0] — 2026-12-20
+
+### Added
+- Settings are remembered across launches: Mode, Filter, Sort by and
+  Module are saved to `settings.txt` on the SD card when you leave the
+  Settings screen. Log to SD still starts Off on every launch.
+
 ## [1.5.1] — 2026-12-20
 
 ### Fixed
@@ -224,7 +231,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - SD logging of raw + parsed telegrams for offline analysis.
 - Custom canvas views for the meter list and per-meter detail page.
 
-[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.5.1...HEAD
+[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/navysuntum/wmbuster/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/navysuntum/wmbuster/compare/v1.5.0...v1.5.1
 [1.5.0]: https://github.com/navysuntum/wmbuster/compare/v1.4.1...v1.5.0
 [1.4.1]: https://github.com/navysuntum/wmbuster/compare/v1.4.0...v1.4.1

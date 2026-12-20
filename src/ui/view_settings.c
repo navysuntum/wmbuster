@@ -9,16 +9,15 @@ static const char* k_filter_names[] = { "All", "Top 10", "Top 5", "Top 3" };
 static const char* k_sort_names[]   = { "Signal", "Recent", "ID", "Packets" };
 static const char* k_module_names[] = { "Auto", "Internal", "External" };
 
-static uint32_t freq_for_mode(WmbusMode m) {
-    return (m == WmbusModeS1) ? 868300000 : 868950000;
-}
+/* Settings as they were on entry: saved to SD on exit only if changed. */
+static WmbusSettings s_on_enter;
 
 static void on_mode_change(VariableItem* it) {
     WmbusApp* app = variable_item_get_context(it);
     uint8_t i = variable_item_get_current_value_index(it);
     if(i >= WmbusMode_Count) i = 0;
     app->settings.mode    = (WmbusMode)i;
-    app->settings.freq_hz = freq_for_mode((WmbusMode)i);
+    app->settings.freq_hz = wmbus_settings_freq_for_mode((WmbusMode)i);
     variable_item_set_current_value_text(it, k_mode_names[i]);
 }
 
@@ -56,6 +55,7 @@ void wmbus_view_settings_enter(void* ctx) {
     WmbusApp* app = ctx;
     /* Stop the radio so mode changes apply on next start. */
     wmbus_scanning_stop(app);
+    s_on_enter = app->settings;
     variable_item_list_reset(app->var_list);
 
     VariableItem* it;
@@ -93,4 +93,8 @@ bool wmbus_view_settings_event(void* ctx, SceneManagerEvent ev) {
 void wmbus_view_settings_exit(void* ctx) {
     WmbusApp* app = ctx;
     variable_item_list_reset(app->var_list);
+    const WmbusSettings* s = &app->settings;
+    if(s->mode != s_on_enter.mode || s->filter != s_on_enter.filter ||
+       s->sort != s_on_enter.sort || s->module != s_on_enter.module)
+        wmbus_settings_save(app->storage, s);
 }
