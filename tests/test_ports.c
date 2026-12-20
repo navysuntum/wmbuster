@@ -20,6 +20,7 @@ extern const WmbusDriver wmbus_drv_gwf_water;
 extern const WmbusDriver wmbus_drv_bfw_radio;
 extern const WmbusDriver wmbus_drv_cma10w;
 extern const WmbusDriver wmbus_drv_cma12w;
+extern const WmbusDriver wmbus_drv_qundis_hca;
 
 const WmbusDriver* const wmbus_engine_registry[] = {
     &wmbus_drv_bmeters_hydrodigit,
@@ -31,6 +32,7 @@ const WmbusDriver* const wmbus_engine_registry[] = {
     &wmbus_drv_bfw_radio,
     &wmbus_drv_cma10w,
     &wmbus_drv_cma12w,
+    &wmbus_drv_qundis_hca,
 };
 const size_t wmbus_engine_registry_len =
     sizeof(wmbus_engine_registry) / sizeof(wmbus_engine_registry[0]);
@@ -184,6 +186,30 @@ int main(void) {
             want, NULL);
     }
 
+    /* Qundis Q-Caloric speaks plain OMS records (qcaloric.xmq), read by the
+     * walker. Upstream MyElement1: current 127 HCA, set date 2018-12-31,
+     * 145 HCA at it, device date-time 2019-02-20 11:32. */
+    {
+        static const char* const want[] = {"HCA  127 u", "HCA  145 u",
+                                           "Date  2018-12-31", "HCA  79 u",
+                                           "Date  2019-01-31",
+                                           "DateTime  2019-02-20 11:32", NULL};
+        fails += run_engine("qcaloric MyElement1",
+            "314493441234567835087a740000200b6e2701004b6e450100426c5f2ccb086e"
+            "790000c2086c7f21326cffff046d200b7422",
+            want, "2127");
+    }
+    /* qcaloric HCA1 (whe5x): current 304, set date 2020-09-30, 366 at it,
+     * device date-time 2021-01-25 22:20. */
+    {
+        static const char* const want[] = {"HCA  304 u", "HCA  366 u",
+                                           "Date  2020-09-30",
+                                           "DateTime  2021-01-25 22:20", NULL};
+        fails += run_engine("qcaloric HCA1",
+            "284465323251839134087a4f0000000b6e0403004b6e660300426c9e29326cffff"
+            "046d1416b921dd2f",
+            want, NULL);
+    }
     if(fails == 0) printf("\nAll port tests passed.\n");
     else           fprintf(stderr, "\n%d test(s) failed.\n", fails);
     return fails ? 1 : 0;

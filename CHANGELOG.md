@@ -33,6 +33,13 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   Elvaco CMa10w): the header bytes were read as records. BFW 240-Radio HCA
   values and dates are now right. The raw hex on the Data page starts at
   the first record, as on decrypted meters.
+- Qundis Q-Caloric, ista and Brunata heat cost allocators show their real
+  readings and dates (e.g. "HCA 127 u", "Date 2018-12-31") instead of
+  garbage such as "Now 295 u, Period 2035-05-14": they send standard OMS
+  records, which a fixed 12-byte layout misread. ista heat meters
+  (`IST,a9,04/0c`) are labelled ista heat meter instead of ista HCA, and
+  Honeywell 205W (`LSE,2c,08`) is recognised as Qundis HCA. Unset dates
+  (`FFFF`) are left out instead of showing as "2127-15-31".
 - Zenner C5-ISF meters with medium 0x07 (ZRI,88,07) were shown as Minomess water.
 - Six meters were shown under another meter's name and now have their own:
   Brunata water (was Waterstar M), Zenner IUWS (was Minomess), Elvaco CMa10w

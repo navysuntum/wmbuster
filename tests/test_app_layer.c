@@ -37,8 +37,20 @@ static void test_datetime(void) {
           strstr(out, "DateTime  2026-05-05 20:36\n") != NULL);
 }
 
+static void test_date_unset(void) {
+    char out[256];
+
+    /* 326CFFFF (error date, not set) from wmbusmeters drivers/src/
+     * qcaloric.xmq MyElement1, where error_date is "": no Date row. */
+    static const uint8_t unset[] = { 0x42, 0x6C, 0x5F, 0x2C, 0x32, 0x6C, 0xFF, 0xFF };
+    render(unset, sizeof(unset), out, sizeof(out));
+    check("type G date 2018-12-31", strstr(out, "Date  2018-12-31\n") != NULL);
+    check("type G FFFF date skipped", strstr(out, "2127") == NULL);
+}
+
 int main(void) {
     test_datetime();
+    test_date_unset();
     if(failures) {
         printf("%d test(s) failed\n", failures);
         return 1;

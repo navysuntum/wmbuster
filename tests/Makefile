@@ -43,6 +43,7 @@ PORTS_SRC = test_ports.c \
             ../src/drivers/europe/misc/gwfwater.c \
             ../src/drivers/europe/misc/bfw240radio.c \
             ../src/drivers/europe/sensors/sensors.c \
+            ../src/drivers/europe/qundis/hca_compact.c \
             ../src/drivers/engine/driver.c \
             ../src/protocol/wmbus_link.c \
             ../src/protocol/wmbus_manuf.c \

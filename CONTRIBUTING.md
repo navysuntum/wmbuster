@@ -80,8 +80,6 @@ Leave `decode` as `NULL` when the payload is OMS DIF/VIF-conformant. Write a
 custom decoder only when it is not. Existing examples:
 
 - Techem compact frames (`techem/_compact.c`): fixed offsets, custom dates.
-- Qundis / ista / Brunata HCA (`qundis/hca_compact.c`): custom 12-byte
-  preamble before the OMS payload.
 - OMS prefix followed by a manufacturer-specific trailer (`DIF 0x0F/0x1F`):
   use `oms_split_emit()` from `engine/oms_split.h`, as in
   `bmeters/hydrodigit.c`.

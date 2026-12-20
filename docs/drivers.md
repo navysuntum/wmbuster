@@ -126,11 +126,13 @@ Known limitations:
 
 ### Qundis / ista / Brunata
 
-These three vendors share the same 12-byte HCA preamble: control byte,
-status, current and previous reading (u16), two M-Bus type-G dates, and
-optional room and radiator temperatures. `qundis/hca_compact.c` implements
-the shared decoder and registers one driver per brand, so the meter list
-shows the right name.
+`qundis/hca_compact.c` registers one walker driver per brand (Qundis
+Q-Caloric, ista doprimo HCA, ista heat meter, Brunata Futura+), so the meter
+list shows the right name. Q-Caloric sends plain OMS records (wmbusmeters
+`qcaloric.xmq`); its `0DFF5F` WalkByDataSet block is manufacturer data the
+walker leaves undecoded, so those telegrams show the date-time only. ista
+`IST,a9,04/0c` is a heat meter (`istaheat.xmq`). wmbusmeters has no ista or
+Brunata HCA driver to check a layout against.
 
 `qundis/qundis_water_heat.c` covers Q-Water v2, Q-Heat v2 and Q-Smoke, which
 are OMS-conformant and use the generic walker. Q-Water and Q-Smoke also go out

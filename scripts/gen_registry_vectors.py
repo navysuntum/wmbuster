@@ -105,7 +105,7 @@ UPSTREAM_TO_OURS = {
     "ime": "wmbus_drv_ime",
     "iometer": "wmbus_drv_iometer",
     "iperl": "wmbus_drv_sensus_iperl",
-    "istaheat": "wmbus_drv_ista_hca",
+    "istaheat": "wmbus_drv_ista_heat",
     "itron": "wmbus_drv_itron_water",
     "itronhca": "wmbus_drv_itron_hca",
     "itronheat": "wmbus_drv_itron_heat",
@@ -191,7 +191,6 @@ UPSTREAM_TO_OURS = {
 # layout has been checked for it (correctness over coverage).
 KNOWN_GAPS = {
     ("fhkvdataiv", "TCH,6A,08"): "fhkv decoder not checked for version 0x6A",
-    ("istaheat", "IST,A9,0C"): "ista-hca decoder not checked for medium 0x0C",
     ("hydrodigit", "BMT,17,06"): "hydrodigit decoder not checked for version 0x17",
     ("hydrodigit", "BMT,15,07"): "hydrodigit decoder not checked for version 0x15",
 }

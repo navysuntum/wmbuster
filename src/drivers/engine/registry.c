@@ -24,6 +24,7 @@ extern const WmbusDriver wmbus_drv_techem_smoke;
 /* === HCA drivers with custom 12-byte preamble === */
 extern const WmbusDriver wmbus_drv_qundis_hca;
 extern const WmbusDriver wmbus_drv_ista_hca;
+extern const WmbusDriver wmbus_drv_ista_heat;
 extern const WmbusDriver wmbus_drv_brunata_hca;
 
 /* === OMS-walker drivers (no custom decode, just labels) === */
@@ -173,6 +174,7 @@ const WmbusDriver* const wmbus_engine_registry[] = {
     &wmbus_drv_techem_smoke,
     &wmbus_drv_qundis_hca,
     &wmbus_drv_ista_hca,
+    &wmbus_drv_ista_heat,
     &wmbus_drv_brunata_hca,
     &wmbus_drv_diehl_izar,
 

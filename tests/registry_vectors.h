@@ -53,7 +53,7 @@ extern const WmbusDriver wmbus_drv_gransystems;
 extern const WmbusDriver wmbus_drv_gwf_water;
 extern const WmbusDriver wmbus_drv_hagersmoke;
 extern const WmbusDriver wmbus_drv_iometer;
-extern const WmbusDriver wmbus_drv_ista_hca;
+extern const WmbusDriver wmbus_drv_ista_heat;
 extern const WmbusDriver wmbus_drv_itron_gas;
 extern const WmbusDriver wmbus_drv_itron_hca;
 extern const WmbusDriver wmbus_drv_itron_heat;
@@ -547,13 +547,13 @@ static const RegistryVector k_registry_vectors[] = {
      "5344742669315033A9048C2070900F002C25961200009D6949E80EB1E2707A96"
      "003007102F2F0C0500000000426C00004C050000000082016CFE298C01050000"
      "00008C0115000000002F2F2F2F2F2F2F2F2F2F2F"
-     , &wmbus_drv_ista_hca, NULL},
+     , &wmbus_drv_ista_heat, NULL},
     /* IST,A9,0C */
     {"istaheat/NoHeatYet",
      "5344742608079054A90C8C20A3900F002C2509530000307906D95D07027E7A09"
      "003007102F2F0C0E00000000426C3F3C4C0E0000000082016C5F378C010E0000"
      "00008C0115000000002F2F2F2F2F2F2F2F2F2F2F"
-     , &wmbus_drv_ista_hca, "ista-hca decoder not checked for medium 0x0C"},
+     , &wmbus_drv_ista_heat, NULL},
     /* ITW,03,07 */
     {"itron/SomeWater",
      "384497269856341203077AD90000A00413FD110000066D2C1AA1D52100441330"

@@ -425,7 +425,10 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
                 int day = w & 0x1F;
                 int mon = (w >> 8) & 0x0F;
                 int yr  = ((w >> 5) & 0x07) | (((w >> 12) & 0x0F) << 3);
-                snprintf(r.s, sizeof(r.s), "%04d-%02d-%02d", 2000 + yr, mon, day);
+                /* FFFF (month 15) is "not set": left empty, so the
+                 * record is skipped, as wmbusmeters prints "". */
+                if(day && mon && mon <= 12)
+                    snprintf(r.s, sizeof(r.s), "%04d-%02d-%02d", 2000 + yr, mon, day);
                 r.kind = WmbusValueDate; r.s_len = strlen(r.s);
             }
         } else if((vif & 0x7F) == 0x6D) {
