@@ -153,6 +153,22 @@ int main(void) {
         (const char* const[]){ "Techem smoke\n", NULL },
         NULL);
 
+    /* Synthetic: the vario451.xmq payload under TCH,17,43 with a zeroed
+     * ID. This (V, T) pair carries the same CI=A2 layout. */
+    fails += run("vario 17,43 heat",
+        "374468500000000017" "43" "A2" "129F25383300A8622600008200800A2AF862115175552877A36F26C9AB1CB24400000004000000000004908002",
+        (const char* const[]){ "Techem Vario heat\n", "Total  6371 kWh",
+                               "Period 2729 kWh", "Last   3642 kWh", NULL },
+        NULL);
+
+    /* vario451mid.xmq: TCH,17,04 is ELL + AFL + DIF/VIF, not CI=A2. The
+     * A2 decoder used to read it as 7983 kWh (upstream: 18377 kWh); it
+     * must come out as a hex dump until AFL frames are supported. */
+    fails += run("vario451mid not A2",
+        "734468501204439417048c0084900f002c2536700000B767B64527c50ac67a33005007102f2f8404062846000082046c9f2c8d04861f1e72fe00000000000000000000000000000000000000000000000000000000440600000000426cffff0406c94700002f2f2f2f2f2f2f2f2f2f2f2f2f2f2f",
+        (const char* const[]){ "Techem Vario heat\n", "Hex00", NULL },
+        "kWh");
+
     /* Synthetic: a Techem warm-water frame with a version no driver
      * knows (0x52) and proprietary CI 0xA2. The payload starts with
      * 06 3B, which the OMS walker would read as a 6-byte VolFlow. It

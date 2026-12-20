@@ -85,6 +85,11 @@ The Info page of every meter's detail screen shows `V=xx T=yy CI=zz`
 (version, medium and CI byte in hex): for a meter no driver claims, that
 triple is what a new driver's MVT row needs.
 
+Vario heat (`vario_heat.c`) decodes only CI=A2 frames. `TCH,17,43` is not in
+wmbusmeters; it is mapped to Vario because its payload has the vario451
+layout. `TCH,17,04` (vario451mid) sends ELL + AFL + DIF/VIF frames, which are
+not decoded yet and come out as a hex dump.
+
 Known limitations:
 
 - The Vario heat decoder converts the raw GJ × 1000 value to kWh with

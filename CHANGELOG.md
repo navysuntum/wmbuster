@@ -7,6 +7,17 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.5.0] — 2026-12-20
+
+### Added
+- Techem Vario heat meters with version 0x17 and medium 0x43 are decoded
+  (were shown as `TCH Unknown CI=A2`).
+
+### Fixed
+- Techem Vario 451 MID (`TCH,17,04`) frames no longer show made-up energy
+  values: the Vario decoder now reads only CI=A2 frames, and these are shown
+  as a hex dump.
+
 ## [1.4.1] — 2026-12-20
 
 ### Fixed
@@ -206,7 +217,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - SD logging of raw + parsed telegrams for offline analysis.
 - Custom canvas views for the meter list and per-meter detail page.
 
-[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/navysuntum/wmbuster/compare/v1.4.1...v1.5.0
+[1.4.1]: https://github.com/navysuntum/wmbuster/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/navysuntum/wmbuster/compare/v1.3.3...v1.4.0
 [1.3.3]: https://github.com/navysuntum/wmbuster/compare/v1.3.2...v1.3.3
 [1.3.2]: https://github.com/navysuntum/wmbuster/compare/v1.3.1...v1.3.2

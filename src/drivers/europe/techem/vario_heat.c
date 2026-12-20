@@ -10,8 +10,13 @@ static const WmbusMVT k_mvt[] = {
     /* mvt = TCH,27,04 / TCH,27,C3 (version 0x27). */
     {"TCH", 0x27, 0x04},
     {"TCH", 0x27, 0xC3},
-    /* The MID-certified Vario 451 ships under (TCH, 0x17, 0x04)
-     * per the wmbusmeters declarative driver `vario451mid.xmq`. */
+    /* Same CI=A2 layout under version 0x17, medium 0x43 (Techem's heat
+     * code, as in compact5). Not in wmbusmeters: inferred from captures
+     * whose payload matches vario451 byte for byte in structure. */
+    {"TCH", 0x17, 0x43},
+    /* vario451mid (wmbusmeters `vario451mid.xmq`). Its frames are
+     * ELL + AFL + DIF/VIF, not CI=A2, so decode() below keeps the A2
+     * decoder off them. */
     {"TCH", 0x17, 0x04},
     /* Vario 411 (older heat meter) — ver 0x28, med 0x04. The
      * billing-period offsets are identical, so the Vario decoder
@@ -20,15 +25,23 @@ static const WmbusMVT k_mvt[] = {
     { {0}, 0, 0 }
 };
 
-static size_t decode(uint16_t m, uint8_t v, uint8_t med,
-                     const uint8_t* a, size_t l, char* o, size_t cap) {
-    (void)m; (void)v; (void)med;
-    return techem_decode_vario(a, l, o, cap);
+static const char k_title[] = "Techem Vario heat";
+
+/* Only CI=A2 carries the Vario billing layout. ci == 0 means the
+ * legacy entry without CI info: keep the A2 decoder there too. */
+static size_t decode(const WmbusDecodeCtx* ctx, char* o, size_t cap) {
+    if(ctx->ci == 0xA2 || ctx->ci == 0)
+        return techem_decode_vario(ctx->apdu, ctx->apdu_len, o, cap);
+    if(wmbus_ci_is_oms(ctx->ci))
+        return wmbus_engine_render_oms(k_title,
+                                       ctx->apdu, ctx->apdu_len, o, cap);
+    return techem_hex_dump(ctx->apdu, ctx->apdu_len, o, cap,
+                           k_title);
 }
 
 const WmbusDriver wmbus_drv_techem_vario = {
     .id = "techem-vario",
-    .title = "Techem Vario heat",
+    .title = k_title,
     .mvt = k_mvt,
-    .decode = decode,
+    .decode_ex = decode,
 };
