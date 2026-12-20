@@ -36,7 +36,9 @@ const char* wmbus_medium_str(uint8_t code) {
      * OMS standard table but worth labelling so the medium column is
      * meaningful for the majority of frames. wmbusmeters reports TCH
      * 0x62 as "warm water" (mkradio3/4) and 0x72 as "cold water"
-     * (mkradio3a). */
+     * (mkradio3a). 0x43 and 0xC3 are Techem heat meters (compact5,
+     * vario451: mvt TCH,45,43 / TCH,27,C3). */
+    case 0x43: case 0xC3: return "Heat";
     case 0x62: return "Warm water";
     case 0x72: return "Cold water";
     case 0x80: return "Electricity";

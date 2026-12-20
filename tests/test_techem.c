@@ -12,6 +12,7 @@
 #include "../src/drivers/engine/driver.h"
 #include "../src/protocol/wmbus_app_layer.h"
 #include "../src/protocol/wmbus_link.h"
+#include "../src/protocol/wmbus_medium.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -178,6 +179,15 @@ int main(void) {
         (const char* const[]){ "TCH Warm water CI=A2\n", "Status  proprietary",
                                "Hex00 063B9F255900", NULL },
         "VolFlow");
+
+    /* Techem's private heat codes (compact5 / Vario) are labelled. */
+    static const uint8_t heat_codes[] = { 0x43, 0xC3 };
+    for(size_t i = 0; i < sizeof(heat_codes); i++) {
+        const char* label = wmbus_medium_str(heat_codes[i]);
+        int bad = strcmp(label, "Heat") != 0;
+        printf("%s medium 0x%02X = %s\n", bad ? "FAIL" : "ok  ", heat_codes[i], label);
+        fails += bad;
+    }
 
     printf("%s: %d failure(s)\n", fails ? "FAIL" : "PASS", fails);
     return fails ? 1 : 0;

@@ -73,7 +73,8 @@ them.
 | `smoke.c`          | `drivers/src/tsd2.xmq` for detection; private protocol, status bytes only |
 
 Techem's private medium codes: 0x62 is warm water and 0x72 cold water (the
-upstream `media` of mkradio3/4 and mkradio3a). `tests/test_techem.c` routes
+upstream `media` of mkradio3/4 and mkradio3a); 0x43 and 0xC3 are heat
+(compact5, vario451). `tests/test_techem.c` routes
 the upstream reference telegrams through `wmbus_link_parse` and the registry,
 so a transposed `(M,V,T)` row fails there.
 
