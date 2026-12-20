@@ -7,6 +7,24 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Added
+- The About screen shows the app version (`wmbuster v1.4.0`), so a bug
+  report says which build it came from.
+
+### Changed
+- The detail screen has two pages with button footers. Info: ID, model,
+  medium, the `V=.. T=.. CI=..` bytes (now for every meter, not only those
+  without a driver), a larger live RSSI sparkline, dBm and packet count;
+  Right opens Data. Data: the readings, 4 rows with scrolling, and OK to
+  toggle the hex dump; Left goes back to Info. Replaces the small "OK raw"
+  hint drawn over the last row.
+- The meter list shows the reading without its label: `120.1 m3`, not
+  `Now 120.1 m3`.
+
+### Fixed
+- The meter list no longer cuts the last digit of the meter ID (`TCH 562`
+  instead of `TCH 5620`) or the unit of the value when the value is long.
+
 ## [1.3.3] — 2026-12-20
 
 ### Changed

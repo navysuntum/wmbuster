@@ -102,8 +102,8 @@ Rules for custom decoders:
    (and its source to `PORTS_SRC` in `tests/Makefile`). PRs with a test are
    merged fastest.
 4. Run `make -C tests check` and `ufbt`, then on a Flipper (`ufbt launch`)
-   check that the meter list shows your title and the detail screen shows
-   numeric fields rather than only hex.
+   check that the detail screen's Info page shows your title and its Data
+   page shows numeric fields rather than only hex.
 
 If the meter has quirks worth knowing, add a short note to
 [docs/drivers.md](docs/drivers.md#manufacturer-notes).

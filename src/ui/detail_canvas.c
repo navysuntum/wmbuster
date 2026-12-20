@@ -1,22 +1,24 @@
-/* Detail canvas — pixel-perfect rendering of one meter's decoded fields.
+/* Detail canvas — one meter on two pages of the 128x64 monochrome canvas.
  *
- *   y =  0..17   inverted header bar. Line 1: id (bold), RSSI sparkline
- *                filling the gap, latest RSSI in dBm at the right edge.
- *                Line 2: subtitle, badge + packet count.
- *   y = 18..63   list area, ~5 rows of 9 px each
+ * Info page (live: header data and sparkline follow every packet)
+ *   y =  0..10   inverted title bar: id (bold), badge ENC/DEC/BAD right
+ *   y = 13..20   model, or the medium when no driver claims the meter
+ *   y = 22..29   medium left (when the model is shown), "V=.. T=.. CI=.."
+ *                right
+ *   y = 34..50   RSSI sparkline, latest dBm and packet count to its right
+ *   y = 52..63   footer: [Data >] button
  *
- * Per row the label is drawn in FontPrimary (bold) on the left, the value
- * in FontSecondary on the right. If a value is wider than the value
- * column we truncate with a trailing ellipsis instead of letting it
- * overlap the label like the older renderer did. When the parser falls
- * back on a narrative line that has no clean label/value split (`label`
- * empty), the line is rendered full-width so banner-style messages still
- * look intentional.
+ * Data page (snapshot taken on entry)
+ *   y =  0..10   inverted title bar: id left, packet count right
+ *   y = 12..51   4 rows of 10 px: label in FontPrimary (bold) on the left,
+ *                value in FontSecondary on the right, truncated with a
+ *                trailing "." instead of overlapping the label. A row
+ *                with an empty label is a narrative line drawn full width.
+ *                OK toggles a hex dump of the latest APDU, 8 bytes a row.
+ *   y = 52..63   footer: [< Info] and, with an APDU, [OK Raw] / [OK Fields]
  *
- * Pressing OK toggles into a raw-bytes view that hex-dumps the most
- * recent APDU 16 bytes per row — handy for spotting unknown meters in
- * the field. Up/Down scroll the active view; Back leaves the screen via
- * the standard navigation callback. */
+ * Left/Right switch pages, Up/Down scroll the Data page, Back leaves the
+ * screen via the standard navigation callback. */
 
 #include "detail_canvas.h"
 #include "../app/wmbus_app_i.h"
@@ -28,29 +30,35 @@
 #include <string.h>
 #include <stdio.h>
 
-#define DETAIL_HEADER_H   18
-#define DETAIL_ROW_H      9
-#define DETAIL_LIST_TOP   (DETAIL_HEADER_H + 1)
-#define DETAIL_VISIBLE    ((64 - DETAIL_LIST_TOP) / DETAIL_ROW_H)
-#define DETAIL_MAX_ROWS   16
+#define TITLE_H          11
+#define FOOTER_TOP       52                /* elements_button_* are 12 px */
+#define DETAIL_ROW_H     10
+#define DETAIL_LIST_TOP  (TITLE_H + 1)
+#define DETAIL_VISIBLE   ((FOOTER_TOP - DETAIL_LIST_TOP) / DETAIL_ROW_H)
+#define DETAIL_MAX_ROWS  16
 #define DETAIL_RAW_BYTES_PER_ROW 8
 #define DETAIL_RAW_MAX_BYTES     256
 
-/* Sparkline on header line 1, between the id and the dBm value: one 1-px
- * bar per sample, as many of the newest samples as the gap holds. */
-#define SPARK_H        7
-#define SPARK_BASE_Y   8                 /* bottom pixel row of the bars */
-#define HEADER_GAP     4                 /* px between header elements   */
+/* Info page sparkline: one 2-px bar per sample with a 1-px gap, as many
+ * of the newest samples as the width holds. */
+#define SPARK_H        16
+#define SPARK_BASE_Y   50                /* bottom pixel row of the bars */
+#define SPARK_STEP     3
+#define GAP            4                 /* px between side-by-side text */
+
+enum { PageInfo = 0, PageData };
 
 typedef struct {
     char     id_line[24];
-    char     subtitle[28];
+    char     model[28];
+    char     medium[28];
+    char     type_line[24];
     int8_t   rssi;
     uint32_t telegram_count;
-    bool     encrypted;
     int8_t   rssi_hist[RSSI_HIST_LEN];   /* oldest first */
     uint8_t  rssi_hist_len;
     char     badge[5];           /* "ENC", "DEC", "BAD" or empty           */
+    uint8_t  page;
     DetailRow rows[DETAIL_MAX_ROWS];
     size_t   row_count;
     size_t   scroll;
@@ -81,88 +89,111 @@ static void fit_with_ellipsis(Canvas* c, char* s, int max_w) {
     }
 }
 
+/* Draw `src` at (x, y) in the current font, shortened to `max_w` px. */
+static void draw_fit(Canvas* c, int x, int y, const char* src, int max_w) {
+    char tmp[32];
+    strncpy(tmp, src, sizeof(tmp) - 1);
+    tmp[sizeof(tmp) - 1] = 0;
+    fit_with_ellipsis(c, tmp, max_w);
+    canvas_draw_str(c, x, y, tmp);
+}
+
+static void format_pkt(const DetailModel* m, char* out, size_t cap) {
+    snprintf(out, cap, "%lu pkt", (unsigned long)m->telegram_count);
+}
+
 /* RSSI history as filled bars in x = [left, right), newest at the right
  * end, so the graph grows leftwards as packets arrive. Only the samples
  * that fit are scaled, so the height always uses what is on screen.
- * Before the second packet a dotted baseline marks the graph's place.
- * Drawn in the current colour (white on the inverted header). */
+ * Before the second packet a dotted baseline marks the graph's place. */
 static void draw_sparkline(Canvas* c, const DetailModel* m, int left, int right) {
     int w = right - left;
-    if(w < 4) return;
+    if(w < SPARK_STEP * 2) return;
 
     size_t n = m->rssi_hist_len;
     if(n < 2) {
         for(int x = left; x < right; x += 2) canvas_draw_dot(c, x, SPARK_BASE_Y);
         return;
     }
-    if(n > (size_t)w) n = (size_t)w;
+    size_t fit = (size_t)((w + 1) / SPARK_STEP);
+    if(n > fit) n = fit;
     const int8_t* v = m->rssi_hist + (m->rssi_hist_len - n);
 
     uint8_t y[RSSI_HIST_LEN];
     rssi_spark_scale(v, n, SPARK_H, y);
-    int x0 = right - (int)n;
+    int x0 = right - (int)n * SPARK_STEP + 1;
     for(size_t i = 0; i < n; i++) {
-        int x = x0 + (int)i;
-        canvas_draw_line(c, x, SPARK_BASE_Y, x, SPARK_BASE_Y - y[i]);
+        int x = x0 + (int)i * SPARK_STEP;
+        canvas_draw_box(c, x, SPARK_BASE_Y - y[i], 2, y[i] + 1);
     }
 }
 
-static void draw_header(Canvas* c, const DetailModel* m) {
+/* Inverted title bar shared by both pages. `bold_id` picks FontPrimary
+ * for the id (Info page); `right` is drawn right-aligned. */
+static void draw_title(Canvas* c, const char* id, bool bold_id, const char* right) {
     canvas_set_color(c, ColorBlack);
-    canvas_draw_box(c, 0, 0, 128, DETAIL_HEADER_H);
+    canvas_draw_box(c, 0, 0, 128, TITLE_H);
     canvas_set_color(c, ColorWhite);
 
-    /* Line 1: id, sparkline, dBm. No packets yet ("(no meter)"): id only. */
-    canvas_set_font(c, FontPrimary);
-    canvas_draw_str(c, 2, 9, m->id_line);
-    int id_end = 2 + (int)canvas_string_width(c, m->id_line);
-
     canvas_set_font(c, FontSecondary);
-    if(m->telegram_count > 0) {
-        char dbm[8];
-        snprintf(dbm, sizeof(dbm), "%d", (int)m->rssi);
-        int dbm_x = 128 - 2 - (int)canvas_string_width(c, dbm);
-        canvas_draw_str(c, dbm_x, 9, dbm);
-        draw_sparkline(c, m, id_end + HEADER_GAP, dbm_x - HEADER_GAP);
+    int right_x = 128 - 2;
+    if(right && right[0]) right_x -= (int)canvas_string_width(c, right);
+    if(right && right[0]) canvas_draw_str(c, right_x, 9, right);
+
+    canvas_set_font(c, bold_id ? FontPrimary : FontSecondary);
+    draw_fit(c, 2, 9, id, right_x - GAP - 2);
+    canvas_set_color(c, ColorBlack);
+}
+
+static void draw_info(Canvas* c, const DetailModel* m) {
+    draw_title(c, m->id_line, true, m->badge);
+    canvas_set_font(c, FontSecondary);
+
+    if(m->telegram_count == 0) {
+        canvas_draw_str_aligned(c, 64, 32, AlignCenter, AlignCenter, "(no data yet)");
+        return;
     }
 
-    /* Line 2: subtitle, then optional badge + packet count on the right. */
-    char tail[24];
-    if(m->badge[0])
-        snprintf(tail, sizeof(tail), "%s %lupkt",
-                 m->badge, (unsigned long)m->telegram_count);
-    else
-        snprintf(tail, sizeof(tail), "%lupkt",
-                 (unsigned long)m->telegram_count);
-    int tail_x = 128 - 2 - (int)canvas_string_width(c, tail);
+    /* Line 1: model, or the medium when there is no model. */
+    const char* line1 = m->model[0] ? m->model : m->medium;
+    draw_fit(c, 2, 20, line1, 124);
 
-    char sub[28];
-    strncpy(sub, m->subtitle, sizeof(sub) - 1); sub[sizeof(sub)-1] = 0;
-    fit_with_ellipsis(c, sub, tail_x - HEADER_GAP - 2);
+    /* Line 2: medium (if not already on line 1) and the routing bytes. */
+    int type_x = 128 - 2 - (int)canvas_string_width(c, m->type_line);
+    canvas_draw_str(c, type_x, 29, m->type_line);
+    if(m->model[0] && m->medium[0]) draw_fit(c, 2, 29, m->medium, type_x - GAP - 2);
 
-    canvas_draw_str(c, 2, 17, sub);
-    canvas_draw_str(c, tail_x, 17, tail);
+    /* Sparkline with dBm and packet count in a right-hand column. */
+    char dbm[12], pkt[16];
+    snprintf(dbm, sizeof(dbm), "%d dBm", (int)m->rssi);
+    format_pkt(m, pkt, sizeof(pkt));
+    int dbm_w = canvas_string_width(c, dbm);
+    int pkt_w = canvas_string_width(c, pkt);
+    int col_w = dbm_w > pkt_w ? dbm_w : pkt_w;
+    canvas_draw_str(c, 128 - 2 - dbm_w, 41, dbm);
+    canvas_draw_str(c, 128 - 2 - pkt_w, 50, pkt);
+    draw_sparkline(c, m, 2, 128 - 2 - col_w - GAP);
 
-    canvas_set_color(c, ColorBlack);
+    elements_button_right(c, "Data");
 }
 
 static size_t detail_scroll_positions(size_t row_count) {
-    if(row_count < DETAIL_VISIBLE) return 1;
-
-    /* One trailing blank row lets the last data row scroll above the OK hint. */
-    return row_count - DETAIL_VISIBLE + 2;
+    if(row_count <= DETAIL_VISIBLE) return 1;
+    return row_count - DETAIL_VISIBLE + 1;
 }
 
 static size_t detail_scroll_max(size_t row_count) {
     return detail_scroll_positions(row_count) - 1;
 }
 
-static void draw_rows(Canvas* c, const DetailModel* m) {
-    canvas_set_color(c, ColorBlack);
+static int row_baseline(size_t visible_idx) {
+    return DETAIL_LIST_TOP + (int)visible_idx * DETAIL_ROW_H + DETAIL_ROW_H - 2;
+}
 
+static void draw_rows(Canvas* c, const DetailModel* m) {
     if(m->row_count == 0) {
         canvas_set_font(c, FontSecondary);
-        canvas_draw_str_aligned(c, 64, 38, AlignCenter, AlignCenter,
+        canvas_draw_str_aligned(c, 64, 32, AlignCenter, AlignCenter,
                                 "(no data yet)");
         return;
     }
@@ -175,7 +206,7 @@ static void draw_rows(Canvas* c, const DetailModel* m) {
     int  right_edge   = has_scrollbar ? 122 : 126;
 
     for(size_t i = m->scroll; i < end; i++) {
-        int y = DETAIL_LIST_TOP + (int)(i - m->scroll) * DETAIL_ROW_H + DETAIL_ROW_H - 2;
+        int y = row_baseline(i - m->scroll);
         const DetailRow* r = &m->rows[i];
 
         /* Narrative row: when the parser yielded an empty label, the
@@ -184,9 +215,7 @@ static void draw_rows(Canvas* c, const DetailModel* m) {
          * pair. */
         if(r->label[0] == 0) {
             canvas_set_font(c, FontSecondary);
-            char tmp[32]; strncpy(tmp, r->value, sizeof(tmp) - 1); tmp[sizeof(tmp)-1] = 0;
-            fit_with_ellipsis(c, tmp, right_edge - 2);
-            canvas_draw_str(c, 2, y, tmp);
+            draw_fit(c, 2, y, r->value, right_edge - 2);
             continue;
         }
 
@@ -197,13 +226,13 @@ static void draw_rows(Canvas* c, const DetailModel* m) {
         strncpy(lbl, r->label, sizeof(lbl) - 1); lbl[sizeof(lbl)-1] = 0;
         fit_with_ellipsis(c, lbl, 56);
         canvas_draw_str(c, 2, y, lbl);
+        int label_w = canvas_string_width(c, lbl);
 
         /* Value in secondary font, right-aligned, truncated to fit the
          * remaining gutter so it can never bleed into the label. */
         canvas_set_font(c, FontSecondary);
         char val[24];
         strncpy(val, r->value, sizeof(val) - 1); val[sizeof(val)-1] = 0;
-        int label_w = canvas_string_width(c, lbl);
         int max_val_w = right_edge - (2 + label_w + 4);
         if(max_val_w < 8) max_val_w = 8;
         fit_with_ellipsis(c, val, max_val_w);
@@ -213,31 +242,29 @@ static void draw_rows(Canvas* c, const DetailModel* m) {
 
     if(has_scrollbar) {
         elements_scrollbar_pos(
-            c, 127, DETAIL_LIST_TOP, 64 - DETAIL_LIST_TOP,
+            c, 127, DETAIL_LIST_TOP, FOOTER_TOP - DETAIL_LIST_TOP,
             m->scroll, scroll_positions);
     }
 }
 
-/* Hex dump rendering — DETAIL_RAW_BYTES_PER_ROW bytes per row, row index
- * shown in the leftmost column so a developer can correlate with a
+static size_t raw_rows(const DetailModel* m) {
+    return (m->apdu_len + DETAIL_RAW_BYTES_PER_ROW - 1) / DETAIL_RAW_BYTES_PER_ROW;
+}
+
+/* Hex dump rendering — DETAIL_RAW_BYTES_PER_ROW bytes per row, the byte
+ * offset in the leftmost column so a developer can correlate with a
  * decoder spec. */
 static void draw_raw(Canvas* c, const DetailModel* m) {
-    canvas_set_color(c, ColorBlack);
     canvas_set_font(c, FontSecondary);
 
-    size_t total_rows = (m->apdu_len + DETAIL_RAW_BYTES_PER_ROW - 1) / DETAIL_RAW_BYTES_PER_ROW;
-    if(total_rows == 0) {
-        canvas_draw_str_aligned(c, 64, 38, AlignCenter, AlignCenter,
-                                "(no payload)");
-        return;
-    }
+    size_t total_rows = raw_rows(m);
     size_t scroll_positions = detail_scroll_positions(total_rows);
     bool has_scrollbar = scroll_positions > 1;
     size_t end = m->raw_scroll + DETAIL_VISIBLE;
     if(end > total_rows) end = total_rows;
 
     for(size_t i = m->raw_scroll; i < end; i++) {
-        int y = DETAIL_LIST_TOP + (int)(i - m->raw_scroll) * DETAIL_ROW_H + DETAIL_ROW_H - 2;
+        int y = row_baseline(i - m->raw_scroll);
         size_t off = i * DETAIL_RAW_BYTES_PER_ROW;
         char line[40];
         int  pos = snprintf(line, sizeof(line), "%02X ", (unsigned)off);
@@ -250,71 +277,60 @@ static void draw_raw(Canvas* c, const DetailModel* m) {
 
     if(has_scrollbar) {
         elements_scrollbar_pos(
-            c, 127, DETAIL_LIST_TOP, 64 - DETAIL_LIST_TOP,
+            c, 127, DETAIL_LIST_TOP, FOOTER_TOP - DETAIL_LIST_TOP,
             m->raw_scroll, scroll_positions);
     }
 }
 
-/* Tiny chevron + "OK" hint stamped at the bottom-right when a raw view
- * is available. Drawn over the scroll-bar gutter so we don't steal a
- * row from the actual content. The "OK" label tells the user how to
- * cycle, the arrow direction shows which mode they'd switch to. */
-static void draw_ok_hint(Canvas* c, const DetailModel* m) {
-    if(m->apdu_len == 0) return;
-    canvas_set_font(c, FontSecondary);
-    const char* hint = m->raw_view ? "OK fields" : "OK raw";
-    int w = canvas_string_width(c, hint);
-    /* Background patch so the hint stays readable above content. */
-    canvas_set_color(c, ColorWhite);
-    canvas_draw_box(c, 128 - w - 4, 64 - 9, w + 4, 9);
-    canvas_set_color(c, ColorBlack);
-    canvas_draw_frame(c, 128 - w - 4, 64 - 9, w + 4, 9);
-    canvas_draw_str(c, 128 - w - 2, 64 - 2, hint);
+static void draw_data(Canvas* c, const DetailModel* m) {
+    char pkt[16];
+    format_pkt(m, pkt, sizeof(pkt));
+    draw_title(c, m->id_line, false, m->telegram_count ? pkt : "");
+
+    if(m->raw_view) draw_raw(c, m);
+    else            draw_rows(c, m);
+
+    elements_button_left(c, "Info");
+    if(m->apdu_len > 0) elements_button_center(c, m->raw_view ? "Fields" : "Raw");
 }
 
 static void detail_view_draw(Canvas* c, void* m_) {
     const DetailModel* m = m_;
     canvas_clear(c);
-    draw_header(c, m);
-    if(m->raw_view) draw_raw(c, m);
-    else            draw_rows(c, m);
-    draw_ok_hint(c, m);
+    if(m->page == PageData) draw_data(c, m);
+    else                    draw_info(c, m);
+}
+
+/* Move a scroll cursor one step for Up/Down; true when it changed. */
+static bool step_scroll(size_t* scroll, size_t total_rows, InputKey key) {
+    size_t max_scroll = detail_scroll_max(total_rows);
+    if(key == InputKeyUp && *scroll > 0) { (*scroll)--; return true; }
+    if(key == InputKeyDown && *scroll < max_scroll) { (*scroll)++; return true; }
+    return false;
 }
 
 static bool detail_view_input(InputEvent* ev, void* ctx) {
     DetailCanvas* dc = ctx;
     if(ev->type != InputTypeShort && ev->type != InputTypeRepeat) return false;
-    if(ev->key != InputKeyUp && ev->key != InputKeyDown && ev->key != InputKeyOk)
-        return false;
+    if(ev->key == InputKeyBack) return false;
     bool need = false;
     with_view_model(dc->view, DetailModel * m,
         {
-            if(ev->key == InputKeyOk) {
-                /* Toggle decoded ↔ raw. Only meaningful when we actually
-                 * have an APDU to show — otherwise stay in fields mode. */
-                if(m->apdu_len > 0) {
-                    m->raw_view = !m->raw_view;
-                    need = true;
-                }
-            } else if(m->raw_view) {
-                size_t total = (m->apdu_len + DETAIL_RAW_BYTES_PER_ROW - 1) / DETAIL_RAW_BYTES_PER_ROW;
-                size_t max_scroll = detail_scroll_max(total);
-                if(max_scroll > 0) {
-                    if(ev->key == InputKeyUp && m->raw_scroll > 0) {
-                        m->raw_scroll--; need = true;
-                    } else if(ev->key == InputKeyDown &&
-                              m->raw_scroll < max_scroll) {
-                        m->raw_scroll++; need = true;
+            if(ev->key == InputKeyRight && m->page == PageInfo) {
+                m->page = PageData; need = true;
+            } else if(ev->key == InputKeyLeft && m->page == PageData) {
+                m->page = PageInfo; need = true;
+            } else if(m->page == PageData) {
+                if(ev->key == InputKeyOk) {
+                    /* Toggle decoded <-> raw, only when there is an APDU. */
+                    if(ev->type == InputTypeShort && m->apdu_len > 0) {
+                        m->raw_view = !m->raw_view;
+                        need = true;
                     }
-                }
-            } else {
-                size_t max_scroll = detail_scroll_max(m->row_count);
-                if(max_scroll > 0) {
-                    if(ev->key == InputKeyUp && m->scroll > 0) {
-                        m->scroll--; need = true;
-                    } else if(ev->key == InputKeyDown && m->scroll < max_scroll) {
-                        m->scroll++; need = true;
-                    }
+                } else if(m->raw_view) {
+                    need = step_scroll(&m->raw_scroll, raw_rows(m), ev->key);
+                } else {
+                    need = step_scroll(&m->scroll, m->row_count, ev->key);
                 }
             }
         },
@@ -343,25 +359,24 @@ void detail_canvas_free(DetailCanvas* dc) {
 
 View* detail_canvas_get_view(DetailCanvas* dc) { return dc->view; }
 
+static void copy_str(char* dst, size_t cap, const char* src) {
+    strncpy(dst, src ? src : "", cap - 1);
+    dst[cap - 1] = 0;
+}
+
 void detail_canvas_set_header(DetailCanvas* dc,
-                              const char* line1, const char* line2,
-                              int8_t rssi, uint32_t pkt, bool encrypted,
-                              const char* badge) {
+                              const char* id_line, const char* model,
+                              const char* medium, const char* type_line,
+                              int8_t rssi, uint32_t pkt, const char* badge) {
     with_view_model(dc->view, DetailModel * m,
         {
-            strncpy(m->id_line,  line1 ? line1 : "", sizeof(m->id_line)  - 1);
-            strncpy(m->subtitle, line2 ? line2 : "", sizeof(m->subtitle) - 1);
-            m->id_line[sizeof(m->id_line) - 1] = 0;
-            m->subtitle[sizeof(m->subtitle) - 1] = 0;
+            copy_str(m->id_line,   sizeof(m->id_line),   id_line);
+            copy_str(m->model,     sizeof(m->model),     model);
+            copy_str(m->medium,    sizeof(m->medium),    medium);
+            copy_str(m->type_line, sizeof(m->type_line), type_line);
+            copy_str(m->badge,     sizeof(m->badge),     badge);
             m->rssi = rssi;
             m->telegram_count = pkt;
-            m->encrypted = encrypted;
-            if(badge) {
-                strncpy(m->badge, badge, sizeof(m->badge) - 1);
-                m->badge[sizeof(m->badge) - 1] = 0;
-            } else {
-                m->badge[0] = 0;
-            }
         },
         true);
 }
@@ -386,9 +401,9 @@ void detail_canvas_set_rows(DetailCanvas* dc, const DetailRow* rows, size_t n) {
         {
             for(size_t i = 0; i < n; i++) m->rows[i] = rows[i];
             m->row_count = n;
-            if(m->scroll > detail_scroll_max(n)) m->scroll = 0;
-            /* Always reset to decoded view when fields change so the user
-             * sees the new content first; OK still toggles on demand. */
+            m->scroll = 0;
+            /* A new meter starts on the Info page in fields mode. */
+            m->page = PageInfo;
             m->raw_view = false;
         },
         true);
@@ -404,8 +419,8 @@ void detail_canvas_set_raw(DetailCanvas* dc,
             if(n) memcpy(m->apdu, apdu, n);
             m->apdu_len   = n;
             m->raw_scroll = 0;
-            /* Switching meters resets the toggle so the user lands on the
-             * decoded view first. */
+            /* A new meter starts on the Info page in fields mode. */
+            m->page = PageInfo;
             m->raw_view = false;
         },
         true);

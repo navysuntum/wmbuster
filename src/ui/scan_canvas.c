@@ -145,6 +145,19 @@ static void fit_scan_head(Canvas* c, char* head, size_t cap, int max_w) {
     fit_scan_text(c, head, max_w);
 }
 
+/* Width of the compact head "MFR TAIL" built from "MFR MEDIUM TAIL". */
+static int compact_head_width(Canvas* c, const char* head) {
+    const char* first_space = strchr(head, ' ');
+    const char* last_space = strrchr(head, ' ');
+    if(!first_space || first_space == last_space) return canvas_string_width(c, head);
+
+    char compact[16];
+    size_t mfr_len = (size_t)(first_space - head);
+    if(mfr_len > 4) mfr_len = 4;
+    snprintf(compact, sizeof(compact), "%.*s %.7s", (int)mfr_len, head, last_space + 1);
+    return canvas_string_width(c, compact);
+}
+
 static void draw_row(Canvas* c, int y_top, const ScanRow* r, bool selected, bool has_scrollbar) {
     /* Selected rows paint inverted; the pen colour must remain set across
      * every draw call in the row. */
@@ -168,12 +181,11 @@ static void draw_row(Canvas* c, int y_top, const ScanRow* r, bool selected, bool
 
     /* The caller fills `value` with the decoded reading or a status
      * badge (ENC / BAD / DEC). The head ("MFR ID") is the only stable
-     * identifier we have, so we never let the value shrink it below a
-     * minimum width — instead the value gets truncated from its right
-     * edge until both fit. Without this clamp a verbose value (e.g. a
-     * raw hex dump from a proprietary frame) used to wipe the head off
-     * the row entirely, leaving the user staring at nothing but hex. */
-    const int kHeadMinW = 42;     /* enough for compact "MFR 1234" */
+     * identifier we have, so the value never shrinks it below its
+     * compact "MFR TAIL" form (the last step of fit_scan_head): the value
+     * gets truncated from its right edge instead. The width is measured,
+     * not fixed, because wide digits make "TCH 5620" wider than "TCH 5614". */
+    const int head_min_w = compact_head_width(c, head);
     const int right_edge = has_scrollbar ? 122 : 126;
     char val[24];
     val[0] = 0;
@@ -181,11 +193,10 @@ static void draw_row(Canvas* c, int y_top, const ScanRow* r, bool selected, bool
         strncpy(val, r->value, sizeof(val) - 1);
         val[sizeof(val) - 1] = 0;
     }
-    int vw = val[0] ? canvas_string_width(c, val) : 0;
-    int max_val_w = right_edge - text_x - kHeadMinW - 4;
+    int max_val_w = right_edge - text_x - head_min_w - 4;
     if(max_val_w < 0) max_val_w = 0;
     fit_scan_text(c, val, max_val_w);
-    vw = val[0] ? canvas_string_width(c, val) : 0;
+    int vw = val[0] ? canvas_string_width(c, val) : 0;
 
     int max_head_w = right_edge - text_x - vw - 4;
     if(max_head_w < 0) max_head_w = 0;

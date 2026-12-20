@@ -38,7 +38,7 @@ static bool keep_row(const char* label, const char* value) {
 }
 
 /* Driver text is "Title\nLabel  Value\nLabel  Value\n..."
- * The first line is the title (rendered in the header subtitle), so we
+ * The first line is the title (the model on the Info page), so we
  * skip it and treat each subsequent line as one row. */
 static size_t parse_rows(const char* text, DetailRow* rows, size_t cap) {
     if(!text || !*text) return 0;
@@ -58,8 +58,8 @@ static size_t parse_rows(const char* text, DetailRow* rows, size_t cap) {
     return n;
 }
 
-/* Header strip and RSSI sparkline: the parts that change with every
- * packet, so the live refresh pushes only these. */
+/* Identity and RSSI sparkline for the Info page: the parts that change
+ * with every packet, so the live refresh pushes only these. */
 static void push_header(WmbusApp* app, const WmbusMeter* mt) {
     char m[4]; wmbus_manuf_decode(mt->manuf, m);
     const char* model = wmbus_engine_model_name(mt->manuf, mt->version, mt->medium);
@@ -68,12 +68,11 @@ static void push_header(WmbusApp* app, const WmbusMeter* mt) {
     char id_line[24];
     snprintf(id_line, sizeof(id_line), "%s %08lX", m, (unsigned long)mt->id);
 
-    /* The id line above already shows the manufacturer code, so the
-     * subtitle is just the model (when known) or the medium type. */
-    char subtitle[28];
-    if(model)        snprintf(subtitle, sizeof(subtitle), "%s", model);
-    else if(med)     snprintf(subtitle, sizeof(subtitle), "%s", med);
-    else             subtitle[0] = 0;
+    /* The routing bytes, so a screenshot is enough to find or write the
+     * driver for a meter, including one no driver claims. */
+    char type_line[24];
+    snprintf(type_line, sizeof(type_line), "V=%02X T=%02X CI=%02X",
+             mt->version, mt->medium, mt->ci);
 
     const char* badge = "";
     if(mt->encrypted) {
@@ -81,9 +80,9 @@ static void push_header(WmbusApp* app, const WmbusMeter* mt) {
         else if(mt->have_key) badge = "BAD";
         else                  badge = "ENC";
     }
-    detail_canvas_set_header(app->detail_canvas, id_line, subtitle,
-                             mt->rssi, mt->telegram_count,
-                             mt->encrypted, badge);
+    detail_canvas_set_header(app->detail_canvas, id_line, model ? model : "",
+                             med ? med : "", type_line,
+                             mt->rssi, mt->telegram_count, badge);
 
     int8_t hist[RSSI_HIST_LEN];
     size_t n = rssi_hist_copy(&mt->rssi_hist, hist, RSSI_HIST_LEN);
@@ -103,30 +102,21 @@ void wmbus_view_detail_enter(void* ctx) {
         furi_mutex_release(app->lock);
     }
     if(!valid) {
-        detail_canvas_set_header(app->detail_canvas, "(no meter)", "", 0, 0, false, "");
+        detail_canvas_set_header(app->detail_canvas, "(no meter)", "", "", "", 0, 0, "");
         detail_canvas_set_rssi_history(app->detail_canvas, NULL, 0);
         detail_canvas_set_rows(app->detail_canvas, NULL, 0);
+        detail_canvas_set_raw(app->detail_canvas, NULL, 0);
         view_dispatcher_switch_to_view(app->view_dispatcher, WmbusViewDetailCanvas);
         return;
     }
 
     push_header(app, &mt);
 
-    /* No driver claims this (M, V, T): the header shows only the medium
-     * name, often "Unknown". Lead with the raw routing bytes so a
-     * screenshot is enough to find or write the matching driver. */
     DetailRow rows[16];
-    size_t n = 0;
-    if(!wmbus_engine_model_name(mt.manuf, mt.version, mt.medium)) {
-        snprintf(rows[0].label, sizeof(rows[0].label), "Type");
-        snprintf(rows[0].value, sizeof(rows[0].value), "V=%02X T=%02X CI=%02X",
-                 mt.version, mt.medium, mt.ci);
-        n = 1;
-    }
-    n += parse_rows(mt.text, rows + n, 16 - n);
+    size_t n = parse_rows(mt.text, rows, 16);
     detail_canvas_set_rows(app->detail_canvas, rows, n);
-    /* Pass the most recent APDU so the user can press OK to flip into
-     * raw-bytes mode for forensics or RE work. */
+    /* Pass the most recent APDU so the user can press OK on the Data
+     * page to flip into raw-bytes mode for forensics or RE work. */
     detail_canvas_set_raw(app->detail_canvas, mt.apdu, mt.apdu_len);
 
     /* Live refresh from the GUI tick: by (M, ID), not by `selected`,
@@ -140,8 +130,8 @@ void wmbus_view_detail_enter(void* ctx) {
 }
 
 /* Called from the GUI tick when new telegrams arrived. Updates only the
- * header and sparkline: the fields keep their entry snapshot, and their
- * scroll position and the OK raw toggle stay where the user left them.
+ * identity and sparkline: the fields keep their entry snapshot, and the
+ * page, scroll position and raw toggle stay where the user left them.
  * If the meter was evicted the screen keeps its last frame. */
 void wmbus_view_detail_refresh(WmbusApp* app) {
     if(!app->on_detail_view) return;

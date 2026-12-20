@@ -1,8 +1,8 @@
 /*
- * Custom canvas detail view — replaces TextBox for the per-meter detail
- * screen. Shows a compact, label-aligned readout of the decoded values
- * for one meter, with scrolling when there are more rows than fit on
- * the 64-px-tall screen.
+ * Custom canvas detail view for one meter, in two pages: Info (identity,
+ * RSSI sparkline, packet count; live) and Data (label-aligned decoded
+ * values or a hex dump of the APDU, scrolled with Up/Down). Left/Right
+ * switch pages, OK toggles raw on the Data page.
  *
  * Public API mirrors the philosophy of scan_canvas: caller pushes a
  * snapshot of the data via _set_*, the widget owns its own model and
@@ -22,26 +22,30 @@ DetailCanvas* detail_canvas_alloc(void);
 void          detail_canvas_free(DetailCanvas* dc);
 View*         detail_canvas_get_view(DetailCanvas* dc);
 
-/* Identity strip drawn at the top of the screen. The `badge` string is
- * rendered next to the packet counter — typical values are
- * "ENC" / "DEC" / "BAD" / "" — any 3-character tag fits. */
+/* Meter identity, shown on the Info page and (id + packets) in the Data
+ * page's title bar. `model` may be empty when no driver claims the meter;
+ * the Info page then leads with `medium`. `type_line` holds the routing
+ * bytes, e.g. "V=94 T=72 CI=A2". The `badge` string is drawn at the right
+ * of the title bar: "ENC" / "DEC" / "BAD" / "". Does not change the page,
+ * scroll position or raw toggle, so it can be pushed live. */
 void detail_canvas_set_header(DetailCanvas* dc,
-                              const char* line1,    /* e.g. "TCH 03776014"     */
-                              const char* line2,    /* e.g. "Heat-cost alloc." */
+                              const char* id_line,   /* e.g. "TCH 03776014"   */
+                              const char* model,     /* e.g. "Techem FHKV-4"  */
+                              const char* medium,    /* e.g. "Heat cost alloc."*/
+                              const char* type_line,
                               int8_t rssi,
                               uint32_t telegram_count,
-                              bool encrypted,
                               const char* badge);
 
-/* RSSI history for the header sparkline, oldest first. Only the newest
+/* RSSI history for the Info page sparkline, oldest first. Only the newest
  * RSSI_HIST_LEN samples are kept; fewer than two draw no sparkline. The
  * buffer is copied. Unlike _set_rows / _set_raw this does not reset the
- * scroll position or the OK raw toggle, so it can be pushed live. */
+ * page, scroll position or raw toggle, so it can be pushed live. */
 void detail_canvas_set_rssi_history(DetailCanvas* dc, const int8_t* rssi, size_t n);
 
-/* Label/value rows. The widget renders only those that are non-empty
- * and skips trivially uninformative entries (zero-valued temperatures
- * etc.) — see the implementation for the filtering rules. */
+/* Label/value rows for the Data page. The caller filters out empty and
+ * uninformative entries (see keep_row in view_detail.c). Resets the view
+ * to the Info page in fields mode. */
 typedef struct {
     char label[12];
     char value[20];
@@ -49,9 +53,10 @@ typedef struct {
 
 void detail_canvas_set_rows(DetailCanvas* dc, const DetailRow* rows, size_t n);
 
-/* Push the raw APDU bytes so the user can toggle into a hex-dump view via
- * the OK button. When `apdu` is NULL or `apdu_len` is zero the canvas
- * disables the toggle and stays in label/value mode. The buffer is copied;
+/* Push the raw APDU bytes so the user can toggle the Data page into a
+ * hex dump with OK. When `apdu` is NULL or `apdu_len` is zero the canvas
+ * hides the toggle and stays in label/value mode. Resets the view to the
+ * Info page. The buffer is copied;
  * the caller may free or reuse it after the call returns. */
 void detail_canvas_set_raw(DetailCanvas* dc,
                            const uint8_t* apdu, size_t apdu_len);

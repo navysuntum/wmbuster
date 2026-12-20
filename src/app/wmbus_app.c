@@ -453,19 +453,26 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
 
     /* Short value summary for the meter list.
      *
-     * Skip the first line of the decoded text — drivers always emit a
+     * Skip the first line of the decoded text: drivers always emit a
      * descriptive title there ("Heat-cost allocator", "Compact heat",
-     * etc.). What the user wants in the list is the next line, which is
-     * the actual current reading (e.g. "Now      3 u"). */
+     * etc.). The next line is the current reading, "Label  Value"
+     * (e.g. "Now      3 u"); the list shows only the value ("3 u"), so
+     * the meter ID keeps its room. A line without a value stays whole. */
     mt->last_value[0] = 0;
     if(app->last_text[0]) {
         const char* p = app->last_text;
         const char* nl = strchr(p, '\n');
         if(nl && *(nl + 1)) p = nl + 1;     /* jump past the title line */
+        while(*p == ' ' || *p == '\t') p++;
+        const char* v = p;
+        while(*v && *v != ' ' && *v != '\t' && *v != '\n') v++;   /* label */
+        while(*v == ' ' || *v == '\t') v++;
+        if(*v && *v != '\n') p = v;
         size_t k = 0;
         while(k < sizeof(mt->last_value) - 1 && p[k] && p[k] != '\n') {
             mt->last_value[k] = p[k]; k++;
         }
+        while(k > 0 && (mt->last_value[k - 1] == ' ' || mt->last_value[k - 1] == '\t')) k--;
         mt->last_value[k] = 0;
     }
 
