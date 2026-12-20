@@ -459,13 +459,14 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
              * the meter ID and CI byte to derive their stream-cipher seed,
              * and the engine uses the CI byte to keep proprietary payloads
              * (no driver claims them) away from the OMS walker; they come
-             * out as a labelled hex dump (see wmbus_engine_decode_ctx). */
-            WmbusDecodeCtx ctx = {
-                .manuf = link.M, .version = link.version, .medium = link.medium,
-                .ci    = ci,      .id     = link.id,
-                .apdu  = plain,   .apdu_len = plain_len,
-                .a_raw = link.a_raw,
-            };
+             * out as a labelled hex dump (see wmbus_engine_decode_ctx).
+             * The context splits off the TPL header (AccessNo, Status, CW)
+             * so the walker starts at the first DIF, as it does after
+             * decryption; `plain` follows, for the raw view. */
+            WmbusDecodeCtx ctx;
+            wmbus_engine_ctx_init(&ctx, &link, ci, plain, plain_len);
+            plain = ctx.apdu;
+            plain_len = ctx.apdu_len;
             wmbus_engine_decode_ctx(&ctx, app->last_text, sizeof(app->last_text));
         }
     }

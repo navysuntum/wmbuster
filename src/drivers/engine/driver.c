@@ -84,6 +84,18 @@ size_t wmbus_engine_decode(
     return wmbus_engine_decode_ctx(&ctx, out, cap);
 }
 
+void wmbus_engine_ctx_init(WmbusDecodeCtx* ctx, const WmbusLinkFrame* link,
+                           uint8_t ci, const uint8_t* data, size_t len) {
+    size_t hdr = wmbus_tpl_header_len(ci, data, len);
+    *ctx = (WmbusDecodeCtx){
+        .manuf = link->M, .version = link->version, .medium = link->medium,
+        .ci = ci, .id = link->id,
+        .apdu = data ? data + hdr : NULL, .apdu_len = len - hdr,
+        .tpl = hdr ? data : NULL, .tpl_len = hdr,
+        .a_raw = link->a_raw,
+    };
+}
+
 bool wmbus_ci_is_oms(uint8_t ci) {
     switch(ci) {
     case 0x72: case 0x7A: case 0x78:

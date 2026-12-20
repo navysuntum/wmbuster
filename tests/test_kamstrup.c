@@ -46,10 +46,8 @@ static size_t hex2bin(const char* h, uint8_t* out, size_t cap) {
 
 static size_t decode_inner(const WmbusLinkFrame* l, const uint8_t* inner, size_t len,
                            char* out, size_t cap) {
-    WmbusDecodeCtx ctx = {
-        .manuf = l->M, .version = l->version, .medium = l->medium,
-        .ci = inner[0], .id = l->id, .apdu = inner + 1, .apdu_len = len - 1,
-    };
+    WmbusDecodeCtx ctx;
+    wmbus_engine_ctx_init(&ctx, l, inner[0], inner + 1, len - 1);
     return wmbus_engine_decode_ctx(&ctx, out, cap);
 }
 

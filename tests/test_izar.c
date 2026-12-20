@@ -75,12 +75,8 @@ static int run(const char* name, const char* hex,
                (unsigned)id, version, medium);
         fail = 1;
     }
-    WmbusDecodeCtx ctx = {
-        .manuf = link.M, .version = link.version, .medium = link.medium,
-        .ci = link.ci, .id = link.id,
-        .apdu = link.apdu, .apdu_len = link.apdu_len,
-        .a_raw = link.a_raw,
-    };
+    WmbusDecodeCtx ctx;
+    wmbus_engine_ctx_init(&ctx, &link, link.ci, link.apdu, link.apdu_len);
     char out[1024] = {0};
     wmbus_engine_decode_ctx(&ctx, out, sizeof(out));
     for(; want && *want; want++) {

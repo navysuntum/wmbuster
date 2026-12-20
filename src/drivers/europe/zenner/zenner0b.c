@@ -25,7 +25,7 @@ static uint32_t le32(const uint8_t* p) {
 
 static size_t decode_zenner0b(const WmbusDecodeCtx* ctx, char* out, size_t cap) {
     const uint8_t* m = NULL; size_t mlen = 0; size_t off = 0;
-    size_t pos = oms_split_emit("Zenner B.One water", ctx->ci,
+    size_t pos = oms_split_emit("Zenner B.One water",
                                 ctx->apdu, ctx->apdu_len,
                                 out, cap, &m, &mlen, &off);
     if(!m || mlen < 12) return pos;

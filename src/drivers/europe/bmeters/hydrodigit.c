@@ -50,7 +50,7 @@ static double get_voltage(uint8_t b) {
 
 static size_t decode_hydrodigit(const WmbusDecodeCtx* ctx, char* o, size_t cap) {
     const uint8_t* m = NULL; size_t mlen = 0; size_t off = 0;
-    size_t pos = oms_split_emit("BMeters Hydrodigit", ctx->ci,
+    size_t pos = oms_split_emit("BMeters Hydrodigit",
                                 ctx->apdu, ctx->apdu_len, o, cap,
                                 &m, &mlen, &off);
     if(!m || mlen < 1) return pos;

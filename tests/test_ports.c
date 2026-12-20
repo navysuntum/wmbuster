@@ -17,7 +17,9 @@ extern const WmbusDriver wmbus_drv_sontex_rfmtx1;
 extern const WmbusDriver wmbus_drv_zenner0b;
 extern const WmbusDriver wmbus_drv_techem_mkradio3a;
 extern const WmbusDriver wmbus_drv_gwf_water;
-/* bfw240radio uses the legacy `decode` path (no ctx); skip it here. */
+extern const WmbusDriver wmbus_drv_bfw_radio;
+extern const WmbusDriver wmbus_drv_cma10w;
+extern const WmbusDriver wmbus_drv_cma12w;
 
 const WmbusDriver* const wmbus_engine_registry[] = {
     &wmbus_drv_bmeters_hydrodigit,
@@ -26,6 +28,9 @@ const WmbusDriver* const wmbus_engine_registry[] = {
     &wmbus_drv_zenner0b,
     &wmbus_drv_techem_mkradio3a,
     &wmbus_drv_gwf_water,
+    &wmbus_drv_bfw_radio,
+    &wmbus_drv_cma10w,
+    &wmbus_drv_cma12w,
 };
 const size_t wmbus_engine_registry_len =
     sizeof(wmbus_engine_registry) / sizeof(wmbus_engine_registry[0]);
@@ -56,16 +61,13 @@ static int run(const char* name, const WmbusDriver* drv,
         fprintf(stderr, "%s: link parse failed\n", name);
         return 1;
     }
-    WmbusDecodeCtx ctx = {
-        .manuf = link.M, .version = link.version, .medium = link.medium,
-        .ci = link.ci, .id = link.id,
-        .apdu = link.apdu, .apdu_len = link.apdu_len,
-    };
+    WmbusDecodeCtx ctx;
+    wmbus_engine_ctx_init(&ctx, &link, link.ci, link.apdu, link.apdu_len);
     char out[1024] = {0};
     size_t n = drv->decode_ex
         ? drv->decode_ex(&ctx, out, sizeof(out))
         : drv->decode(link.M, link.version, link.medium,
-                      link.apdu, link.apdu_len, out, sizeof(out));
+                      ctx.apdu, ctx.apdu_len, out, sizeof(out));
     out[n < sizeof(out) ? n : sizeof(out) - 1] = 0;
 
     printf("--- %s ---\n%s\n", name, out);
@@ -75,6 +77,37 @@ static int run(const char* name, const WmbusDriver* drv,
         return 1;
     }
     return 0;
+}
+
+/* Decode a full frame the way the app does (`wmbus_engine_ctx_init`, then
+ * the registry lookup in `wmbus_engine_decode_ctx`): every `want` must be
+ * in the output, `forbid` (if set) must not. */
+static int run_engine(const char* name, const char* hex,
+                      const char* const* want, const char* forbid) {
+    uint8_t fr[300];
+    size_t  flen = hex2bin(hex, fr, sizeof(fr));
+    WmbusLinkFrame link;
+    if(!wmbus_link_parse(fr, flen, &link)) {
+        fprintf(stderr, "%s: link parse failed\n", name);
+        return 1;
+    }
+    WmbusDecodeCtx ctx;
+    wmbus_engine_ctx_init(&ctx, &link, link.ci, link.apdu, link.apdu_len);
+    char out[1024] = {0};
+    wmbus_engine_decode_ctx(&ctx, out, sizeof(out));
+    printf("--- %s ---\n%s\n", name, out);
+    int fail = 0;
+    for(; *want; want++) {
+        if(!strstr(out, *want)) {
+            fprintf(stderr, "%s: missing expected substring '%s'\n", name, *want);
+            fail = 1;
+        }
+    }
+    if(forbid && strstr(out, forbid)) {
+        fprintf(stderr, "%s: unexpected substring '%s'\n", name, forbid);
+        fail = 1;
+    }
+    return fail;
 }
 
 int main(void) {
@@ -115,6 +148,41 @@ int main(void) {
         "2e44b0099861036853087a000020002F2F"
         "036E0000000F100043106A7D2C4A078F12202CB1242A06D3062100210000",
         "AvgAmb");
+
+
+    /* The TPL header after CI 0x7A (AccessNo, Status, CW) is not part of
+     * the record stream. Read as records, the cma12w header F9 00 00 20
+     * gave a leading "Energy 0.02 Wh" row, and the cma10w access number
+     * 0x4F (a variable-length DIF) turned the whole frame into a
+     * "no decoder" hex dump. wmbusmeters cma12w.xmq / cma10w.xmq tests:
+     * current 23.34 C, 1 h average 23.28 C, software 4.0.0; 24.04 C. */
+    {
+        static const char* const want[] = {"ExtTemp  23.34 C", "ExtTemp  23.28 C",
+                                           "SWVer  4.0.0", NULL};
+        fails += run_engine("cma12w Tempo",
+            "2744961566666666201B7AF9000020"
+            "2F2F02651E094265180902FD1B30030DFD0F05302E302E340F",
+            want, "Energy");
+    }
+    {
+        static const char* const want[] = {"ExtTemp  24.04 C", "Humidity  58.3 %RH", NULL};
+        fails += run_engine("cma10w Room",
+            "6044961538551061031B7A4F0000202F2F02656409426530098201654109226571"
+            "011265EC09626571015265710A02FB1A470242FB1A47028201FB1A370222FB1A19"
+            "0212FB1AB70362FB1A0D0252FB1AB70302FD1B60430DFD0F05332E302E340F",
+            want, "no decoder");
+    }
+    /* BFW 240-Radio reads a fixed layout that starts at the 2F 2F after
+     * the TPL header. wmbusmeters bfw240radio.xmq: current 904, previous
+     * 961, history 541 961 522 226, device date 2021-02-28. */
+    {
+        static const char* const want[] = {"Now  904 HCA", "Prev mon  961 HCA",
+                                           "Date  2021-02-28", "H1  541", "H4  226", NULL};
+        fails += run_engine("bfw240radio",
+            "3644D7088877700002087ADBC000002F2F9E1F03C10388152A0000000000000000"
+            "0000000000000204000404000EE2020AC1321D280221",
+            want, NULL);
+    }
 
     if(fails == 0) printf("\nAll port tests passed.\n");
     else           fprintf(stderr, "\n%d test(s) failed.\n", fails);

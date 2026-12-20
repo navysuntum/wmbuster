@@ -178,6 +178,40 @@ int main(void) {
         extra += 3;
     }
 
+    /* Where the records start after the CI byte: wmbus_tpl_header_len
+     * agrees with the link parser's tpl_hdr_len, counts mode 7's
+     * extension byte, and gives 0 without a (complete) TPL header. */
+    {
+        uint8_t buf[64];
+        WmbusLinkFrame f;
+        size_t n = hex2buf("0f44" "2d2c" "78563412" "1b07"
+                           "7a" "21" "04" "0000" "2f2f", buf, sizeof(buf));
+        bool pass = wmbus_link_parse(buf, n, &f) && f.tpl_hdr_len == 4 &&
+                    wmbus_tpl_header_len(f.ci, f.apdu, f.apdu_len) == 4;
+        printf("[%s] TPL header length, short\n", pass ? "PASS" : "FAIL");
+        if(!pass) failures++;
+
+        n = hex2buf("1744" "2d2c" "78563412" "1b07"
+                    "72" "78563412" "2d2c" "1b07" "22" "13" "0000" "2f2f",
+                    buf, sizeof(buf));
+        pass = wmbus_link_parse(buf, n, &f) && f.tpl_hdr_len == 12 &&
+               wmbus_tpl_header_len(f.ci, f.apdu, f.apdu_len) == 12;
+        printf("[%s] TPL header length, long\n", pass ? "PASS" : "FAIL");
+        if(!pass) failures++;
+
+        static const uint8_t m7[] = {0x11, 0x00, 0x10, 0x07, 0x10, 0xAA};
+        static const uint8_t m7_cut[] = {0x11, 0x00, 0x10, 0x07};
+        static const uint8_t short3[] = {0x11, 0x00, 0x00};
+        pass = wmbus_tpl_header_len(0x7A, m7, sizeof(m7)) == 5 &&
+               wmbus_tpl_header_len(0x7A, m7_cut, sizeof(m7_cut)) == 0 &&
+               wmbus_tpl_header_len(0x7A, short3, sizeof(short3)) == 0 &&
+               wmbus_tpl_header_len(0x78, m7, sizeof(m7)) == 0 &&
+               wmbus_tpl_header_len(0xA2, m7, sizeof(m7)) == 0;
+        printf("[%s] TPL header length, mode 7 / none / cut\n", pass ? "PASS" : "FAIL");
+        if(!pass) failures++;
+        extra += 3;
+    }
+
     /* Status words. */
     {
         static const struct { uint8_t sts; size_t cap; const char* want; } S[] = {

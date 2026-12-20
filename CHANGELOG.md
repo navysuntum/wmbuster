@@ -23,6 +23,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   heat; Apator Ultrimis also with version 0x20.
 
 ### Fixed
+- Unencrypted meters with a TPL header (CI 0x7A / 0x72) no longer show
+  made-up first rows such as "Energy 0.02 Wh", and no longer fall back to a
+  "no decoder" hex dump when the access number looks like a record (e.g.
+  Elvaco CMa10w): the header bytes were read as records. BFW 240-Radio HCA
+  values and dates are now right. The raw hex on the Data page starts at
+  the first record, as on decrypted meters.
 - Zenner C5-ISF meters with medium 0x07 (ZRI,88,07) were shown as Minomess water.
 - Six meters were shown under another meter's name and now have their own:
   Brunata water (was Waterstar M), Zenner IUWS (was Minomess), Elvaco CMa10w

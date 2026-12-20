@@ -4,6 +4,32 @@
 #include <stdio.h>
 #include <string.h>
 
+/* Bytes of TPL address before AccessNo for a CI with a TPL header: 0 for
+ * the short header, 8 for the long one; -1 for a CI without one. */
+static int tpl_addr_len(uint8_t ci) {
+    switch(ci) {
+    case 0x7A: /* short header, response (meter -> other) */
+    case 0x5A: /* short, command */
+        return 0;
+    case 0x72: /* long header */
+    case 0x53:
+    case 0x8B:
+        return 8;
+    default:
+        return -1;
+    }
+}
+
+size_t wmbus_tpl_header_len(uint8_t ci, const uint8_t* p, size_t n) {
+    int addr = tpl_addr_len(ci);
+    if(addr < 0 || !p) return 0;
+    size_t hdr = (size_t)addr + 4;
+    if(n < hdr) return 0;
+    /* Mode 7: one configuration field extension byte follows the CW. */
+    if(((p[hdr - 1] & 0x1F)) == 7) hdr++;
+    return n < hdr ? 0 : hdr;
+}
+
 /* CI codes that carry an encryption configuration word. We support the most
  * common short and long headers per OMS Vol.2. */
 static void parse_encryption(const WmbusLinkFrame* f_in, WmbusLinkFrame* f_out) {
@@ -17,20 +43,9 @@ static void parse_encryption(const WmbusLinkFrame* f_in, WmbusLinkFrame* f_out) 
     /* Short header: AccessNo(1) Status(1) Conf(2) ... */
     /* Long header : ID(4) M(2) Ver(1) Type(1) AccessNo(1) Status(1) Conf(2) ...
      * (EN 13757-7 §7.5.3; the TPL address is 8 bytes like the link one). */
-    size_t off = 0;
-    switch(f_in->ci) {
-    case 0x7A: /* short header, response (meter -> other) */
-    case 0x5A: /* short, command */
-        off = 0;
-        break;
-    case 0x72: /* long header */
-    case 0x53:
-    case 0x8B:
-        off = 8;
-        break;
-    default:
-        return;
-    }
+    int addr = tpl_addr_len(f_in->ci);
+    if(addr < 0) return;
+    size_t off = (size_t)addr;
     if(f_in->apdu_len < off + 4) return;
     f_out->access_no = p[off];
     f_out->tpl_status = p[off + 1];

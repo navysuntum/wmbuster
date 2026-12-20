@@ -89,6 +89,15 @@ typedef enum {
  * imply payload is decryptable). */
 bool wmbus_link_parse(const uint8_t* frame, size_t len, WmbusLinkFrame* out);
 
+/* Length of the TPL header that follows `ci` at the start of `p` (n
+ * bytes): AccessNo, Status and the configuration word (4), after the
+ * 8-byte TPL address for a long header (12), plus the configuration
+ * field extension in mode 7. 0 when `ci` carries no TPL header or `p` is
+ * too short for it. Same value as `tpl_hdr_len` for the link's own CI;
+ * this form also serves a TPL found inside an ELL payload. The record
+ * stream (DIF/VIF, or a manufacturer layout) starts at `p + result`. */
+size_t wmbus_tpl_header_len(uint8_t ci, const uint8_t* p, size_t n);
+
 /* The TPL status byte as short words for a Data row, after wmbusmeters
  * `decodeTPLStatusByteWithMfct` without the per-driver lookups: "OK", or
  * any of BUSY / ERROR / ALARM (bits 1..0), "POWER LOW" (bit 2),

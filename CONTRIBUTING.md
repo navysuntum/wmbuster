@@ -88,6 +88,14 @@ custom decoder only when it is not. Existing examples:
 - Diehl IZAR (`diehl/izar.c`): needs the meter ID and CI byte, so it uses
   `decode_ex`, which receives a `WmbusDecodeCtx`.
 
+The `apdu` a decoder receives starts after the CI byte and its TPL header
+(AccessNo, Status, configuration word; the TPL address first for a long
+header), at the first record, as it does after decryption. A layout that
+reads the header bytes finds them in `ctx->tpl` (`decode_ex`), as
+`sontex/rfmtx1.c` does. wmbusmeters counts offsets from the L byte of the
+whole frame, so for a short header (CI 0x7A) its `frame[15]` is our
+`apdu[0]`.
+
 Rules for custom decoders:
 
 - The first output line is the **title**, shown as the detail-view subtitle.

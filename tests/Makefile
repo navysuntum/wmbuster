@@ -41,6 +41,8 @@ PORTS_SRC = test_ports.c \
             ../src/drivers/europe/zenner/zenner0b.c \
             ../src/drivers/europe/techem/mkradio3a.c \
             ../src/drivers/europe/misc/gwfwater.c \
+            ../src/drivers/europe/misc/bfw240radio.c \
+            ../src/drivers/europe/sensors/sensors.c \
             ../src/drivers/engine/driver.c \
             ../src/protocol/wmbus_link.c \
             ../src/protocol/wmbus_manuf.c \

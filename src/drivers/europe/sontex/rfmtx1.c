@@ -42,24 +42,24 @@ static size_t decode_rfmtx1(const WmbusDecodeCtx* ctx, char* out, size_t cap) {
     size_t l = ctx->apdu_len;
 
     /* `tpl_cfg == 0x1006` triggers the legacy XOR path. The OMS short
-     * header lays out as ACC[0] ST[1] CW_lo[2] CW_hi[3], so tpl_cfg is
-     * just a 16-bit LE pull from apdu[2..3]. */
+     * header lays out as ACC[0] ST[1] CW_lo[2] CW_hi[3]; the engine hands
+     * it over in `ctx->tpl`, and `apdu` starts after it. */
     bool legacy = false;
-    if(l >= 4) {
-        uint16_t cfg = (uint16_t)a[2] | ((uint16_t)a[3] << 8);
+    if(ctx->tpl && ctx->tpl_len == 4) {
+        uint16_t cfg = (uint16_t)ctx->tpl[2] | ((uint16_t)ctx->tpl[3] << 8);
         if(cfg == 0x1006) legacy = true;
     }
 
     /* Wmbusmeters numbers offsets against the full link frame, where CI
-     * sits at frame[10]. Our `apdu` already starts at frame[11], so each
-     * upstream index drops by 11: frame[0xB] -> apdu[0],
-     * frame[0xF..0x14] -> apdu[4..9], frame[28..33] -> apdu[17..22]. */
-    if(legacy && l >= 23) {
+     * sits at frame[10] and the short TPL header at frame[11..14]. So
+     * frame[0xB] is the access number tpl[0], and the data indices drop
+     * by 15: frame[0xF..0x14] -> apdu[0..5], frame[28..33] -> apdu[13..18]. */
+    if(legacy && l >= 19) {
         size_t pos = (size_t)snprintf(out, cap, "Sontex RFM-TX1\n");
-        uint8_t  k_idx = a[0] & 0x0F;
-        uint8_t  base  = a[0];
+        uint8_t  k_idx = ctx->tpl[0] & 0x0F;
+        uint8_t  base  = ctx->tpl[0];
         uint8_t dec[6];
-        for(int i = 0; i < 6; i++) dec[i] = a[4 + i] ^ base ^ k_xor[k_idx][i];
+        for(int i = 0; i < 6; i++) dec[i] = a[i] ^ base ^ k_xor[k_idx][i];
 
         /* dec[0..1] carry status flags; the volume is BCD-packed across
          * dec[2..5] with each byte being the next *100 decade. */
@@ -72,15 +72,13 @@ static size_t decode_rfmtx1(const WmbusDecodeCtx* ctx, char* out, size_t cap) {
         pos += (size_t)snprintf(out + pos, cap - pos, "Total  %.3f m3\n", total);
 
         /* Datetime: BCD seconds/minutes/hour/day/month/year. */
-        if(l >= 23) {
-            int s  = bcd2bin(a[17]), mn = bcd2bin(a[18]), h = bcd2bin(a[19]);
-            int d  = bcd2bin(a[20]), mo = bcd2bin(a[21]);
-            int y  = 2000 + bcd2bin(a[22]);
-            pos += (size_t)snprintf(out + pos, cap - pos,
-                                    "Time  %04d-%02d-%02d %02d:%02d\n",
-                                    y, mo % 13, d % 32, h % 24, mn % 60);
-            (void)s;
-        }
+        int s  = bcd2bin(a[13]), mn = bcd2bin(a[14]), h = bcd2bin(a[15]);
+        int d  = bcd2bin(a[16]), mo = bcd2bin(a[17]);
+        int y  = 2000 + bcd2bin(a[18]);
+        pos += (size_t)snprintf(out + pos, cap - pos,
+                                "Time  %04d-%02d-%02d %02d:%02d\n",
+                                y, mo % 13, d % 32, h % 24, mn % 60);
+        (void)s;
         return pos;
     }
 

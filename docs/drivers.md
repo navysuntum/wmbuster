@@ -42,13 +42,17 @@ in sibling folders such as `src/drivers/north_america/`.
 
 ## Engine API
 
-`engine/driver.h` exposes three calls:
+`engine/driver.h` exposes these calls:
 
 - `wmbus_engine_find(M, V, T)` — returns the first driver whose MVT list
   matches the link-header triple, or a sentinel "unknown OMS" driver.
-- `wmbus_engine_decode(M, V, T, apdu, len, out, cap)` — calls the driver's
-  `decode()` if it has one, otherwise prints the driver's `title` followed by
-  the standard OMS DIF/VIF walk.
+- `wmbus_engine_decode_ctx(ctx, out, cap)` — calls the driver's
+  `decode_ex()` or `decode()` if it has one, otherwise prints the driver's
+  `title` followed by the standard OMS DIF/VIF walk. `wmbus_engine_ctx_init`
+  builds the context from a parsed link frame and the data after a CI byte;
+  it splits the TPL header off into `tpl`, so `apdu` starts at the records.
+  `wmbus_engine_decode(M, V, T, apdu, len, out, cap)` is the same without a
+  frame (no CI, no header split).
 - `wmbus_engine_model_name(M, V, T)` — the name shown in the meter list and
   detail header. It reads the same table as the dispatcher, so the list and
   the decoder always agree.

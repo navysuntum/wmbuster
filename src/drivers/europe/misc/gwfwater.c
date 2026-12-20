@@ -26,7 +26,7 @@
 
 static size_t decode_gwf(const WmbusDecodeCtx* ctx, char* out, size_t cap) {
     const uint8_t* m = NULL; size_t mlen = 0; size_t off = 0;
-    size_t pos = oms_split_emit("GWF water", ctx->ci,
+    size_t pos = oms_split_emit("GWF water",
                                 ctx->apdu, ctx->apdu_len,
                                 out, cap,
                                 &m, &mlen, &off);

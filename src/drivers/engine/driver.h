@@ -29,6 +29,8 @@
 #include <stddef.h>
 #include <stdbool.h>
 
+#include "../../protocol/wmbus_link.h"
+
 /* Manufacturer/version/type tuple as carried by the wmbus link
  * header. `version == 0xFF` and `medium == 0xFF` are wildcards.
  * The list is null-terminated by an entry with manuf[0] == 0. */
@@ -66,12 +68,26 @@ typedef struct {
     uint8_t        medium;
     uint8_t        ci;
     uint32_t       id;        /* link-header A field, little-endian       */
+    /* The data after the CI byte and its TPL header (if any): the DIF/VIF
+     * records for an OMS CI, the manufacturer layout otherwise. */
     const uint8_t* apdu;
     size_t         apdu_len;
+    /* The TPL header that `ci` carries (AccessNo, Status, CW, after the
+     * TPL address for a long header), right before `apdu`; NULL / 0 when
+     * the CI has none. For drivers whose layout reads those bytes. */
+    const uint8_t* tpl;
+    size_t         tpl_len;
     /* The 6 A-field bytes as received (WmbusLinkFrame.a_raw), or NULL.
      * Differs from id/version/medium only for re-read Diehl frames. */
     const uint8_t* a_raw;
 } WmbusDecodeCtx;
+
+/* Fill `ctx` for the data that follows CI byte `ci` (`data`, `len`
+ * bytes; the link's own `apdu`, or the payload inside an ELL) of the
+ * frame `link`: (M, V, T), ID and A field from `link`, and the TPL
+ * header of `ci` split off into `tpl` so `apdu` starts at the records. */
+void wmbus_engine_ctx_init(WmbusDecodeCtx* ctx, const WmbusLinkFrame* link,
+                           uint8_t ci, const uint8_t* data, size_t len);
 
 typedef size_t (*WmbusDecodeExFn)(const WmbusDecodeCtx* ctx,
                                   char* out, size_t cap);
