@@ -7,6 +7,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.11.0] — 2026-12-21
+
 ### Added
 - 31 more meter versions from wmbusmeters are recognised by name: Qundis
   Q-Water, Q-Heat and Q-Smoke (also with the LSE code), Kamstrup MULTICAL,
@@ -366,7 +368,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - SD logging of raw + parsed telegrams for offline analysis.
 - Custom canvas views for the meter list and per-meter detail page.
 
-[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.10.0...HEAD
+[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.11.0...HEAD
+[1.11.0]: https://github.com/navysuntum/wmbuster/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/navysuntum/wmbuster/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/navysuntum/wmbuster/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/navysuntum/wmbuster/compare/v1.7.0...v1.8.0

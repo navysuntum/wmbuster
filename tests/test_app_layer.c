@@ -29,6 +29,22 @@ static void test_datetime(void) {
     check("type I datetime with seconds",
           strstr(out, "DateTime  2025-11-09 15:27:40\n") != NULL);
 
+    /* Whole APDU of wmbusmeters drivers/src/joyh100.xmq test 2 (JOY,0C,08),
+     * decrypted with that test's published key: type I DateTime as plain
+     * DIF 06 (no DIFE, storage 0), year 26 split over day and month bytes.
+     * Upstream: meter_datetime 2026-08-10 12:06:42, flow 28.86 C. */
+    static const uint8_t joyh100[] = {
+        0x06, 0x6D, 0x2A, 0x06, 0x0C, 0x4A, 0x38, 0x00, 0x0B, 0x6E, 0x00, 0x00,
+        0x00, 0x42, 0x6C, 0x21, 0x31, 0x4B, 0x6E, 0x00, 0x00, 0x00, 0x0A, 0x59,
+        0x86, 0x28, 0x0A, 0x5D, 0x99, 0x28, 0x82, 0x01, 0x6C, 0x00, 0x00, 0xC2,
+        0x01, 0x6C, 0x00, 0x00, 0x81, 0x02, 0xFD, 0x17, 0x00, 0x2F,
+    };
+    render(joyh100, sizeof(joyh100), out, sizeof(out));
+    check("joyh100 type I datetime",
+          strstr(out, "DateTime  2026-08-10 12:06:42\n") != NULL);
+    check("joyh100 records after the datetime",
+          strstr(out, "FlowTemp  28.86 C\n") != NULL);
+
     /* VIF 0x6D, 4 bytes ("type F"): record from wmbusmeters
      * drivers/src/hcae2.xmq (T1Short), meter_datetime 2026-05-05 20:36. */
     static const uint8_t type_f[] = { 0x04, 0x6D, 0x24, 0x34, 0x45, 0x35 };
