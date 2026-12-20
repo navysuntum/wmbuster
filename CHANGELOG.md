@@ -15,9 +15,19 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - `scripts/gen_registry_vectors.py --mvt` prints the wmbusmeters MVT rows
   our drivers miss, ready to paste; `--unmapped` lists the wmbusmeters
   drivers not ported yet.
+- 18 more wmbusmeters drivers are recognised by name: Actis Link water,
+  Baylan heat, Develco and Sanxing electricity, Ebeco 500 thermostat, Hager
+  smoke detector, IOmeter and XEEny electricity readers, Itron eHCA, Janz
+  eRegister water, Joy H100 HCA, Metrona and Telmetric HCAs, pikkerton
+  thermometer and voltmeter, Integra Topas ESKR 2 water, Deltamess Trinnity
+  heat; Apator Ultrimis also with version 0x20.
 
 ### Fixed
 - Zenner C5-ISF meters with medium 0x07 (ZRI,88,07) were shown as Minomess water.
+- Six meters were shown under another meter's name and now have their own:
+  Brunata water (was Waterstar M), Zenner IUWS (was Minomess), Elvaco CMa10w
+  and CMa12w (were ELV/eQ-3 sensor), Relay PadPuls M2 (was Relay gateway) and
+  the Kaden / Ecomess type 07 water meter (was VIPA Kaden HCA or Picoflux).
 
 ## [1.10.0] — 2026-12-20
 

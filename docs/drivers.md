@@ -19,19 +19,22 @@ src/drivers/
     ├── diehl/          Hydrus, Sharky, Aerius, IZAR
     ├── kamstrup/       MULTICAL, MULTICAL 21 / flowIQ, OmniPower, Kampress
     ├── sensus/         iPERL, PolluCom F, Spanner-Pollux
-    ├── itron/          BM+M, Cyble, heat, gas
+    ├── itron/          BM+M, Cyble, heat, gas, eHCA
     ├── apator/         amiplus, 162/172, 08, ELF, OP-041A, Ultrimis, Aquastream, NA-1, HCA
     ├── engelmann/      Sensostar, Waterstar, HCA-E2, Hydroclima, DWZ Waterstar M
-    ├── zenner/         Minomess, C5-ISF, CalToSe HCA, B.One
+    ├── zenner/         Minomess, IUWS, C5-ISF, CalToSe HCA, B.One
     ├── bmeters/        HYDRODIGIT, IWM-TX5, Hydrocal, Hydroclima, RFM-AMB
     ├── elster/         gas / water / heat
     ├── sontex/         868 HCA, Supercal, Supercom 587, RFM-TX1
-    ├── aquametro/      Topas ESKR, CALEC heat
+    ├── aquametro/      Topas ESKR, CALEC heat, Integra Topas ESKR 2
     ├── maddalena/      water, Microclima, EVO868
     ├── landis_gyr/     Ultraheat, L+S water, Q-Heat 5
-    ├── electricity/    ABB, EBZ, EMH, EasyMeter, Gavazzi, Schneider, IME, …
-    ├── sensors/        Lansen, Weptech Munia, ELV/eQ-3, EI smoke
-    └── misc/           long-tail vendors (GWF water, BFW 240-Radio, …)
+    ├── electricity/    ABB, EBZ, EMH, EasyMeter, Gavazzi, Schneider, IME, Develco,
+    │                   Sanxing, IOmeter / XEEny readers, …
+    ├── sensors/        Lansen, Weptech Munia, ELV/eQ-3, Elvaco CMa10w/12w,
+    │                   pikkerton, EI and Hager smoke
+    └── misc/           long-tail vendors (GWF water, BFW 240-Radio, Kaden water,
+                        Relay PadPuls M2, Metrona HCA, …)
 ```
 
 The engine has no geographic assumptions; drivers for other regions would go
@@ -68,6 +71,10 @@ driver they belong to, flags rows that an earlier registry entry claims
 (`CHECK LAYOUT`): those need the byte layout checked first. `--unmapped`
 lists the upstream drivers we don't port yet. Frames whose CI 0x72 header names another (M,V,T) than the
 link header are left out: the registry matches on the link header only.
+A driver whose upstream detection uses that inner header needs the link-header
+row added by hand, as `padpulsm2` (REL,50,37) does; where the link header names
+a different vendor's radio module (`pipersberggas`: ELS or ITU), there is no
+row to add, so the driver stays unported.
 
 ## Manufacturer notes
 

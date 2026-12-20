@@ -7,6 +7,7 @@
 #include "../src/drivers/engine/driver.h"
 
 extern const WmbusDriver wmbus_drv_abb_b23;
+extern const WmbusDriver wmbus_drv_actislink;
 extern const WmbusDriver wmbus_drv_apator_08;
 extern const WmbusDriver wmbus_drv_apator_162;
 extern const WmbusDriver wmbus_drv_apator_172;
@@ -16,20 +17,27 @@ extern const WmbusDriver wmbus_drv_apator_elf;
 extern const WmbusDriver wmbus_drv_apator_hca;
 extern const WmbusDriver wmbus_drv_apator_na1;
 extern const WmbusDriver wmbus_drv_apator_op041a;
+extern const WmbusDriver wmbus_drv_apator_ultrimis;
 extern const WmbusDriver wmbus_drv_aquametro_topas;
 extern const WmbusDriver wmbus_drv_aventies;
 extern const WmbusDriver wmbus_drv_axis;
+extern const WmbusDriver wmbus_drv_baylanheat;
 extern const WmbusDriver wmbus_drv_bfw_radio;
 extern const WmbusDriver wmbus_drv_bm_hydrocalm3;
 extern const WmbusDriver wmbus_drv_bm_hydrocalm4;
 extern const WmbusDriver wmbus_drv_bm_iwmtx5;
 extern const WmbusDriver wmbus_drv_bm_rfmamb;
 extern const WmbusDriver wmbus_drv_bmeters_hydrodigit;
+extern const WmbusDriver wmbus_drv_brunatawm;
+extern const WmbusDriver wmbus_drv_cma10w;
+extern const WmbusDriver wmbus_drv_cma12w;
+extern const WmbusDriver wmbus_drv_develco;
 extern const WmbusDriver wmbus_drv_diehl_aerius;
 extern const WmbusDriver wmbus_drv_diehl_hydrus;
 extern const WmbusDriver wmbus_drv_diehl_izar;
 extern const WmbusDriver wmbus_drv_diehl_sharky;
 extern const WmbusDriver wmbus_drv_diehl_water;
+extern const WmbusDriver wmbus_drv_ebeco500;
 extern const WmbusDriver wmbus_drv_ei6500;
 extern const WmbusDriver wmbus_drv_elr;
 extern const WmbusDriver wmbus_drv_elvsense;
@@ -43,10 +51,16 @@ extern const WmbusDriver wmbus_drv_eurisii;
 extern const WmbusDriver wmbus_drv_fiotech;
 extern const WmbusDriver wmbus_drv_gransystems;
 extern const WmbusDriver wmbus_drv_gwf_water;
+extern const WmbusDriver wmbus_drv_hagersmoke;
+extern const WmbusDriver wmbus_drv_iometer;
 extern const WmbusDriver wmbus_drv_ista_hca;
 extern const WmbusDriver wmbus_drv_itron_gas;
+extern const WmbusDriver wmbus_drv_itron_hca;
 extern const WmbusDriver wmbus_drv_itron_heat;
 extern const WmbusDriver wmbus_drv_itron_water;
+extern const WmbusDriver wmbus_drv_janzeregister;
+extern const WmbusDriver wmbus_drv_joyh100;
+extern const WmbusDriver wmbus_drv_kadenwater;
 extern const WmbusDriver wmbus_drv_kamstrup_kampress;
 extern const WmbusDriver wmbus_drv_kamstrup_multical;
 extern const WmbusDriver wmbus_drv_kamstrup_multical21;
@@ -61,13 +75,17 @@ extern const WmbusDriver wmbus_drv_lse_water;
 extern const WmbusDriver wmbus_drv_maddalena_evo868;
 extern const WmbusDriver wmbus_drv_maddalena_microclima;
 extern const WmbusDriver wmbus_drv_maddalena_water;
+extern const WmbusDriver wmbus_drv_metrona_hca;
 extern const WmbusDriver wmbus_drv_munia;
 extern const WmbusDriver wmbus_drv_picoflux;
+extern const WmbusDriver wmbus_drv_piktemp;
+extern const WmbusDriver wmbus_drv_pikvolt;
 extern const WmbusDriver wmbus_drv_qheat5;
 extern const WmbusDriver wmbus_drv_qundis_hca;
 extern const WmbusDriver wmbus_drv_qundis_heat;
 extern const WmbusDriver wmbus_drv_qundis_smoke;
 extern const WmbusDriver wmbus_drv_qundis_water;
+extern const WmbusDriver wmbus_drv_sanxing;
 extern const WmbusDriver wmbus_drv_sensus_iperl;
 extern const WmbusDriver wmbus_drv_sensus_pollucom;
 extern const WmbusDriver wmbus_drv_sontex_868;
@@ -81,14 +99,18 @@ extern const WmbusDriver wmbus_drv_techem_mkradio3a;
 extern const WmbusDriver wmbus_drv_techem_mkradio4;
 extern const WmbusDriver wmbus_drv_techem_smoke;
 extern const WmbusDriver wmbus_drv_techem_vario;
+extern const WmbusDriver wmbus_drv_topaseskr2;
+extern const WmbusDriver wmbus_drv_trinnityheat;
 extern const WmbusDriver wmbus_drv_unismart;
 extern const WmbusDriver wmbus_drv_vipa_kaden;
 extern const WmbusDriver wmbus_drv_waterstarm;
 extern const WmbusDriver wmbus_drv_watertech;
 extern const WmbusDriver wmbus_drv_weh;
+extern const WmbusDriver wmbus_drv_xeeny;
 extern const WmbusDriver wmbus_drv_zenner0b;
 extern const WmbusDriver wmbus_drv_zenner_c5isf;
 extern const WmbusDriver wmbus_drv_zenner_hca;
+extern const WmbusDriver wmbus_drv_zenner_uiws;
 
 typedef struct {
     const char*        name;
@@ -106,6 +128,10 @@ static const RegistryVector k_registry_vectors[] = {
      "00000000000000000DFD8E0007302E38322E31420DFFAA000B3030312D313131"
      "203332421F"
      , &wmbus_drv_abb_b23, NULL},
+    /* ALK,04,07 */
+    {"actislink/GURKA",
+     "1E468B050100000004077A01001002BBD1EAFD0222F871CB70DA16C78AE098"
+     , &wmbus_drv_actislink, NULL},
     /* DME,30,03 */
     {"aerius/aerius_gas",
      "2E44A5119870659930037A060020052F2F0C933E842784060A3B00000A5A5901"
@@ -185,11 +211,20 @@ static const RegistryVector k_registry_vectors[] = {
      "EB42D4D891622139F2952F9D12A20088DFA4CF8123871123EE1F6C1DCEA41487"
      "9DDB4E05E508F1826D7EFBA6964DF804C9261EA23BBF03"
      , &wmbus_drv_aventies, NULL},
+    /* BYL,40,04 */
+    {"baylanheat/Heat",
+     "15442C0B8422070040047A500000000506479452462F"
+     , &wmbus_drv_baylanheat, NULL},
     /* BFW,02,08 */
     {"bfw240radio/bfw",
      "3644D7088877700002087ADBC000002F2F9E1F03C10388152A00000000000000"
      "000000000000000204000404000EE2020AC1321D280221"
      , &wmbus_drv_bfw_radio, NULL},
+    /* DWZ,01,06 */
+    {"brunatawm/X",
+     "3E44FA128771112101067ABA0020252F2F041377E50000026C5036426C3F3C44"
+     "137AB900002F2F2F2F2F2F2F2F2F2F0F800C000109003DBF0100209A31414D"
+     , &wmbus_drv_brunatawm, NULL},
     /* ZRI,88,0D */
     {"c5isf/Heat",
      "E544496A55554455880D7A320200002F2F04060000000004130000000002FD17"
@@ -213,6 +248,23 @@ static const RegistryVector k_registry_vectors[] = {
      "3083B455065E03DE9B7878C8B3BB063637EA5693160E831CC3D4E0470FABBCD4"
      "FEDB09D289A0025CA7960D5C7B8064B1093037E7A0A57908EDB554D17AD587"
      , &wmbus_drv_zenner_hca, NULL},
+    /* ELV,03,1B */
+    {"cma10w/Room",
+     "6044961538551061031B7A4F0000202F2F026564094265300982016541092265"
+     "71011265EC09626571015265710A02FB1A470242FB1A47028201FB1A370222FB"
+     "1A190212FB1AB70362FB1A0D0252FB1AB70302FD1B60430DFD0F05332E302E34"
+     "0F"
+     , &wmbus_drv_cma10w, NULL},
+    /* ELV,20,1B */
+    {"cma12w/Tempo",
+     "2744961566666666201B7AF90000202F2F02651E094265180902FD1B30030DFD"
+     "0F05302E302E340F"
+     , &wmbus_drv_cma12w, NULL},
+    /* ELV,1F,1B */
+    {"cma12w/Tempo2",
+     "27449615023900681F1B7AC50000202F2F02651E094265210902FD1B30420DFD"
+     "0F05352E302E330F"
+     , &wmbus_drv_cma12w, NULL},
     /* TCH,45,43 */
     {"compact5/Heating",
      "36446850626262624543A1009F2777010060780000000A000000000000000000"
@@ -229,6 +281,11 @@ static const RegistryVector k_registry_vectors[] = {
      "000C943A734142000C943C000000000B3C0200004C943A25634100426CE12103"
      "FD971C010000"
      , &wmbus_drv_itron_gas, NULL},
+    /* DEV,03,02 */
+    {"develco/Elen",
+     "3E44B6103218389003027A970030052F2F066D46110D4438400C78321838900E"
+     "035363160000000E833C9907190000000B2B0000000BAB3C1005002F2F2F2F"
+     , &wmbus_drv_develco, NULL},
     /* DME,63,07 */
     {"dme173/dwater",
      "5344A5113322332263078C0085900F002C256C1601004BB24778D6AC091E7ADF"
@@ -239,6 +296,11 @@ static const RegistryVector k_registry_vectors[] = {
     {"dme_07/DigiWasser",
      "1E44A511909192937B077A9F0010052F2F04130347030002FD1700002F2F2F"
      , &wmbus_drv_diehl_water, NULL},
+    /* EBE,01,02 */
+    {"ebeco500/Golvvarme",
+     "31444514E301000001028C20807A2E002025E25DEA4F2BC8EC94920260443A95"
+     "C2BF3856E3E380E889CC8233CA5D9771F289"
+     , &wmbus_drv_ebeco500, NULL},
     /* EMH,02,02 */
     {"ehzp/Elen3",
      "5344A8159955995502028C201D900F002C250C390000ED176BBBB1591ADB7A1D"
@@ -387,6 +449,12 @@ static const RegistryVector k_registry_vectors[] = {
      "3144E61E31102220010E8C04F47ABE0420452F2F037410000004133E00000044"
      "13FFFFFFFF426CFFFF0F0120012F2F2F2F2F"
      , &wmbus_drv_gwf_water, NULL},
+    /* HAG,18,1A */
+    {"hagersmoke/Smoke",
+     "4344272055202051181A8C2054900F002C2555A9010028870A79729900A27A54"
+     "002007102F2F066D281B0F293B000F020F1055202051000006000000002F2F2F"
+     "2F2F2F2F"
+     , &wmbus_drv_hagersmoke, NULL},
     /* EFE,31,08 */
     {"hcae2/T1Short",
      "2D46C5141731425431087A0A0B00002F2F046D24344535036E000000426C5E34"
@@ -464,6 +532,12 @@ static const RegistryVector k_registry_vectors[] = {
     {"hydrus/HydrusIzarRS",
      "1E4424238B07797389607A8F00107D041312170100426CBF23441344100100"
      , &wmbus_drv_diehl_hydrus, NULL},
+    /* IOM,01,37 */
+    {"iometer/Electricity",
+     "4144ED251712000001378CE0957A170030A52F2F046D1E01010101FD090202FD"
+     "0A5A1401FD0C010CFD0B253243010401C0D7E42301FD17002F2F2F2F2F2F2F2F"
+     "2F2F"
+     , &wmbus_drv_iometer, NULL},
     /* SEN,68,07 */
     {"iperl/MoreWater",
      "1E44AE4C9956341268077A360010002F2F0413181E0000023B00002F2F2F2F"
@@ -496,6 +570,11 @@ static const RegistryVector k_registry_vectors[] = {
      "384497265909312000077A930000A0041360B50100066D101295F427004413AC"
      "570100426CDF2C047F0000060C027F6C2A0E79000000000000"
      , &wmbus_drv_itron_water, NULL},
+    /* ITW,00,08 */
+    {"itronhca/Room",
+     "2C4497262532202300087AB00000A00B6E000000066D032B0C183A004B6E2701"
+     "00426C1E36067F2C008F290706"
+     , &wmbus_drv_itron_hca, NULL},
     /* ITW,00,04 */
     {"itronheat/Heat",
      "444497268504342300047AD00030A52F2F04062C0100000C1429270000066D2D"
@@ -533,12 +612,54 @@ static const RegistryVector k_registry_vectors[] = {
     {"izarv2/IzarWater3",
      "1944A511780779194820A121170013355F8EDB2D03C6912B1E37"
      , &wmbus_drv_diehl_izar, NULL},
+    /* JGF,10,07 */
+    {"janzeregister/Janz",
+     "2E44E6289999999910077A380020252F2F041335000000046D3B0B503B04FD17"
+     "00000000441300000000426C01012F"
+     , &wmbus_drv_janzeregister, NULL},
+    /* JOY,0B,08 */
+    {"joyh100/MyHCA",
+     "8E44F9A9112233440B087A020080252B2E855912AEFBBD4AD91B8FC0FEA6C2E4"
+     "D28AE2C87523D2AEFB7F67F953E419C9696C1B91BE82607C289D8952B2377EC1"
+     "58BF46AE9DF4A9FD0D593EE8FD0DDCC8C58F5EFC4F88AB70D5FD65DCB1375E04"
+     "1748595AB514DD4710D26EC4E71F9669AF1A9F481279257B85A70659EE0ADEE9"
+     "00910622BBFF4DBF2B4B652BEF8DB3"
+     , &wmbus_drv_joyh100, NULL},
+    /* JOY,0C,08 */
+    {"joyh100/MyHCA",
+     "3E44F9A9656379910C087A71003025E52E9375D18368E6F3FA74B2B5F3ECFE9F"
+     "7994EA68ED09ABFDC77E99CA82CEEE7D8A7A69DB3A26773DDF6C1196F3F743"
+     , &wmbus_drv_joyh100, NULL},
+    /* JOY,0D,08 */
+    {"joyh100/MyHCA",
+     "3E44F9A9092584910D087AFD00302546EE195724F92551319714718BBF843979"
+     "8DEF4753D35D48897C719AF85DF48AD6267B15565AE1298D8B300A11D2A727"
+     , &wmbus_drv_joyh100, NULL},
     /* VIP,1E,08 */
     {"kaden/KadenD10",
      "4E443059040680231E087AC40040050E6AA476257C0C3ADAE8277EDC999B39B3"
      "8222FCB387A91E94CB6ED47CEEC6470F5F686F89A8574415FA262BD43C88F7F1"
      "53CE3C66E8E44DA338A06C62AB21B1"
      , &wmbus_drv_vipa_kaden, NULL},
+    /* KDN,01,07 */
+    {"kadenwater/MyWater",
+     "4E448E2C1782221901077AB5004005339341AB7927F9337CD2175B2F0D121D9A"
+     "56CBF3FCFCBF0D8CA57D0C6741A03A666D99467924A6DBF4DE305960917AFDE7"
+     "29AC19D62A789DCE1C66A323CC29CD"
+     , &wmbus_drv_kadenwater, NULL},
+    /* VIP,01,07 */
+    {"kadenwater/MyWater",
+     "4E4430590010221901077A71004005F8C0D59E1536F306FFCD58075FDA84B6F2"
+     "1FC0F33DF92C8CF5FCAB599BD1FE73B0DB2E5D9E6D8A2E3363D67DB2CDAF16C2"
+     "6D57886B70EE0F77FC116753809BB5"
+     , &wmbus_drv_kadenwater, NULL},
+    /* ECM,01,07 */
+    {"kadenwater/MyWater",
+     "7E446D147856341201077A0D007005C927EE43F1102BA4944B43501E2368A0F1"
+     "8A01C1B0D0EF02E69B4451A208EE5BE8C419577228B50D39EF0AC642349B2E91"
+     "B01EC233116FB7FB643E83D78DC039296BF261F23600D9A68ADA548AAC1945AC"
+     "8F9F7FBE3B7DB1C37D3C35DC34BC97BCB9586D5F292C8D53E20C0D2CCF2DDE"
+     , &wmbus_drv_kadenwater, NULL},
     /* KAM,30,04 */
     {"kamheat/MyHeater",
      "2E442D2C6767676730048D2039D1684020BCDB7803062C000043060000000314"
@@ -652,6 +773,11 @@ static const RegistryVector k_registry_vectors[] = {
      "2E4424341229032504077A7C0020252F2F0413122A0000046D128D3A3804FD17"
      "00000000441300000000426C01012F"
      , &wmbus_drv_maddalena_water, NULL},
+    /* MWU,02,08 */
+    {"metronahca/MO",
+     "3E44F5362814380002087A430020252F2F046E3C030000026C5C38426C3F3C44"
+     "6E080300002F2F2F2F2F2F2F2F2F2F0F800C000109003DBF0100209A1E0603"
+     , &wmbus_drv_metrona_hca, NULL},
     /* MAD,00,04 */
     {"microclima/Heat",
      "494424343124579300047A5A0000202F2F046D2720B62C04060D07000001FD17"
@@ -718,6 +844,14 @@ static const RegistryVector k_registry_vectors[] = {
      "3E67B5D80816A253DB655D4354B1A06C1FB7BAE99E0FA322BFF37A05FD651C5E"
      "3C09968AE4DF0D8D911FEE33EF31B9"
      , &wmbus_drv_picoflux, NULL},
+    /* PIK,11,1F */
+    {"piktemp/Temp",
+     "1B442B41DCAF2238111F7A8F000000025ADA00025ED90002FD46A80D"
+     , &wmbus_drv_piktemp, NULL},
+    /* PIK,11,1E */
+    {"pikvolt/Volt",
+     "1D442B41875B8535111E7AED00000002FD46010002FD46010002FD46300E"
+     , &wmbus_drv_pikvolt, NULL},
     /* SEN,1D,04 */
     {"pollucomf/Heat",
      "5E44AE4C395417141D047A9F0050252F2F046D2D32D92C0223B7010406000000"
@@ -851,6 +985,12 @@ static const RegistryVector k_registry_vectors[] = {
      "03208047004A4800E73C00193E00453F003E4000E64000E74100F44200014400"
      "1545005B460000"
      , &wmbus_drv_sontex_rfmtx1, NULL},
+    /* KPL,01,02 */
+    {"sanxing/MyElectricity7",
+     "5E440CAE4433221101027A01005005C86FBE60C581F909A1C76C4ADB96896111"
+     "C7629254158644F874083D105C737F6F56812CE5E4F9B60CDFBE01CDB2A76E38"
+     "FA17D0EF61F683FE189A57BF35D23C7B8631F22FB5DD64E41ACAC3DF2476A0"
+     , &wmbus_drv_sanxing, NULL},
     /* EFE,00,04 */
     {"sensostar/WMZ",
      "A444C5146025750200047AC20000202F2F046D2E26C62A040643160000041310"
@@ -939,22 +1079,60 @@ static const RegistryVector k_registry_vectors[] = {
      "018C4079629885238310FD3100000082106C01018110FD610002FD66020002FD"
      "170000"
      , &wmbus_drv_sontex_supercom, NULL},
+    /* MWU,12,08 */
+    {"telmetricsmart/MyTelmetric",
+     "5344F5360304190312088C2044900F002C2538D00000C4F446C57BAF64167A39"
+     "002007102F2F046E3F010000026C493A426C3F3C446EB90000000266C4002F2F"
+     "2F2F2F2F0F800C000109001019DD0008011F080A"
+     , &wmbus_drv_metrona_hca, NULL},
     /* AMT,F1,07 */
     {"topaseskr/Witer",
      "4E44B40512345678F1077A310040052F2F01FD08040C13991848004C13594235"
      "00CC101300000000CC201359423500426C7F2C0B3B00000002FD74DA10025AD3"
      "00C4016D3B179F27CC011387124600"
      , &wmbus_drv_aquametro_topas, NULL},
+    /* IMT,F2,07 */
+    {"topaseskr2/W",
+     "3E44B42566574788F2077A6F0030052F2F0C138150020004FD170000000002FD"
+     "74AD150A5A1001426C3F3C4C130002000084046D3B375C328C041388380100"
+     , &wmbus_drv_topaseskr2, NULL},
+    /* TNT,00,04 */
+    {"trinnityheat/Trinnity",
+     "A944D4512005475500047A850090252F2F046D1A2B4B39040600000000041319"
+     "00000001FD1700426C3F3C440600000000840106000000008402060000000084"
+     "0306000000008404060000000084050600000000840606000000008407060000"
+     "00008408060000000084090600000000840A0600000000840B0600000000840C"
+     "0600000000840D0600000000840E0600000000840F06000000002F2F2F2F2F03"
+     "FD0C05010002FD0B2111"
+     , &wmbus_drv_trinnityheat, NULL},
     /* TCH,76,F0 */
     {"tsd2/Smokey",
      "294468506935639176F0A0009F2782290060822900000401D6311AF93E1BF93E"
      "008DC3009ED4000FE500"
      , &wmbus_drv_techem_smoke, NULL},
+    /* ZRI,99,07 */
+    {"uiws/ZW",
+     "6E44496A6407336199077A361260252F2F046D22484136041301000000441300"
+     "000080820F6C4136840F13010000008D0F93132E34FE00000000000000800000"
+     "0080000000800000008000000080000000800000008000000080000000800000"
+     "008002FD1728000259340702656C07"
+     , &wmbus_drv_zenner_uiws, NULL},
     /* LUG,04,04 */
     {"ultraheat/MyUltra2",
      "3B44A7320556637104047AFA2000202F2F0C06774202000C14399956000B2D02"
      "00F00B3B3018000A5A51030A5E520302FD170000066D0C080AF42500"
      , &wmbus_drv_lg_ultraheat, NULL},
+    /* APA,01,16 */
+    {"ultrimisv2/Water",
+     "2E4401069897969501167A4B0320052F2F0413320C000003FD17000000441321"
+     "09000004933C000000002F2F2F2F2F"
+     , &wmbus_drv_apator_ultrimis, NULL},
+    /* APA,20,16 */
+    {"ultrimisv2/WW",
+     "434401069217298020168C00B3900F002C252471316AA947CD928D1D6C377AC5"
+     "002007102F2F0413A001000003FD171400084413F500000004933C000000002F"
+     "2F2F2F2F"
+     , &wmbus_drv_apator_ultrimis, NULL},
     /* AMX,01,03 */
     {"unismart/GasMeter",
      "6044B8059430040001037A1D005085E2B670BCF1A5C87E0C1A51DA18924EF984"
@@ -1022,6 +1200,12 @@ static const RegistryVector k_registry_vectors[] = {
      "2C73FED001001203000303006602008F0200230200DE01009A01003802002802"
      "008E0200C90200480200C702002F2F426C1E3B"
      , &wmbus_drv_weh, NULL},
+    /* XEE,02,37 */
+    {"xeeny/XEEny",
+     "4344A5601900000002378C2080900F002C25265B0000F1D5D79FDD106B1B7A80"
+     "20200710671E3B8F9E1767A5D00A8105A70B6E713488867AE3963AA200536119"
+     "DEBF3C7B"
+     , &wmbus_drv_xeeny, NULL},
     /* ZRI,0B,16 */
     {"zenner0b/TestWater",
      "1E44496A677308500B167AD80010252F2F0F0000000080BF1B0000A6420000"

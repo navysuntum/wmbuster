@@ -4,7 +4,8 @@
  * to the meter list and detail view.
  *
  * wmbusmeters: drivers/src/{abbb23,ebzwmbe,ehzp,em24,esyswm,
- *   gransystems,iem3000,ime,nemo,nzr,eltako}.xmq. */
+ *   gransystems,iem3000,ime,nemo,nzr,eltako,develco,ebeco500,
+ *   sanxing,iometer,xeeny}.xmq. */
 
 #include "../../engine/driver.h"
 
@@ -110,4 +111,57 @@ static const WmbusMVT k_mvt_gss[] = {
 const WmbusDriver wmbus_drv_gransystems = {
     .id = "gransystems", .title = "Gran-Systems elec",
     .mvt = k_mvt_gss, .decode = NULL,
+};
+
+/* Develco electricity meter (develco.xmq) */
+static const WmbusMVT k_mvt_develco[] = {
+    {"DEV", 0x03, 0x02},
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_develco = {
+    .id = "develco", .title = "Develco electricity",
+    .mvt = k_mvt_develco, .decode = NULL,
+};
+
+/* Ebeco EB-Therm 500 floor heating thermostat (ebeco500.xmq) */
+static const WmbusMVT k_mvt_ebeco500[] = {
+    {"EBE", 0x01, 0x02},
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_ebeco500 = {
+    .id = "ebeco500", .title = "Ebeco 500 thermostat",
+    .mvt = k_mvt_ebeco500, .decode = NULL,
+};
+
+/* Sanxing electricity meter (sanxing.xmq). Its cleartext has no 2F2F
+ * marker, so our decrypt check rejects it: the title is what we add. */
+static const WmbusMVT k_mvt_sanxing[] = {
+    {"KPL", 0x01, 0x02},
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_sanxing = {
+    .id = "sanxing", .title = "Sanxing electricity",
+    .mvt = k_mvt_sanxing, .decode = NULL,
+};
+
+/* IOmeter optical reader on an electricity meter (iometer.xmq) */
+static const WmbusMVT k_mvt_iometer[] = {
+    {"IOM", 0x01, 0x37},
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_iometer = {
+    .id = "iometer", .title = "IOmeter elec reader",
+    .mvt = k_mvt_iometer, .decode = NULL,
+};
+
+/* XEE Technology XEEny optical reader on an electricity meter
+ * (xeeny.xmq). Detected on the link header: the application layer
+ * is always the XEEny's, whichever meter is behind it. */
+static const WmbusMVT k_mvt_xeeny[] = {
+    {"XEE", 0x02, 0x37},
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_xeeny = {
+    .id = "xeeny", .title = "XEEny elec reader",
+    .mvt = k_mvt_xeeny, .decode = NULL,
 };

@@ -55,6 +55,7 @@ extern const WmbusDriver wmbus_drv_sensus_spx;
 extern const WmbusDriver wmbus_drv_itron_water;
 extern const WmbusDriver wmbus_drv_itron_heat;
 extern const WmbusDriver wmbus_drv_itron_gas;
+extern const WmbusDriver wmbus_drv_itron_hca;
 
 extern const WmbusDriver wmbus_drv_apator_amiplus;
 extern const WmbusDriver wmbus_drv_apator_162;
@@ -75,8 +76,10 @@ extern const WmbusDriver wmbus_drv_engelmann_sensostar;
 extern const WmbusDriver wmbus_drv_engelmann_faw;
 extern const WmbusDriver wmbus_drv_engelmann_hcae2;
 extern const WmbusDriver wmbus_drv_waterstarm;
+extern const WmbusDriver wmbus_drv_brunatawm;
 
 extern const WmbusDriver wmbus_drv_zenner_minomess;
+extern const WmbusDriver wmbus_drv_zenner_uiws;
 extern const WmbusDriver wmbus_drv_zenner_c5isf;
 extern const WmbusDriver wmbus_drv_zenner_hca;
 
@@ -94,6 +97,7 @@ extern const WmbusDriver wmbus_drv_sontex_supercom;
 
 extern const WmbusDriver wmbus_drv_aquametro_topas;
 extern const WmbusDriver wmbus_drv_aquametro_calec;
+extern const WmbusDriver wmbus_drv_topaseskr2;
 
 extern const WmbusDriver wmbus_drv_maddalena_water;
 extern const WmbusDriver wmbus_drv_maddalena_microclima;
@@ -113,6 +117,11 @@ extern const WmbusDriver wmbus_drv_iem3000;
 extern const WmbusDriver wmbus_drv_ime;
 extern const WmbusDriver wmbus_drv_eltako;
 extern const WmbusDriver wmbus_drv_gransystems;
+extern const WmbusDriver wmbus_drv_develco;
+extern const WmbusDriver wmbus_drv_ebeco500;
+extern const WmbusDriver wmbus_drv_sanxing;
+extern const WmbusDriver wmbus_drv_iometer;
+extern const WmbusDriver wmbus_drv_xeeny;
 
 extern const WmbusDriver wmbus_drv_lansendw;
 extern const WmbusDriver wmbus_drv_lansenth;
@@ -123,6 +132,11 @@ extern const WmbusDriver wmbus_drv_munia;
 extern const WmbusDriver wmbus_drv_piigth;
 extern const WmbusDriver wmbus_drv_elvsense;
 extern const WmbusDriver wmbus_drv_ei6500;
+extern const WmbusDriver wmbus_drv_cma10w;
+extern const WmbusDriver wmbus_drv_cma12w;
+extern const WmbusDriver wmbus_drv_piktemp;
+extern const WmbusDriver wmbus_drv_pikvolt;
+extern const WmbusDriver wmbus_drv_hagersmoke;
 
 extern const WmbusDriver wmbus_drv_aventies;
 extern const WmbusDriver wmbus_drv_unismart;
@@ -140,6 +154,14 @@ extern const WmbusDriver wmbus_drv_fiotech;
 extern const WmbusDriver wmbus_drv_sappel;
 extern const WmbusDriver wmbus_drv_hydrometer;
 extern const WmbusDriver wmbus_drv_bfw_radio;
+extern const WmbusDriver wmbus_drv_padpulsm2;
+extern const WmbusDriver wmbus_drv_kadenwater;
+extern const WmbusDriver wmbus_drv_actislink;
+extern const WmbusDriver wmbus_drv_baylanheat;
+extern const WmbusDriver wmbus_drv_janzeregister;
+extern const WmbusDriver wmbus_drv_joyh100;
+extern const WmbusDriver wmbus_drv_metrona_hca;
+extern const WmbusDriver wmbus_drv_trinnityheat;
 
 const WmbusDriver* const wmbus_engine_registry[] = {
     /* --- Compact-frame, manufacturer-specific (highest priority) --- */
@@ -191,6 +213,7 @@ const WmbusDriver* const wmbus_engine_registry[] = {
     &wmbus_drv_itron_water,
     &wmbus_drv_itron_heat,
     &wmbus_drv_itron_gas,
+    &wmbus_drv_itron_hca,
 
     /* Apator family (incl. amiplus, NES, DEV electric rebadges) */
     &wmbus_drv_apator_amiplus,
@@ -211,12 +234,14 @@ const WmbusDriver* const wmbus_engine_registry[] = {
 
     /* Engelmann */
     &wmbus_drv_engelmann_sensostar,
+    &wmbus_drv_brunatawm,              /* DWZ,01,06 before waterstarm DWZ,*,* */
     &wmbus_drv_waterstarm,             /* EFE,03/70,07 before EFE,*,07 */
     &wmbus_drv_engelmann_faw,
     &wmbus_drv_engelmann_hcae2,
 
     /* Zenner / ZRI */
     &wmbus_drv_zenner_c5isf,           /* ZRI,88,07 before minomess ZRI,*,07 */
+    &wmbus_drv_zenner_uiws,            /* ZRI,99,07 before minomess ZRI,*,07 */
     &wmbus_drv_zenner_minomess,
     &wmbus_drv_zenner_hca,
 
@@ -234,6 +259,7 @@ const WmbusDriver* const wmbus_engine_registry[] = {
     &wmbus_drv_sontex_supercom,
     &wmbus_drv_aquametro_topas,
     &wmbus_drv_aquametro_calec,
+    &wmbus_drv_topaseskr2,
     &wmbus_drv_maddalena_evo868,       /* MAD,50,07 before MAD,*,07 */
     &wmbus_drv_maddalena_water,
     &wmbus_drv_maddalena_microclima,
@@ -253,6 +279,11 @@ const WmbusDriver* const wmbus_engine_registry[] = {
     &wmbus_drv_ime,
     &wmbus_drv_eltako,
     &wmbus_drv_gransystems,
+    &wmbus_drv_develco,
+    &wmbus_drv_ebeco500,
+    &wmbus_drv_sanxing,
+    &wmbus_drv_iometer,
+    &wmbus_drv_xeeny,
 
     /* Sensors */
     &wmbus_drv_lansendw,
@@ -262,8 +293,13 @@ const WmbusDriver* const wmbus_engine_registry[] = {
     &wmbus_drv_lansensm,
     &wmbus_drv_munia,
     &wmbus_drv_piigth,
+    &wmbus_drv_cma10w,                 /* ELV,03,1B before elvsense ELV,*,* */
+    &wmbus_drv_cma12w,                 /* ELV,1F/20,1B, likewise */
     &wmbus_drv_elvsense,
     &wmbus_drv_ei6500,
+    &wmbus_drv_piktemp,
+    &wmbus_drv_pikvolt,
+    &wmbus_drv_hagersmoke,
 
     /* Long-tail vendors */
     &wmbus_drv_aventies,
@@ -275,13 +311,21 @@ const WmbusDriver* const wmbus_engine_registry[] = {
     &wmbus_drv_watertech,
     &wmbus_drv_weh,
     &wmbus_drv_axis,
+    &wmbus_drv_kadenwater,             /* VIP/ECM,01,07 before VIP,*,* and ECM,*,* */
     &wmbus_drv_vipa_kaden,
+    &wmbus_drv_padpulsm2,              /* REL,50,* before the Relay wildcard */
     &wmbus_drv_relay,
     &wmbus_drv_picoflux,
     &wmbus_drv_fiotech,
     &wmbus_drv_sappel,
     &wmbus_drv_hydrometer,
     &wmbus_drv_bfw_radio,
+    &wmbus_drv_actislink,
+    &wmbus_drv_baylanheat,
+    &wmbus_drv_janzeregister,
+    &wmbus_drv_joyh100,
+    &wmbus_drv_metrona_hca,
+    &wmbus_drv_trinnityheat,
 
     /* Brand-wide fallback for legacy Landis+Gyr codes that no
      * specific driver claims. Place last so specialised drivers

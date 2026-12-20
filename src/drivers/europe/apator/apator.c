@@ -3,7 +3,7 @@
  * Powogaz water (APT), Aquastream (IMT).
  *
  * wmbusmeters refs: drivers/src/{amiplus,apator08,apator162,
- *   apator172,aptmbusna,op041a,elf,elf2,ultrimis,aquastream}.xmq.
+ *   apator172,aptmbusna,op041a,elf,elf2,ultrimisv2,aquastream}.xmq.
  */
 
 #include "../../engine/driver.h"
@@ -217,9 +217,10 @@ const WmbusDriver wmbus_drv_apator_hca = {
     .mvt = k_mvt_apator_hca, .decode = decode_apator_hca,
 };
 
-/* Ultrimis water (cold) */
+/* Ultrimis water (cold), wmbusmeters ultrimisv2.xmq */
 static const WmbusMVT k_mvt_ultrimis[] = {
     {"APA", 0x01, 0x16},
+    {"APA", 0x20, 0x16},
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_apator_ultrimis = {

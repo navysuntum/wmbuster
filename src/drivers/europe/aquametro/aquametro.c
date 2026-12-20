@@ -1,4 +1,4 @@
-/* Aquametro — Topas ESKR water + CALEC heat. */
+/* Aquametro — Topas ESKR water + CALEC heat; Integra Topas ESKR 2. */
 
 #include "../../engine/driver.h"
 
@@ -20,4 +20,14 @@ static const WmbusMVT k_mvt_calec[] = {
 const WmbusDriver wmbus_drv_aquametro_calec = {
     .id = "calec", .title = "Aquametro CALEC heat",
     .mvt = k_mvt_calec, .decode = NULL,
+};
+
+/* Integra Topas ESKR 2 water (topaseskr2.xmq), IMT-coded */
+static const WmbusMVT k_mvt_topaseskr2[] = {
+    {"IMT", 0xF2, 0x07},
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_topaseskr2 = {
+    .id = "topaseskr2", .title = "Integra Topas ESKR 2",
+    .mvt = k_mvt_topaseskr2, .decode = NULL,
 };

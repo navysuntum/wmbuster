@@ -1,5 +1,5 @@
 /* Itron / Actaris — BM+M / Aquadis water, gas and heat meters.
- * wmbusmeters: drivers/src/{itron,itronheat}.xmq. */
+ * wmbusmeters: drivers/src/{itron,itronheat,itronhca}.xmq. */
 
 #include "../../engine/driver.h"
 
@@ -37,4 +37,14 @@ static const WmbusMVT k_mvt_itron_gas[] = {
 const WmbusDriver wmbus_drv_itron_gas = {
     .id = "itron-gas", .title = "Itron gas",
     .mvt = k_mvt_itron_gas, .decode = NULL,
+};
+
+/* Itron EquaScan eHCA V2 heat cost allocator (itronhca.xmq) */
+static const WmbusMVT k_mvt_itron_hca[] = {
+    {"ITW", 0x00, 0x08},
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_itron_hca = {
+    .id = "itron-hca", .title = "Itron eHCA",
+    .mvt = k_mvt_itron_hca, .decode = NULL,
 };

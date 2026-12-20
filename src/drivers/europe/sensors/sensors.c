@@ -3,7 +3,8 @@
  * radio and are useful enough to label.
  *
  * wmbusmeters: drivers/src/{lansendw,lansenpu,lansenrp,lansensm,
- *   lansenth,munia,piigth,elvsense,ei6500}.xmq. */
+ *   lansenth,munia,piigth,elvsense,ei6500,cma10w,cma12w,
+ *   piktemp,pikvolt,hagersmoke}.xmq. */
 
 #include "../../engine/driver.h"
 
@@ -81,7 +82,6 @@ const WmbusDriver wmbus_drv_piigth = {
 
 /* ELV / eQ-3 sensors */
 static const WmbusMVT k_mvt_elvsense[] = {
-    {"ELV", 0x20, 0x1B},
     {"ELV", 0x50, 0x1B},
     {"ELV", 0x51, 0x1B},
     {"ELV", 0x52, 0x1B},
@@ -103,4 +103,60 @@ static const WmbusMVT k_mvt_ei6500[] = {
 const WmbusDriver wmbus_drv_ei6500 = {
     .id = "ei6500", .title = "EI6500 smoke",
     .mvt = k_mvt_ei6500, .decode = NULL,
+};
+
+/* Elvaco CMa10w / CMa11w room sensor (cma10w.xmq). Before elvsense's
+ * ELV wildcard. */
+static const WmbusMVT k_mvt_cma10w[] = {
+    {"ELV", 0x03, 0x1B},
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_cma10w = {
+    .id = "cma10w", .title = "Elvaco CMa10w room",
+    .mvt = k_mvt_cma10w, .decode = NULL,
+};
+
+/* Elvaco CMa12w temperature sensor (cma12w.xmq). Before elvsense's
+ * ELV wildcard. */
+static const WmbusMVT k_mvt_cma12w[] = {
+    {"ELV", 0x20, 0x1B},
+    {"ELV", 0x1F, 0x1B},
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_cma12w = {
+    .id = "cma12w", .title = "Elvaco CMa12w temp",
+    .mvt = k_mvt_cma12w, .decode = NULL,
+};
+
+/* pikkerton two-channel thermometer (piktemp.xmq): the two probes
+ * come as flow and return temperature records. */
+static const WmbusMVT k_mvt_piktemp[] = {
+    {"PIK", 0x11, 0x1F},
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_piktemp = {
+    .id = "piktemp", .title = "pikkerton thermometer",
+    .mvt = k_mvt_piktemp, .decode = NULL,
+};
+
+/* pikkerton two-channel voltmeter (pikvolt.xmq): two input voltages,
+ * then the battery voltage, all with the same DIF/VIF. */
+static const WmbusMVT k_mvt_pikvolt[] = {
+    {"PIK", 0x11, 0x1E},
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_pikvolt = {
+    .id = "pikvolt", .title = "pikkerton voltmeter",
+    .mvt = k_mvt_pikvolt, .decode = NULL,
+};
+
+/* Hager smoke detector (hagersmoke.xmq). The 0F trailer is not
+ * decoded upstream either. */
+static const WmbusMVT k_mvt_hagersmoke[] = {
+    {"HAG", 0x18, 0x1A},
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_hagersmoke = {
+    .id = "hagersmoke", .title = "Hager smoke detector",
+    .mvt = k_mvt_hagersmoke, .decode = NULL,
 };

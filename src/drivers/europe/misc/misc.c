@@ -181,3 +181,105 @@ const WmbusDriver wmbus_drv_hydrometer = {
 
 /* BFW 240-Radio: full decoder lives in misc/bfw240radio.c — this file
  * intentionally no longer registers a stub for it. */
+
+/* Brunata water (brunatawm.xmq). DWZ,01,06 before waterstarm's DWZ
+ * wildcard. */
+static const WmbusMVT k_mvt_brunatawm[] = {
+    {"DWZ", 0x01, 0x06},
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_brunatawm = {
+    .id = "brunatawm", .title = "Brunata water",
+    .mvt = k_mvt_brunatawm, .decode = NULL,
+};
+
+/* Relay PadPuls M2 pulse counter (padpulsm2.xmq). Upstream detects it
+ * on the CI-72 header (REL,50,03); the link header we route on says
+ * REL,50,37 (radio converter), as in its upstream test telegram.
+ * Before the Relay wildcard. */
+static const WmbusMVT k_mvt_padpulsm2[] = {
+    {"REL", 0x50, 0x03},
+    {"REL", 0x50, 0x37},  /* link header of the same device */
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_padpulsm2 = {
+    .id = "padpulsm2", .title = "Relay PadPuls M2",
+    .mvt = k_mvt_padpulsm2, .decode = NULL,
+};
+
+/* Kaden / Ecomess type 07 water meter, sold under three codes
+ * (kadenwater.xmq). Before the VIP and ECM wildcards. */
+static const WmbusMVT k_mvt_kadenwater[] = {
+    {"KDN", 0x01, 0x07},
+    {"VIP", 0x01, 0x07},
+    {"ECM", 0x01, 0x07},
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_kadenwater = {
+    .id = "kadenwater", .title = "Kaden water",
+    .mvt = k_mvt_kadenwater, .decode = NULL,
+};
+
+/* Sensus iPERL sold as Actis Link, DES-encrypted (actislink.xmq) */
+static const WmbusMVT k_mvt_actislink[] = {
+    {"ALK", 0x04, 0x07},
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_actislink = {
+    .id = "actislink", .title = "Actis Link water",
+    .mvt = k_mvt_actislink, .decode = NULL,
+};
+
+/* Baylan heat meter, energy as a 32-bit real (baylanheat.xmq) */
+static const WmbusMVT k_mvt_baylanheat[] = {
+    {"BYL", 0x40, 0x04},
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_baylanheat = {
+    .id = "baylanheat", .title = "Baylan heat",
+    .mvt = k_mvt_baylanheat, .decode = NULL,
+};
+
+/* Janz eRegister water (janzeregister.xmq) */
+static const WmbusMVT k_mvt_janzeregister[] = {
+    {"JGF", 0x10, 0x07},
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_janzeregister = {
+    .id = "janzeregister", .title = "Janz eRegister water",
+    .mvt = k_mvt_janzeregister, .decode = NULL,
+};
+
+/* Joy Technology H100 heat cost allocator (joyh100.xmq) */
+static const WmbusMVT k_mvt_joyh100[] = {
+    {"JOY", 0x0B, 0x08},
+    {"JOY", 0x0C, 0x08},
+    {"JOY", 0x0D, 0x08},
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_joyh100 = {
+    .id = "joyh100", .title = "Joy H100 HCA",
+    .mvt = k_mvt_joyh100, .decode = NULL,
+};
+
+/* Brunata-Metrona heat cost allocators (metronahca.xmq,
+ * telmetricsmart.xmq) */
+static const WmbusMVT k_mvt_metrona_hca[] = {
+    {"MWU", 0x02, 0x08},  /* metronahca */
+    {"MWU", 0x12, 0x08},  /* telmetricsmart */
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_metrona_hca = {
+    .id = "metrona-hca", .title = "Metrona HCA",
+    .mvt = k_mvt_metrona_hca, .decode = NULL,
+};
+
+/* Deltamess Trinnity heat, microClima records (trinnityheat.xmq) */
+static const WmbusMVT k_mvt_trinnityheat[] = {
+    {"TNT", 0x00, 0x04},
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_trinnityheat = {
+    .id = "trinnityheat", .title = "Deltamess Trinnity",
+    .mvt = k_mvt_trinnityheat, .decode = NULL,
+};

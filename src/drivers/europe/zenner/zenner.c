@@ -1,6 +1,6 @@
 /* Zenner family — Minomess water, C5-ISF heat/cool, CalToSe HCA,
  * legacy ZRM/ZEN-coded meters.
- * wmbusmeters: drivers/src/{minomess,c5isf,caltose,zennerhca}.xmq. */
+ * wmbusmeters: drivers/src/{minomess,uiws,c5isf,caltose,zennerhca}.xmq. */
 
 #include "../../engine/driver.h"
 
@@ -15,6 +15,17 @@ static const WmbusMVT k_mvt_minomess[] = {
 const WmbusDriver wmbus_drv_zenner_minomess = {
     .id = "minomess", .title = "Zenner Minomess water",
     .mvt = k_mvt_minomess, .decode = NULL,
+};
+
+/* Zenner IUWS ultrasonic water (uiws.xmq). ZRI,99,07 before the
+ * minomess ZRI,*,07 wildcard. */
+static const WmbusMVT k_mvt_uiws[] = {
+    {"ZRI", 0x99, 0x07},
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_zenner_uiws = {
+    .id = "uiws", .title = "Zenner IUWS water",
+    .mvt = k_mvt_uiws, .decode = NULL,
 };
 
 static const WmbusMVT k_mvt_c5isf[] = {
