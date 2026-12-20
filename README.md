@@ -24,9 +24,13 @@ on the 868 MHz band using only the CC1101 — internal or external module.
 
 <br/>
 
-<img src="docs/demoscan.png"    alt="Live meter scan"  width="45%"/>
+<img src="docs/screen-scan.png" alt="Live meter scan"             width="45%"/>
 &nbsp;&nbsp;
-<img src="docs/demodetails.png" alt="Per-meter detail" width="45%"/>
+<img src="docs/screen-info.png" alt="Meter detail: Info page"     width="45%"/>
+<br/>
+<img src="docs/screen-data.png"   alt="Meter detail: Data page"   width="45%"/>
+&nbsp;&nbsp;
+<img src="docs/screen-signal.png" alt="Meter detail: Signal page" width="45%"/>
 
 </div>
 
