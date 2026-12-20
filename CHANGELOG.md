@@ -12,12 +12,14 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   report says which build it came from.
 
 ### Changed
-- The detail screen has two pages with button footers. Info: ID, model,
-  medium, the `V=.. T=.. CI=..` bytes (now for every meter, not only those
-  without a driver), a larger live RSSI sparkline, dBm and packet count;
-  Right opens Data, Left goes back to the meter list (as Back does). Data: the readings, 4 rows with scrolling, and OK to
-  toggle the hex dump; Left goes back to Info. Replaces the small "OK raw"
-  hint drawn over the last row.
+- The detail screen has three pages with button footers, stepped through
+  with Left/Right. Info: ID, model, medium, the `V=.. T=.. CI=..` bytes
+  (now for every meter, not only those without a driver), dBm and packet
+  count, one field per line so nothing is cut; Left goes back to the meter
+  list (as Back does). Data: the readings, 4 rows with scrolling, and OK to
+  toggle the hex dump. Signal: the live RSSI sparkline across the screen
+  with the min and max dBm it spans. Replaces the small "OK raw" hint drawn
+  over the last row.
 - The meter list shows the reading without its label: `120.1 m3`, not
   `Now 120.1 m3`.
 

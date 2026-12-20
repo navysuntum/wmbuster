@@ -9,8 +9,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* One sample per accepted telegram. The detail Info page shows as many
- * of the newest as fit beside the dBm column (3 px per sample). */
+/* One sample per accepted telegram. The detail Signal page shows as
+ * many of the newest as fit across the screen (4 px per sample, 31). */
 #define RSSI_HIST_LEN 32
 
 /* Smallest dB range the sparkline spans. A steady signal with 1-2 dB of

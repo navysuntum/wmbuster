@@ -61,9 +61,10 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   Diehl / Hydrometer / Sappel / IZAR, Qundis / ista / Brunata, BMeters,
   Engelmann, Sontex, Zenner, Apator, GWF, BFW, and more.
 - **Custom canvas UI** — meter list with RSSI bar, packet counts, and a
-  two-page detail screen per meter: Info with the model, frame type bytes,
-  packet count and a live RSSI sparkline of recent packets (handy for
-  aiming an antenna); Data with the parsed values and the raw hex.
+  three-page detail screen per meter: Info with the model, frame type
+  bytes, dBm and packet count; Data with the parsed values and the raw
+  hex; Signal with a live RSSI sparkline of recent packets (handy for
+  aiming an antenna).
 - **SD logging** — raw + parsed telegrams to `/ext/apps_data/wmbuster/` for
   offline analysis with `rtl_433` or `wmbusmeters`.
 

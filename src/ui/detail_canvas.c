@@ -1,11 +1,11 @@
-/* Detail canvas — one meter on two pages of the 128x64 monochrome canvas.
+/* Detail canvas — one meter on three pages of the 128x64 monochrome canvas.
  *
- * Info page (live: header data and sparkline follow every packet)
+ * Info page (live: follows every packet)
  *   y =  0..10   inverted title bar: id (bold), badge ENC/DEC/BAD right
- *   y = 13..20   model, or the medium when no driver claims the meter
- *   y = 22..29   medium left (when the model is shown), "V=.. T=.. CI=.."
- *                right
- *   y = 34..50   RSSI sparkline, latest dBm and packet count to its right
+ *   y = 13..49   one field per line, FontSecondary, nothing shares a line
+ *                with another field, so nothing has to be cut:
+ *                model (omitted when no driver claims the meter), medium,
+ *                "V=.. T=.. CI=..", latest dBm left + packet count right
  *   y = 52..63   footer: [< Scan] and [Data >] buttons
  *
  * Data page (snapshot taken on entry)
@@ -15,11 +15,18 @@
  *                trailing "." instead of overlapping the label. A row
  *                with an empty label is a narrative line drawn full width.
  *                OK toggles a hex dump of the latest APDU, 8 bytes a row.
- *   y = 52..63   footer: [< Info] and, with an APDU, [OK Raw] / [OK Fields]
+ *   y = 52..63   footer: [< Info], with an APDU [OK Raw] / [OK Fields],
+ *                and [RSSI >]
  *
- * Left/Right switch pages, Left on the Info page leaves the screen through
- * the leave callback (as Back does), Up/Down scroll the Data page, Back
- * leaves via the standard navigation callback. */
+ * Signal page (live)
+ *   y =  0..10   inverted title bar: id left, latest dBm right
+ *   y = 13..39   RSSI sparkline across the width, newest at the right
+ *   y = 42..49   min and max dBm of the samples on screen
+ *   y = 52..63   footer: [< Data] button
+ *
+ * Left/Right step through Info / Data / Signal, Left on the Info page
+ * leaves the screen through the leave callback (as Back does), Up/Down
+ * scroll the Data page, Back leaves via the standard navigation callback. */
 
 #include "detail_canvas.h"
 #include "../app/wmbus_app_i.h"
@@ -40,14 +47,16 @@
 #define DETAIL_RAW_BYTES_PER_ROW 8
 #define DETAIL_RAW_MAX_BYTES     256
 
-/* Info page sparkline: one 2-px bar per sample with a 1-px gap, as many
- * of the newest samples as the width holds. */
-#define SPARK_H        16
-#define SPARK_BASE_Y   50                /* bottom pixel row of the bars */
-#define SPARK_STEP     3
+/* Signal page sparkline: one 3-px bar per sample with a 1-px gap, as many
+ * of the newest samples as the width holds (31 of RSSI_HIST_LEN). */
+#define SPARK_TOP      13
+#define SPARK_BASE_Y   39                /* bottom pixel row of the bars */
+#define SPARK_H        (SPARK_BASE_Y - SPARK_TOP + 1)
+#define SPARK_BAR_W    3
+#define SPARK_STEP     (SPARK_BAR_W + 1)
 #define GAP            4                 /* px between side-by-side text */
 
-enum { PageInfo = 0, PageData };
+enum { PageInfo = 0, PageData, PageSignal };
 
 typedef struct {
     char     id_line[24];
@@ -105,21 +114,27 @@ static void format_pkt(const DetailModel* m, char* out, size_t cap) {
     snprintf(out, cap, "%lu pkt", (unsigned long)m->telegram_count);
 }
 
+static void format_dbm(const DetailModel* m, char* out, size_t cap) {
+    snprintf(out, cap, "%d dBm", (int)m->rssi);
+}
+
+/* Number of the newest samples that fit in `w` px of sparkline. */
+static size_t spark_fit(const DetailModel* m, int w) {
+    size_t n = m->rssi_hist_len;
+    size_t fit = (size_t)((w + 1) / SPARK_STEP);
+    return n > fit ? fit : n;
+}
+
 /* RSSI history as filled bars in x = [left, right), newest at the right
  * end, so the graph grows leftwards as packets arrive. Only the samples
  * that fit are scaled, so the height always uses what is on screen.
  * Before the second packet a dotted baseline marks the graph's place. */
 static void draw_sparkline(Canvas* c, const DetailModel* m, int left, int right) {
-    int w = right - left;
-    if(w < SPARK_STEP * 2) return;
-
-    size_t n = m->rssi_hist_len;
+    size_t n = spark_fit(m, right - left);
     if(n < 2) {
         for(int x = left; x < right; x += 2) canvas_draw_dot(c, x, SPARK_BASE_Y);
         return;
     }
-    size_t fit = (size_t)((w + 1) / SPARK_STEP);
-    if(n > fit) n = fit;
     const int8_t* v = m->rssi_hist + (m->rssi_hist_len - n);
 
     uint8_t y[RSSI_HIST_LEN];
@@ -127,7 +142,7 @@ static void draw_sparkline(Canvas* c, const DetailModel* m, int left, int right)
     int x0 = right - (int)n * SPARK_STEP + 1;
     for(size_t i = 0; i < n; i++) {
         int x = x0 + (int)i * SPARK_STEP;
-        canvas_draw_box(c, x, SPARK_BASE_Y - y[i], 2, y[i] + 1);
+        canvas_draw_box(c, x, SPARK_BASE_Y - y[i], SPARK_BAR_W, y[i] + 1);
     }
 }
 
@@ -151,6 +166,7 @@ static void draw_title(Canvas* c, const char* id, bool bold_id, const char* righ
 static void draw_info(Canvas* c, const DetailModel* m) {
     draw_title(c, m->id_line, true, m->badge);
     elements_button_left(c, "Scan");
+    elements_button_right(c, "Data");
     canvas_set_font(c, FontSecondary);
 
     if(m->telegram_count == 0) {
@@ -158,27 +174,49 @@ static void draw_info(Canvas* c, const DetailModel* m) {
         return;
     }
 
-    /* Line 1: model, or the medium when there is no model. */
-    const char* line1 = m->model[0] ? m->model : m->medium;
-    draw_fit(c, 2, 20, line1, 124);
+    /* One field per line; a missing model or medium leaves no gap. */
+    int y = 20;
+    if(m->model[0])  { draw_fit(c, 2, y, m->model, 124);  y += 9; }
+    if(m->medium[0]) { draw_fit(c, 2, y, m->medium, 124); y += 9; }
+    canvas_draw_str(c, 2, y, m->type_line);
+    y += 9;
 
-    /* Line 2: medium (if not already on line 1) and the routing bytes. */
-    int type_x = 128 - 2 - (int)canvas_string_width(c, m->type_line);
-    canvas_draw_str(c, type_x, 29, m->type_line);
-    if(m->model[0] && m->medium[0]) draw_fit(c, 2, 29, m->medium, type_x - GAP - 2);
-
-    /* Sparkline with dBm and packet count in a right-hand column. */
     char dbm[12], pkt[16];
-    snprintf(dbm, sizeof(dbm), "%d dBm", (int)m->rssi);
+    format_dbm(m, dbm, sizeof(dbm));
     format_pkt(m, pkt, sizeof(pkt));
-    int dbm_w = canvas_string_width(c, dbm);
-    int pkt_w = canvas_string_width(c, pkt);
-    int col_w = dbm_w > pkt_w ? dbm_w : pkt_w;
-    canvas_draw_str(c, 128 - 2 - dbm_w, 41, dbm);
-    canvas_draw_str(c, 128 - 2 - pkt_w, 50, pkt);
-    draw_sparkline(c, m, 2, 128 - 2 - col_w - GAP);
+    canvas_draw_str(c, 2, y, dbm);
+    canvas_draw_str(c, 128 - 2 - (int)canvas_string_width(c, pkt), y, pkt);
+}
 
-    elements_button_right(c, "Data");
+static void draw_signal(Canvas* c, const DetailModel* m) {
+    char dbm[12];
+    format_dbm(m, dbm, sizeof(dbm));
+    draw_title(c, m->id_line, false, m->telegram_count ? dbm : "");
+    elements_button_left(c, "Data");
+
+    if(m->telegram_count == 0) {
+        canvas_set_font(c, FontSecondary);
+        canvas_draw_str_aligned(c, 64, 32, AlignCenter, AlignCenter, "(no data yet)");
+        return;
+    }
+
+    draw_sparkline(c, m, 2, 126);
+
+    /* Range of the samples on screen: what the bar heights span. */
+    size_t n = spark_fit(m, 124);
+    if(n == 0) return;
+    const int8_t* v = m->rssi_hist + (m->rssi_hist_len - n);
+    int lo = v[0], hi = v[0];
+    for(size_t i = 1; i < n; i++) {
+        if(v[i] < lo) lo = v[i];
+        if(v[i] > hi) hi = v[i];
+    }
+    char lo_s[16], hi_s[16];
+    snprintf(lo_s, sizeof(lo_s), "min %d", lo);
+    snprintf(hi_s, sizeof(hi_s), "max %d", hi);
+    canvas_set_font(c, FontSecondary);
+    canvas_draw_str(c, 2, 49, lo_s);
+    canvas_draw_str(c, 128 - 2 - (int)canvas_string_width(c, hi_s), 49, hi_s);
 }
 
 static size_t detail_scroll_positions(size_t row_count) {
@@ -296,13 +334,15 @@ static void draw_data(Canvas* c, const DetailModel* m) {
 
     elements_button_left(c, "Info");
     if(m->apdu_len > 0) elements_button_center(c, m->raw_view ? "Fields" : "Raw");
+    elements_button_right(c, "RSSI");
 }
 
 static void detail_view_draw(Canvas* c, void* m_) {
     const DetailModel* m = m_;
     canvas_clear(c);
-    if(m->page == PageData) draw_data(c, m);
-    else                    draw_info(c, m);
+    if(m->page == PageData)        draw_data(c, m);
+    else if(m->page == PageSignal) draw_signal(c, m);
+    else                           draw_info(c, m);
 }
 
 /* Move a scroll cursor one step for Up/Down; true when it changed. */
@@ -321,10 +361,10 @@ static bool detail_view_input(InputEvent* ev, void* ctx) {
     bool need = false;
     with_view_model(dc->view, DetailModel * m,
         {
-            if(ev->key == InputKeyRight && m->page == PageInfo) {
-                m->page = PageData; need = true;
-            } else if(ev->key == InputKeyLeft && m->page == PageData) {
-                m->page = PageInfo; need = true;
+            if(ev->key == InputKeyRight && m->page < PageSignal) {
+                m->page++; need = true;
+            } else if(ev->key == InputKeyLeft && m->page > PageInfo) {
+                m->page--; need = true;
             } else if(ev->key == InputKeyLeft && ev->type == InputTypeShort) {
                 leave = true;   /* Info page: back to the meter list */
             } else if(m->page == PageData) {

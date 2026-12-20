@@ -1,9 +1,10 @@
 /*
- * Custom canvas detail view for one meter, in two pages: Info (identity,
- * RSSI sparkline, packet count; live) and Data (label-aligned decoded
- * values or a hex dump of the APDU, scrolled with Up/Down). Left/Right
- * switch pages, Left on the Info page fires the leave callback (back to
- * the meter list), OK toggles raw on the Data page.
+ * Custom canvas detail view for one meter, in three pages: Info (identity,
+ * dBm, packet count; live), Data (label-aligned decoded values or a hex
+ * dump of the APDU, scrolled with Up/Down) and Signal (RSSI sparkline with
+ * min/max; live). Left/Right step through the pages, Left on the Info page
+ * fires the leave callback (back to the meter list), OK toggles raw on the
+ * Data page.
  *
  * Public API mirrors the philosophy of scan_canvas: caller pushes a
  * snapshot of the data via _set_*, the widget owns its own model and
@@ -43,7 +44,7 @@ void detail_canvas_set_header(DetailCanvas* dc,
                               uint32_t telegram_count,
                               const char* badge);
 
-/* RSSI history for the Info page sparkline, oldest first. Only the newest
+/* RSSI history for the Signal page sparkline, oldest first. Only the newest
  * RSSI_HIST_LEN samples are kept; fewer than two draw no sparkline. The
  * buffer is copied. Unlike _set_rows / _set_raw this does not reset the
  * page, scroll position or raw toggle, so it can be pushed live. */
