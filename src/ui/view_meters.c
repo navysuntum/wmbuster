@@ -128,11 +128,11 @@ static const char* medium_short(uint8_t med) {
     switch(med) {
         case 0x02: case 0x80:                       return "El";
         case 0x03:                                  return "Gas";
-        case 0x04: case 0x0C: case 0x0D:
-        case 0x62: case 0x72:                       return "Heat";
+        case 0x04: case 0x0C: case 0x0D:            return "Heat";
         case 0x05:                                  return "Stm";
-        case 0x06: case 0x15:                       return "HotW";
-        case 0x07: case 0x16: case 0x17:            return "Wat";
+        /* 0x62 / 0x72: Techem's warm / cold water (see wmbus_medium.c). */
+        case 0x06: case 0x15: case 0x62:            return "HotW";
+        case 0x07: case 0x16: case 0x17: case 0x72: return "Wat";
         case 0x08:                                  return "HCA";
         case 0x0A: case 0x0B:                       return "Cool";
         case 0x1A:                                  return "Smk";

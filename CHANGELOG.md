@@ -26,6 +26,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 ### Fixed
 - The meter list no longer cuts the last digit of the meter ID (`TCH 562`
   instead of `TCH 5620`) or the unit of the value when the value is long.
+- The meter list labels Techem warm and cold water meters (medium 0x62 /
+  0x72) `HotW` and `Wat`; they were shown as `Heat`.
+- The meter list uses one form of the medium label for all rows (`Heat`,
+  `H` or none, the fullest that fits everywhere) instead of shortening it
+  only in rows with wider digits, which mixed `TCH Heat 5614` and
+  `TCH H 5623`.
 
 ## [1.3.3] — 2026-12-20
 

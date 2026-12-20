@@ -114,51 +114,69 @@ static void fit_scan_text(Canvas* c, char* s, int max_w) {
     }
 }
 
-static void fit_scan_head(Canvas* c, char* head, size_t cap, int max_w) {
-    if(canvas_string_width(c, head) <= max_w) return;
+/* Head forms, from fullest to most compact. The list picks one form for
+ * all rows (scan_head_form), so neighbouring rows never mix "Heat" and
+ * "H" just because one ID or value has wider digits. */
+enum { HeadFull = 0, HeadLetter, HeadCompact, HeadFormCount };
 
-    char mfr[5] = {0};
-    char medium[8] = {0};
-    char tail[8] = {0};
+/* Build `form` of a "MFR MEDIUM TAIL" head into `out`:
+ *   HeadFull "TCH Heat 5614", HeadLetter "TCH H 5614", HeadCompact "TCH 5614".
+ * A head that isn't three words is copied as is. */
+static void make_head(const char* head, int form, char* out, size_t cap) {
     const char* first_space = strchr(head, ' ');
     const char* last_space = strrchr(head, ' ');
-
-    if(first_space && last_space && first_space < last_space) {
-        size_t mfr_len = (size_t)(first_space - head);
-        size_t medium_len = (size_t)(last_space - first_space - 1);
-        if(mfr_len >= sizeof(mfr)) mfr_len = sizeof(mfr) - 1;
-        if(medium_len >= sizeof(medium)) medium_len = sizeof(medium) - 1;
-
-        memcpy(mfr, head, mfr_len);
-        memcpy(medium, first_space + 1, medium_len);
-        strncpy(tail, last_space + 1, sizeof(tail) - 1);
-
-        if(medium[0]) {
-            snprintf(head, cap, "%s %c %s", mfr, medium[0], tail);
-            if(canvas_string_width(c, head) <= max_w) return;
-        }
-
-        snprintf(head, cap, "%s %s", mfr, tail);
-        if(canvas_string_width(c, head) <= max_w) return;
+    if(form == HeadFull || !first_space || first_space == last_space) {
+        snprintf(out, cap, "%s", head);
+        return;
     }
-
-    fit_scan_text(c, head, max_w);
+    int mfr_len = (int)(first_space - head);
+    if(form == HeadLetter)
+        snprintf(out, cap, "%.*s %c %s", mfr_len, head, first_space[1], last_space + 1);
+    else
+        snprintf(out, cap, "%.*s %s", mfr_len, head, last_space + 1);
 }
 
-/* Width of the compact head "MFR TAIL" built from "MFR MEDIUM TAIL". */
-static int compact_head_width(Canvas* c, const char* head) {
-    const char* first_space = strchr(head, ' ');
-    const char* last_space = strrchr(head, ' ');
-    if(!first_space || first_space == last_space) return canvas_string_width(c, head);
-
-    char compact[16];
-    size_t mfr_len = (size_t)(first_space - head);
-    if(mfr_len > 4) mfr_len = 4;
-    snprintf(compact, sizeof(compact), "%.*s %.7s", (int)mfr_len, head, last_space + 1);
-    return canvas_string_width(c, compact);
+static int right_edge_for(bool has_scrollbar) {
+    return has_scrollbar ? 122 : 126;
 }
 
-static void draw_row(Canvas* c, int y_top, const ScanRow* r, bool selected, bool has_scrollbar) {
+#define SCAN_TEXT_X 14
+
+/* The row's value, cut from the right so that the compact head always
+ * keeps its room: the head ("MFR ID") is the only stable identifier. The
+ * width is measured, not fixed, because wide digits make "TCH 5620" wider
+ * than "TCH 5614". Returns the value's width. */
+static int fit_row_value(Canvas* c, const ScanRow* r, int right_edge, char* val, size_t cap) {
+    char compact[28];
+    make_head(r->head, HeadCompact, compact, sizeof(compact));
+    snprintf(val, cap, "%s", r->value);
+    int max_val_w = right_edge - SCAN_TEXT_X - (int)canvas_string_width(c, compact) - 4;
+    if(max_val_w < 0) max_val_w = 0;
+    fit_scan_text(c, val, max_val_w);
+    return val[0] ? (int)canvas_string_width(c, val) : 0;
+}
+
+/* The fullest head form that fits in every row of the list. */
+static int scan_head_form(Canvas* c, const ScanModel* m, bool has_scrollbar) {
+    canvas_set_font(c, FontSecondary);
+    int right_edge = right_edge_for(has_scrollbar);
+    int form = HeadFull;
+    for(size_t i = 0; i < m->row_count && form < HeadCompact; i++) {
+        const ScanRow* r = &m->rows[i];
+        char val[24];
+        int max_head_w = right_edge - SCAN_TEXT_X - fit_row_value(c, r, right_edge, val, sizeof(val)) - 4;
+        char head[28];
+        for(;;) {
+            make_head(r->head, form, head, sizeof(head));
+            if(form == HeadCompact || (int)canvas_string_width(c, head) <= max_head_w) break;
+            form++;
+        }
+    }
+    return form;
+}
+
+static void draw_row(Canvas* c, int y_top, const ScanRow* r, bool selected,
+                     bool has_scrollbar, int head_form) {
     /* Selected rows paint inverted; the pen colour must remain set across
      * every draw call in the row. */
     if(selected) {
@@ -172,37 +190,21 @@ static void draw_row(Canvas* c, int y_top, const ScanRow* r, bool selected, bool
     draw_signal_bars(c, 1, y_top + SCAN_ROW_HEIGHT - 1, r->rssi);
 
     canvas_set_font(c, FontSecondary);
-    int text_x = 14;
     int text_y = y_top + SCAN_ROW_HEIGHT - 2;
-
-    char head[28];
-    strncpy(head, r->head, sizeof(head) - 1);
-    head[sizeof(head) - 1] = 0;
+    const int right_edge = right_edge_for(has_scrollbar);
 
     /* The caller fills `value` with the decoded reading or a status
-     * badge (ENC / BAD / DEC). The head ("MFR ID") is the only stable
-     * identifier we have, so the value never shrinks it below its
-     * compact "MFR TAIL" form (the last step of fit_scan_head): the value
-     * gets truncated from its right edge instead. The width is measured,
-     * not fixed, because wide digits make "TCH 5620" wider than "TCH 5614". */
-    const int head_min_w = compact_head_width(c, head);
-    const int right_edge = has_scrollbar ? 122 : 126;
+     * badge (ENC / BAD / DEC). */
     char val[24];
-    val[0] = 0;
-    if(r->value[0]) {
-        strncpy(val, r->value, sizeof(val) - 1);
-        val[sizeof(val) - 1] = 0;
-    }
-    int max_val_w = right_edge - text_x - head_min_w - 4;
-    if(max_val_w < 0) max_val_w = 0;
-    fit_scan_text(c, val, max_val_w);
-    int vw = val[0] ? canvas_string_width(c, val) : 0;
+    int vw = fit_row_value(c, r, right_edge, val, sizeof(val));
 
-    int max_head_w = right_edge - text_x - vw - 4;
+    char head[28];
+    make_head(r->head, head_form, head, sizeof(head));
+    int max_head_w = right_edge - SCAN_TEXT_X - vw - 4;
     if(max_head_w < 0) max_head_w = 0;
-    fit_scan_head(c, head, sizeof(head), max_head_w);
+    fit_scan_text(c, head, max_head_w);   /* safety net, not reached normally */
 
-    canvas_draw_str(c, text_x, text_y, head);
+    canvas_draw_str(c, SCAN_TEXT_X, text_y, head);
     if(val[0]) canvas_draw_str(c, right_edge - vw, text_y, val);
 
     canvas_set_color(c, ColorBlack);
@@ -224,13 +226,14 @@ static void scan_view_draw(Canvas* c, void* m_) {
     }
 
     bool has_scrollbar = m->row_count > SCAN_VISIBLE_ROWS;
+    int head_form = scan_head_form(c, m, has_scrollbar);
 
     /* Visible window: rows[scroll .. scroll+SCAN_VISIBLE_ROWS-1]. */
     for(size_t i = 0; i < SCAN_VISIBLE_ROWS; i++) {
         size_t idx = m->scroll + i;
         if(idx >= m->row_count) break;
         int y = SCAN_LIST_TOP + (int)i * SCAN_ROW_HEIGHT;
-        draw_row(c, y, &m->rows[idx], idx == m->cursor, has_scrollbar);
+        draw_row(c, y, &m->rows[idx], idx == m->cursor, has_scrollbar, head_form);
     }
 
     /* Scrollbar — thin column on the right edge of the list area. */
