@@ -7,6 +7,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.4.1] — 2026-12-20
+
+### Fixed
+- The Info page's footer buttons were bold; they now use the same regular
+  font as the Data and Signal pages.
+
 ## [1.4.0] — 2026-12-20
 
 ### Added

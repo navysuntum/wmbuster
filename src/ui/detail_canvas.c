@@ -146,8 +146,10 @@ static void draw_sparkline(Canvas* c, const DetailModel* m, int left, int right)
     }
 }
 
-/* Inverted title bar shared by both pages. `bold_id` picks FontPrimary
- * for the id (Info page); `right` is drawn right-aligned. */
+/* Inverted title bar shared by the detail pages. `bold_id` picks FontPrimary
+ * for the id (Info page); `right` is drawn right-aligned. Leaves FontSecondary
+ * set: elements_button_* draw in the current font, and every footer must be
+ * regular. */
 static void draw_title(Canvas* c, const char* id, bool bold_id, const char* right) {
     canvas_set_color(c, ColorBlack);
     canvas_draw_box(c, 0, 0, 128, TITLE_H);
@@ -161,6 +163,7 @@ static void draw_title(Canvas* c, const char* id, bool bold_id, const char* righ
     canvas_set_font(c, bold_id ? FontPrimary : FontSecondary);
     draw_fit(c, 2, 9, id, right_x - GAP - 2);
     canvas_set_color(c, ColorBlack);
+    canvas_set_font(c, FontSecondary);
 }
 
 static void draw_info(Canvas* c, const DetailModel* m) {
