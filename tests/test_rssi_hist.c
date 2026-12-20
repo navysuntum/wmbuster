@@ -90,9 +90,24 @@ static void test_scale(void) {
     check("height = 1: always 0", y[0] == 0);
 }
 
+static void test_finder_hz(void) {
+    check("finder: 440 Hz at the floor", rssi_finder_hz(-110) == 440);
+    check("finder: clamped below the floor", rssi_finder_hz(-128) == 440);
+    check("finder: one octave 24 dB up", rssi_finder_hz(-86) == 880);
+    check("finder: two octaves 48 dB up", rssi_finder_hz(-62) == 1760);
+    check("finder: 3323 Hz at the ceiling", rssi_finder_hz(-40) == 3323);
+    check("finder: clamped above the ceiling", rssi_finder_hz(127) == 3323);
+    int rising = 1;
+    for(int db = -110; db < -40; db++)
+        if(rssi_finder_hz((int8_t)(db + 1)) < rssi_finder_hz((int8_t)db)) rising = 0;
+    check("finder: never falls as the signal rises", rising);
+    check("finder: 2 dB is a step", rssi_finder_hz(-80) > rssi_finder_hz(-82));
+}
+
 int main(void) {
     test_history();
     test_scale();
+    test_finder_hz();
     if(failures) {
         printf("%d RSSI history test(s) failed\n", failures);
         return 1;

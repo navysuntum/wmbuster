@@ -36,3 +36,16 @@ void rssi_spark_scale(const int8_t* v, size_t n, uint8_t height, uint8_t* y_out)
         y_out[i] = (uint8_t)y;
     }
 }
+
+uint16_t rssi_finder_hz(int8_t rssi) {
+    /* 2^(k/12) x 1000 for one octave; octaves are a shift, so no libm. */
+    static const uint16_t semitone_x1000[12] = {
+        1000, 1059, 1122, 1189, 1260, 1335, 1414, 1498, 1587, 1682, 1782, 1888,
+    };
+    int db = rssi;
+    if(db < RSSI_FINDER_MIN_DBM) db = RSSI_FINDER_MIN_DBM;
+    if(db > RSSI_FINDER_MAX_DBM) db = RSSI_FINDER_MAX_DBM;
+    int step = (db - RSSI_FINDER_MIN_DBM) / RSSI_FINDER_DB_PER_STEP;
+    uint32_t hz = (uint32_t)RSSI_FINDER_BASE_HZ << (step / 12);
+    return (uint16_t)((hz * semitone_x1000[step % 12] + 500) / 1000);
+}

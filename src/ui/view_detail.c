@@ -112,10 +112,26 @@ static void on_pin(void* ctx) {
     detail_canvas_set_pinned(app->detail_canvas, pinned);
 }
 
+/* Finder opened / closed on the Signal page: the worker beeps for this
+ * meter only while it is open, and the backlight stays on so the dBm can
+ * be read while walking around. */
+static void set_finder(WmbusApp* app, bool on) {
+    if(app->finder_active == on) return;
+    app->finder_active = on;
+    if(app->notifications)
+        notification_message(app->notifications, on ? &sequence_display_backlight_enforce_on
+                                                    : &sequence_display_backlight_enforce_auto);
+}
+
+static void on_finder(void* ctx, bool on) {
+    set_finder(ctx, on);
+}
+
 void wmbus_view_detail_enter(void* ctx) {
     WmbusApp* app = ctx;
     detail_canvas_set_leave_callback(app->detail_canvas, on_leave, app);
     detail_canvas_set_pin_callback(app->detail_canvas, on_pin, app);
+    detail_canvas_set_finder_callback(app->detail_canvas, on_finder, app);
 
     WmbusMeter mt;
     bool valid = false, pinned = false;
@@ -186,5 +202,6 @@ bool wmbus_view_detail_event(void* ctx, SceneManagerEvent ev) {
 
 void wmbus_view_detail_exit(void* ctx) {
     WmbusApp* app = ctx;
+    set_finder(app, false);
     app->on_detail_view = false;
 }

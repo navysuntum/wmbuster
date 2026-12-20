@@ -23,12 +23,20 @@
  *   y =  0..10   inverted title bar: id left, latest dBm right
  *   y = 13..39   RSSI sparkline across the width, newest at the right
  *   y = 42..49   min and max dBm of the samples on screen
- *   y = 52..63   footer: [< Data] button
+ *   y = 52..63   footer: [< Data], with a packet [OK Find]
+ *
+ * Finder (live, full screen, opened with OK on the Signal page)
+ *   y =  0..10   inverted title bar: id left, packet count right
+ *   y = 13..30   latest dBm in big digits, change from the previous
+ *                packet right ("+3" / "-2" / "=")
+ *   y = 33..62   RSSI sparkline across the width, taller than on Signal
  *
  * Left/Right step through Info / Data / Signal, Left on the Info page
  * leaves the screen through the leave callback (as Back does), OK on the
  * Info page fires the pin callback (pin / unpin the meter), Up/Down
- * scroll the Data page, Back leaves via the standard navigation callback. */
+ * scroll the Data page, OK on the Signal page opens the finder and OK or
+ * Back closes it (both fire the finder callback), Back elsewhere leaves
+ * via the standard navigation callback. */
 
 #include "detail_canvas.h"
 #include "../app/wmbus_app_i.h"
@@ -54,11 +62,16 @@
 #define SPARK_TOP      13
 #define SPARK_BASE_Y   39                /* bottom pixel row of the bars */
 #define SPARK_H        (SPARK_BASE_Y - SPARK_TOP + 1)
+#define FINDER_DBM_Y   30                /* baseline of the big dBm digits */
+#define FINDER_SPARK_TOP    33
+#define FINDER_SPARK_BASE_Y 62
+#define FINDER_SPARK_H      (FINDER_SPARK_BASE_Y - FINDER_SPARK_TOP + 1)
 #define SPARK_BAR_W    3
 #define SPARK_STEP     (SPARK_BAR_W + 1)
 #define GAP            4                 /* px between side-by-side text */
 
-enum { PageInfo = 0, PageData, PageSignal };
+/* PageFinder is entered with OK on PageSignal, never with Left/Right. */
+enum { PageInfo = 0, PageData, PageSignal, PageFinder };
 
 typedef struct {
     char     id_line[24];
@@ -88,6 +101,8 @@ struct DetailCanvas {
     void*               leave_ctx;
     DetailCanvasPinCb   pin_cb;
     void*               pin_ctx;
+    DetailCanvasFinderCb finder_cb;
+    void*               finder_ctx;
 };
 
 /* ---------- Drawing ---------- */
@@ -133,21 +148,23 @@ static size_t spark_fit(const DetailModel* m, int w) {
 /* RSSI history as filled bars in x = [left, right), newest at the right
  * end, so the graph grows leftwards as packets arrive. Only the samples
  * that fit are scaled, so the height always uses what is on screen.
- * Before the second packet a dotted baseline marks the graph's place. */
-static void draw_sparkline(Canvas* c, const DetailModel* m, int left, int right) {
+ * Before the second packet a dotted baseline marks the graph's place.
+ * `base_y` is the bottom pixel row of the bars, `h` their full height. */
+static void draw_sparkline(Canvas* c, const DetailModel* m, int left, int right,
+                           int base_y, uint8_t h) {
     size_t n = spark_fit(m, right - left);
     if(n < 2) {
-        for(int x = left; x < right; x += 2) canvas_draw_dot(c, x, SPARK_BASE_Y);
+        for(int x = left; x < right; x += 2) canvas_draw_dot(c, x, base_y);
         return;
     }
     const int8_t* v = m->rssi_hist + (m->rssi_hist_len - n);
 
     uint8_t y[RSSI_HIST_LEN];
-    rssi_spark_scale(v, n, SPARK_H, y);
+    rssi_spark_scale(v, n, h, y);
     int x0 = right - (int)n * SPARK_STEP + 1;
     for(size_t i = 0; i < n; i++) {
         int x = x0 + (int)i * SPARK_STEP;
-        canvas_draw_box(c, x, SPARK_BASE_Y - y[i], SPARK_BAR_W, y[i] + 1);
+        canvas_draw_box(c, x, base_y - y[i], SPARK_BAR_W, y[i] + 1);
     }
 }
 
@@ -210,6 +227,7 @@ static void draw_signal(Canvas* c, const DetailModel* m) {
     format_dbm(m, dbm, sizeof(dbm));
     draw_title(c, m->id_line, false, m->pinned, m->telegram_count ? dbm : "");
     elements_button_left(c, "Data");
+    if(m->telegram_count) elements_button_center(c, "Find");
 
     if(m->telegram_count == 0) {
         canvas_set_font(c, FontSecondary);
@@ -217,7 +235,7 @@ static void draw_signal(Canvas* c, const DetailModel* m) {
         return;
     }
 
-    draw_sparkline(c, m, 2, 126);
+    draw_sparkline(c, m, 2, 126, SPARK_BASE_Y, SPARK_H);
 
     /* Range of the samples on screen: what the bar heights span. */
     size_t n = spark_fit(m, 124);
@@ -234,6 +252,41 @@ static void draw_signal(Canvas* c, const DetailModel* m) {
     canvas_set_font(c, FontSecondary);
     canvas_draw_str(c, 2, 49, lo_s);
     canvas_draw_str(c, 128 - 2 - (int)canvas_string_width(c, hi_s), 49, hi_s);
+}
+
+/* Full-screen finder: the latest dBm large enough to read at arm's length,
+ * whether it rose or fell since the previous packet, and a tall sparkline. */
+static void draw_finder(Canvas* c, const DetailModel* m) {
+    char pkt[16];
+    format_pkt(m, pkt, sizeof(pkt));
+    draw_title(c, m->id_line, false, m->pinned, pkt);
+
+    /* FontBigNumbers may lack a '-' glyph: the sign is a drawn bar. */
+    int rssi = m->rssi;
+    int x = 2;
+    if(rssi < 0) {
+        canvas_draw_box(c, x, FINDER_DBM_Y - 8, 8, 3);
+        x += 10;
+    }
+    char digits[8];
+    snprintf(digits, sizeof(digits), "%d", rssi < 0 ? -rssi : rssi);
+    canvas_set_font(c, FontBigNumbers);
+    canvas_draw_str(c, x, FINDER_DBM_Y, digits);
+    x += (int)canvas_string_width(c, digits) + 2;
+    canvas_set_font(c, FontSecondary);
+    canvas_draw_str(c, x, FINDER_DBM_Y, "dBm");
+
+    if(m->rssi_hist_len >= 2) {
+        int d = m->rssi_hist[m->rssi_hist_len - 1] - m->rssi_hist[m->rssi_hist_len - 2];
+        char delta[8];
+        if(d == 0) snprintf(delta, sizeof(delta), "=");
+        else       snprintf(delta, sizeof(delta), "%+d", d);
+        canvas_set_font(c, FontPrimary);
+        canvas_draw_str(c, 126 - (int)canvas_string_width(c, delta), FINDER_DBM_Y - 4, delta);
+        canvas_set_font(c, FontSecondary);
+    }
+
+    draw_sparkline(c, m, 2, 126, FINDER_SPARK_BASE_Y, FINDER_SPARK_H);
 }
 
 static size_t detail_scroll_positions(size_t row_count) {
@@ -359,6 +412,7 @@ static void detail_view_draw(Canvas* c, void* m_) {
     canvas_clear(c);
     if(m->page == PageData)        draw_data(c, m);
     else if(m->page == PageSignal) draw_signal(c, m);
+    else if(m->page == PageFinder) draw_finder(c, m);
     else                           draw_info(c, m);
 }
 
@@ -373,13 +427,23 @@ static bool step_scroll(size_t* scroll, size_t total_rows, InputKey key) {
 static bool detail_view_input(InputEvent* ev, void* ctx) {
     DetailCanvas* dc = ctx;
     if(ev->type != InputTypeShort && ev->type != InputTypeRepeat) return false;
-    if(ev->key == InputKeyBack) return false;
     bool leave = false;
     bool pin = false;
     bool need = false;
+    bool finder_on = false, finder_off = false;
+    bool consumed = true;
     with_view_model(dc->view, DetailModel * m,
         {
-            if(ev->key == InputKeyRight && m->page < PageSignal) {
+            if(m->page == PageFinder) {
+                /* OK or Back close the finder; every other key is ignored. */
+                if((ev->key == InputKeyOk || ev->key == InputKeyBack) &&
+                   ev->type == InputTypeShort) {
+                    m->page = PageSignal;
+                    finder_off = need = true;
+                }
+            } else if(ev->key == InputKeyBack) {
+                consumed = false;   /* leave via the navigation callback */
+            } else if(ev->key == InputKeyRight && m->page < PageSignal) {
                 m->page++; need = true;
             } else if(ev->key == InputKeyLeft && m->page > PageInfo) {
                 m->page--; need = true;
@@ -400,13 +464,19 @@ static bool detail_view_input(InputEvent* ev, void* ctx) {
                 } else {
                     need = step_scroll(&m->scroll, m->row_count, ev->key);
                 }
+            } else if(m->page == PageSignal) {
+                if(ev->key == InputKeyOk && ev->type == InputTypeShort && m->telegram_count) {
+                    m->page = PageFinder;
+                    finder_on = need = true;
+                }
             }
         },
         need);
     /* Outside the model lock: the callback switches scenes. */
     if(leave && dc->leave_cb) dc->leave_cb(dc->leave_ctx);
     if(pin && dc->pin_cb) dc->pin_cb(dc->pin_ctx);
-    return true;
+    if((finder_on || finder_off) && dc->finder_cb) dc->finder_cb(dc->finder_ctx, finder_on);
+    return consumed;
 }
 
 /* ---------- Public API ---------- */
@@ -438,6 +508,17 @@ void detail_canvas_set_leave_callback(DetailCanvas* dc, DetailCanvasLeaveCb cb, 
 void detail_canvas_set_pin_callback(DetailCanvas* dc, DetailCanvasPinCb cb, void* ctx) {
     dc->pin_cb = cb;
     dc->pin_ctx = ctx;
+}
+
+void detail_canvas_set_finder_callback(DetailCanvas* dc, DetailCanvasFinderCb cb, void* ctx) {
+    dc->finder_cb = cb;
+    dc->finder_ctx = ctx;
+}
+
+/* set_rows / set_raw reset the page to Info: tell the owner when that
+ * closes an open finder. */
+static void finder_closed(DetailCanvas* dc, bool was_open) {
+    if(was_open && dc->finder_cb) dc->finder_cb(dc->finder_ctx, false);
 }
 
 void detail_canvas_set_pinned(DetailCanvas* dc, bool pinned) {
@@ -482,8 +563,10 @@ void detail_canvas_set_rssi_history(DetailCanvas* dc, const int8_t* rssi, size_t
 
 void detail_canvas_set_rows(DetailCanvas* dc, const DetailRow* rows, size_t n) {
     if(n > DETAIL_MAX_ROWS) n = DETAIL_MAX_ROWS;
+    bool was_finder = false;
     with_view_model(dc->view, DetailModel * m,
         {
+            was_finder = (m->page == PageFinder);
             for(size_t i = 0; i < n; i++) m->rows[i] = rows[i];
             m->row_count = n;
             m->scroll = 0;
@@ -492,12 +575,15 @@ void detail_canvas_set_rows(DetailCanvas* dc, const DetailRow* rows, size_t n) {
             m->raw_view = false;
         },
         true);
+    finder_closed(dc, was_finder);
 }
 
 void detail_canvas_set_raw(DetailCanvas* dc,
                            const uint8_t* apdu, size_t apdu_len) {
+    bool was_finder = false;
     with_view_model(dc->view, DetailModel * m,
         {
+            was_finder = (m->page == PageFinder);
             size_t cap = sizeof(m->apdu);
             size_t n   = (apdu && apdu_len) ? apdu_len : 0;
             if(n > cap) n = cap;
@@ -509,4 +595,5 @@ void detail_canvas_set_raw(DetailCanvas* dc,
             m->raw_view = false;
         },
         true);
+    finder_closed(dc, was_finder);
 }

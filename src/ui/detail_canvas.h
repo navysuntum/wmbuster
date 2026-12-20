@@ -2,9 +2,11 @@
  * Custom canvas detail view for one meter, in three pages: Info (identity,
  * dBm, packet count; live), Data (label-aligned decoded values or a hex
  * dump of the APDU, scrolled with Up/Down) and Signal (RSSI sparkline with
- * min/max; live). Left/Right step through the pages, Left on the Info page
- * fires the leave callback (back to the meter list), OK on the Info page
- * fires the pin callback, OK toggles raw on the Data page.
+ * min/max; live), plus the full-screen finder opened from Signal.
+ * Left/Right step through the pages, Left on the Info page fires the leave
+ * callback (back to the meter list), OK on the Info page fires the pin
+ * callback, OK toggles raw on the Data page, OK on the Signal page opens
+ * the finder and OK or Back closes it.
  *
  * Public API mirrors the philosophy of scan_canvas: caller pushes a
  * snapshot of the data via _set_*, the widget owns its own model and
@@ -35,6 +37,13 @@ void detail_canvas_set_leave_callback(DetailCanvas* dc, DetailCanvasLeaveCb cb, 
  * and pushes the new state with detail_canvas_set_pinned. */
 typedef void (*DetailCanvasPinCb)(void* ctx);
 void detail_canvas_set_pin_callback(DetailCanvas* dc, DetailCanvasPinCb cb, void* ctx);
+
+/* Called with on = true when OK on the Signal page opens the finder, and
+ * with on = false when OK or Back closes it or a _set_rows / _set_raw
+ * call resets the page. The finder is a big live dBm with its change from
+ * the previous packet and a tall sparkline; the caller adds the sound. */
+typedef void (*DetailCanvasFinderCb)(void* ctx, bool on);
+void detail_canvas_set_finder_callback(DetailCanvas* dc, DetailCanvasFinderCb cb, void* ctx);
 
 /* Whether the meter shown is pinned: a pin mark in the title bar and the
  * Info page's centre button. Does not change the page, scroll position or

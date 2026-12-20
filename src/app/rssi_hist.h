@@ -1,4 +1,4 @@
-/* Per-meter RSSI history for the detail-page sparkline.
+/* Per-meter RSSI history for the detail-page sparkline, and the finder tone.
  *
  * Plain C with no furi dependencies so the host tests can build it.
  * The ring buffer is meant to live inside WmbusMeter: a zeroed struct is
@@ -34,3 +34,12 @@ size_t rssi_hist_copy(const RssiHist* h, int8_t* out, size_t cap);
  * Autoscales to the samples' min..max, widened symmetrically to at least
  * RSSI_SPARK_MIN_SPAN_DB. Does nothing when n == 0 or height == 0. */
 void rssi_spark_scale(const int8_t* v, size_t n, uint8_t height, uint8_t* y_out);
+
+/* Finder-mode tone for a packet at `rssi` dBm: one semitone per
+ * RSSI_FINDER_DB_PER_STEP dB, RSSI_FINDER_BASE_HZ at RSSI_FINDER_MIN_DBM,
+ * clamped to RSSI_FINDER_MIN_DBM..RSSI_FINDER_MAX_DBM (440..3323 Hz). */
+#define RSSI_FINDER_MIN_DBM     (-110)
+#define RSSI_FINDER_MAX_DBM     (-40)
+#define RSSI_FINDER_DB_PER_STEP 2
+#define RSSI_FINDER_BASE_HZ     440
+uint16_t rssi_finder_hz(int8_t rssi);

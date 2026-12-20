@@ -70,6 +70,11 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   bytes, dBm and packet count; Data with the parsed values and the raw
   hex; Signal with a live RSSI sparkline of recent packets (handy for
   aiming an antenna).
+- **Meter finder** — OK on the Signal page opens a full-screen finder
+  for a meter hidden in a shaft or behind a panel: the latest dBm in big
+  digits, its change from the previous packet and a tall sparkline. Each
+  packet from that meter beeps, higher the stronger the signal; other
+  meters stay quiet and the backlight stays on. OK or Back closes it.
 - **SD logging** — raw + parsed telegrams to `/ext/apps_data/wmbuster/` for
   offline analysis with `rtl_433` or `wmbusmeters`.
 - **Favourite meters** — press OK on a meter's Info page to pin it. Pinned

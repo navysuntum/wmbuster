@@ -451,6 +451,31 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
     /* Bump the GUI sequence counter so the tick handler redraws. */
     app->telegram_seq++;
 
+    /* Finder: one tone per packet of the meter being looked for, higher as
+     * the signal gets stronger; every other telegram stays silent. The
+     * note is a static the sequence points to: packets arrive seconds
+     * apart, far longer than the 50 ms tone, so rewriting its frequency
+     * never races a sequence still playing. Volume and silent mode follow
+     * the Flipper's own settings, as for every notification. */
+    if(app->finder_active) {
+        if(link.M == app->detail_manuf && link.id == app->detail_id && app->notifications) {
+            static NotificationMessage s_finder_note = {
+                .type = NotificationMessageTypeSoundOn,
+                .data.sound.frequency = RSSI_FINDER_BASE_HZ,
+                .data.sound.volume = 1.0f,
+            };
+            static const NotificationSequence k_seq_finder = {
+                &s_finder_note,
+                &message_delay_50,
+                &message_sound_off,
+                NULL,
+            };
+            s_finder_note.data.sound.frequency = (float)rssi_finder_hz(rssi);
+            notification_message(app->notifications, &k_seq_finder);
+        }
+        return;
+    }
+
     /* Beep+haptic per telegram, throttled to 800 ms, only on scan views. */
     if(app->led_active) {
         static uint32_t last_alert_tick = 0;

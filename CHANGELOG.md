@@ -7,7 +7,15 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.8.0] — 2026-12-20
+
 ### Added
+- **Meter finder**: OK on a meter's Signal page (`[OK Find]`) opens a
+  full-screen view with the latest dBm in big digits, its change from the
+  previous packet and a tall RSSI sparkline. Each packet from that meter
+  plays a tone whose pitch rises with the signal (one semitone per 2 dB,
+  -110 to -40 dBm); the beep for other meters is muted and the backlight
+  stays on. OK or Back returns to the Signal page.
 - OMS security mode 7 (AES-128-CBC with a key derived through AES-CMAC,
   used by newer OMS 4 meters) is decrypted when the meter's key is in
   `keys.csv`; these meters were always shown as `ENC`.
@@ -253,7 +261,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - SD logging of raw + parsed telegrams for offline analysis.
 - Custom canvas views for the meter list and per-meter detail page.
 
-[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/navysuntum/wmbuster/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/navysuntum/wmbuster/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/navysuntum/wmbuster/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/navysuntum/wmbuster/compare/v1.5.0...v1.5.1

@@ -118,6 +118,9 @@ struct WmbusApp {
     bool               on_detail_view; /* tick callback refreshes the detail header */
     uint16_t           detail_manuf;   /* meter shown on the detail page: looked up */
     uint32_t           detail_id;      /* by (M, ID), since eviction reuses slots   */
+    /* Finder open on the detail screen: the worker mutes the per-telegram
+     * alert and beeps, pitched by RSSI, only for detail_manuf / detail_id. */
+    volatile bool      finder_active;
     uint32_t           telegram_seq;   /* incremented per accepted telegram */
     uint32_t           last_shown_seq; /* what UI last drew */
 
