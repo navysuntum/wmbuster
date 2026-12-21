@@ -10,11 +10,11 @@
  *   2. Read the CC1101_STATUS_RXBYTES register twice (datasheet erratum:
  *      retry until two consecutive reads agree, ignoring overflow flag).
  *   3. If >0 bytes are available, burst-read them from the FIFO.
- *   4. If the chip overflowed, flush and re-arm RX so the slicer doesn't
- *      desync on garbage.
+ *   4. If the chip overflowed, flush and re-arm RX and tell the caller,
+ *      so the slicer drops the broken stream.
  *   5. Release the bus.
  *
- * This file deliberately overrides the weak default in wmbus_worker.c.
+ * This file deliberately overrides the weak defaults in wmbus_worker.c.
  */
 
 #include <stdbool.h>
@@ -46,7 +46,26 @@ static bool read_rxbytes_stable(const FuriHalSpiBusHandle* h, uint8_t* out, bool
     return true;
 }
 
-size_t wmbus_hal_rx_drain(uint8_t* dst, size_t cap, bool external) {
+/* Back to sync search: idle, flush, RX. SFRX is only valid in IDLE (or
+ * overflow). The caller holds the bus. */
+static void restart_rx(const FuriHalSpiBusHandle* h) {
+    static const uint8_t strobes[] = {
+        CC1101_STROBE_SIDLE, CC1101_STROBE_SFRX, CC1101_STROBE_SRX};
+    for(size_t i = 0; i < sizeof(strobes); i++)
+        furi_hal_spi_bus_tx(h, &strobes[i], 1, 100);
+}
+
+void wmbus_hal_rx_rearm(bool external) {
+    const FuriHalSpiBusHandle* h = external
+                                       ? &furi_hal_spi_bus_handle_external
+                                       : &furi_hal_spi_bus_handle_subghz;
+    furi_hal_spi_acquire(h);
+    restart_rx(h);
+    furi_hal_spi_release(h);
+}
+
+size_t wmbus_hal_rx_drain(uint8_t* dst, size_t cap, bool external, bool* restarted) {
+    *restarted = false;
     if(!dst || cap == 0) return 0;
     const FuriHalSpiBusHandle* h = external
                                        ? &furi_hal_spi_bus_handle_external
@@ -61,15 +80,8 @@ size_t wmbus_hal_rx_drain(uint8_t* dst, size_t cap, bool external) {
     }
 
     if(overflow) {
-        /* Recover: idle, flush, restart RX. The chip-level worker treats
-         * a chip-buffer reset on long idle as "lost frame", so we don't
-         * need to signal the caller explicitly. */
-        uint8_t sidle = (uint8_t)CC1101_STROBE_SIDLE;
-        furi_hal_spi_bus_tx(h, &sidle, 1, 100);
-        uint8_t sfrx  = (uint8_t)CC1101_STROBE_SFRX;
-        furi_hal_spi_bus_tx(h, &sfrx, 1, 100);
-        uint8_t srx   = (uint8_t)CC1101_STROBE_SRX;
-        furi_hal_spi_bus_tx(h, &srx, 1, 100);
+        restart_rx(h);
+        *restarted = true;
         furi_hal_spi_release(h);
         return 0;
     }

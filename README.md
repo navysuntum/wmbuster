@@ -53,7 +53,7 @@ on the 868 MHz band using only the CC1101 — internal or external module.
 - **All four EU modes** — T1, C1, T+C combined, S1.
   T+C is the default and decodes both T-mode (3-of-6) and C-mode (NRZ
   Format A & B) on a single chip configuration via post-sync byte detection
-  (`0xCD` / `0x3D` / fall-through).
+  (`54 CD` / `54 3D` / fall-through).
 - **EN 13757-3 application layer** — DIF/VIF walker covering Energy,
   Volume, Mass, Power, Volume flow, Mass flow, Flow / Return / External
   temperatures, Temperature difference, Pressure, On-time, Operating time,
@@ -216,7 +216,7 @@ decoded reading appears.
 | T1    | 868.95 MHz | 100 kchip/s       | 3-of-6                | Older Techem firmware       |
 | C1    | 868.95 MHz | 100 kbit/s        | NRZ, Format A/B auto  | Newer Techem, most Kamstrup |
 | T+C   | 868.95 MHz | 100 kbit/s        | T1 or C1, auto-detect | **Default** — broadest      |
-| S1    | 868.30 MHz | 32.768 kbit/s     | Manchester            | Legacy water / gas          |
+| S1    | 868.30 MHz | 32.768 kchip/s    | Manchester            | Legacy water / gas          |
 
 ## External CC1101
 

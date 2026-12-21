@@ -13,6 +13,15 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   weak level looked the same as solid ones, so it was unclear whether a
   weak meter had been heard again.
 
+### Fixed
+- T1 / C1: after a frame, or noise taken for one, the radio looks for the
+  next frame at once. Before, it kept reading noise until its buffer
+  happened to overflow, and missed the meters sent meanwhile.
+- C1 frames are recognised by their full sync (`54 3D 54 CD` / `54 3D 54 3D`),
+  also in T+C. Before, the second `54` was taken for frame data.
+- S1 uses the right chip rate (32.768 kchip/s) and counts the block CRCs in
+  the frame length. Before, no S1 frame could be received.
+
 ## [1.12.0] — 2026-12-21
 
 ### Added

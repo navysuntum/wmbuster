@@ -25,7 +25,7 @@ Contributions are welcome: bug reports, driver ports, UI fixes, docs.
 |---|---|
 | `src/app/` | entry point, settings, favourites, meter table (saved and exported) and list order, RSSI history, transmit interval, key store, SD logger |
 | `src/protocol/` | EN 13757 codecs: 3-of-6, Manchester, CRC, link layer, ELL, DIF/VIF, AES |
-| `src/radio/` | CC1101 worker, FIFO drain, internal/external module selection |
+| `src/radio/` | CC1101 worker, FIFO drain, frame slicer, internal/external module selection |
 | `src/ui/` | scenes and canvas views |
 | `src/drivers/` | driver engine and per-manufacturer decoders ([docs/drivers.md](docs/drivers.md)) |
 | `tests/` | host-side regression tests (no Flipper needed) |

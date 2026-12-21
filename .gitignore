@@ -37,6 +37,7 @@ tests/test_compact
 tests/test_key_line
 tests/test_registry
 tests/test_app_layer
+tests/test_slicer
 tests/test_*.o
 
 # Claude Code hook state (Stop-hook green marker, failure counter)

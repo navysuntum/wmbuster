@@ -1,8 +1,6 @@
 #include "wmbus_worker.h"
 #include "wmbus_radio.h"
-#include "../protocol/wmbus_3of6.h"
-#include "../protocol/wmbus_manchester.h"
-#include "../protocol/wmbus_crc.h"
+#include "wmbus_slicer.h"
 
 #include <furi.h>
 #include <furi_hal.h>
@@ -19,10 +17,10 @@
  * for the 32.768 kbps Manchester S-mode at 868.3 MHz. Values derived
  * from TI SWRA522 cross-checked against rtl-wmbus / wmbusmeters.
  *
- * Infinite-length RX is used so the slicer can run in software: our
- * 3-of-6 decoder handles T1, while C1 frames carry 0xCD (Format A) or
- * 0x3D (Format B) right after sync, telling us which CRC verifier
- * to apply. */
+ * Infinite-length RX is used so the slicer (wmbus_slicer.c) can run in
+ * software. In this mode the chip never goes back to sync search by
+ * itself, so the worker restarts RX after every frame and every stream
+ * the slicer gives up on. */
 static const uint8_t k_preset_ct[] = {
     0x06, 0x00,                 /* PKTLEN  = 0    (infinite, slicer handles)   */
     0x07, 0x00,                 /* PKTCTRL1: no addr check                     */
@@ -44,11 +42,11 @@ static const uint8_t k_preset_ct[] = {
     0xC0, 0,0,0,0,0,0,0,
 };
 
-/* S1 — Manchester encoded at 32.768 kbit data (~65.536 kchip/s). */
+/* S1 — Manchester encoded, 32.768 kchip/s (16.384 kbit/s of data). */
 static const uint8_t k_preset_s1[] = {
     0x06, 0x00, 0x07, 0x00, 0x08, 0x02,
     0x0B, 0x06, 0x0C, 0x00,
-    0x10, 0x68, 0x11, 0x4A,
+    0x10, 0x6A, 0x11, 0x4A,     /* MDMCFG4/3 — 32.73 kBaud                     */
     0x12, 0x06, 0x13, 0x22, 0x14, 0xF8,
     0x15, 0x50,
     0x17, 0x00, 0x18, 0x18,
@@ -62,12 +60,17 @@ static const uint8_t k_preset_s1[] = {
     0xC0, 0,0,0,0,0,0,0,
 };
 
-/* RX-FIFO drain hook. Weak default for host tests; wmbus_hal_rx.c
- * overrides on-device. `external` picks the SPI handle. */
-__attribute__((weak)) size_t wmbus_hal_rx_drain(uint8_t* dst, size_t cap, bool external) {
+/* RX-FIFO hooks. Weak defaults for host builds; wmbus_hal_rx.c overrides
+ * them on-device. `external` picks the SPI handle. drain sets *restarted
+ * when the FIFO overflowed and RX was restarted: the stream read so far is
+ * broken. rearm drops the FIFO and starts a new sync search. */
+__attribute__((weak)) size_t
+    wmbus_hal_rx_drain(uint8_t* dst, size_t cap, bool external, bool* restarted) {
     (void)dst; (void)cap; (void)external;
+    *restarted = false;
     return 0;
 }
+__attribute__((weak)) void wmbus_hal_rx_rearm(bool external) { (void)external; }
 
 struct WmbusWorker {
     WmbusApp*       app;
@@ -76,10 +79,10 @@ struct WmbusWorker {
     WmbusMode       mode;
     bool            is_external;  /* set at thread start after radio probe */
 
-    uint8_t         chip_buf[1024];   /* generous: max frame ~290 B + 3of6 expansion */
-    uint8_t         data_buf[WMBUS_MAX_FRAME];
-    uint8_t         payload_buf[WMBUS_MAX_FRAME];
+    WmbusSlicer     slicer;
 };
+
+_Static_assert(WMBUS_SLICER_FRAME_MAX == WMBUS_MAX_FRAME, "slicer frame size");
 
 bool wmbus_worker_is_external(const WmbusWorker* w) {
     return w ? w->is_external : false;
@@ -126,126 +129,9 @@ void wmbus_worker_stop(WmbusWorker* w) {
 
 bool wmbus_worker_is_running(const WmbusWorker* w) { return w->running; }
 
-/* Frame slicer.
- *
- * T1 / C1 / CT share the same CC1101 config; only the post-sync handling
- * differs:
- *   T1: chip stream is 3-of-6 encoded, decode and slice on L.
- *   C1: byte[0] = 0xCD (Format A) or 0x3D (Format B); drop it, then
- *       the rest is plain NRZ starting at the L byte.
- *   CT: peek byte[0]; route to C1 path on 0xCD/0x3D, else T1 path.
- * S1 is independent: Manchester-decoded NRZ then Format A. */
-typedef struct {
-    size_t  chip_bits;
-    size_t  needed_bytes;
-    bool    have_L;
-    bool    routed;                 /* mode decision finalised for this frame */
-    uint8_t route;                  /* 0 = T1/3of6, 1 = Format A NRZ, 2 = Format B NRZ */
-    int8_t  rssi;
-} Slicer;
-
-static void emit_format_a(WmbusWorker* w, const uint8_t* decoded, size_t len, int8_t rssi) {
-    size_t out_len;
-    if(!wmbus_crc_verify_format_a(decoded, len, w->payload_buf, sizeof(w->payload_buf), &out_len))
-        return;
-    wmbus_app_on_telegram(w->app, w->payload_buf, out_len, rssi);
-}
-
-static void emit_format_b(WmbusWorker* w, const uint8_t* frame, size_t len, int8_t rssi) {
-    size_t out_len;
-    if(!wmbus_crc_strip_format_b(frame, len, w->payload_buf, sizeof(w->payload_buf), &out_len))
-        return;
-    wmbus_app_on_telegram(w->app, w->payload_buf, out_len, rssi);
-}
-
-static void slicer_route(WmbusWorker* w, Slicer* s) {
-    if(s->chip_bits < 8 || s->routed) return;
-    uint8_t b0 = w->chip_buf[0];
-    if(w->mode == WmbusModeT1) {
-        s->route = 0;
-    } else if(w->mode == WmbusModeC1) {
-        if(b0 == 0xCD)      s->route = 1;
-        else if(b0 == 0x3D) s->route = 2;
-        else { s->chip_bits = 0; return; }
-    } else {
-        if(b0 == 0xCD)      s->route = 1;
-        else if(b0 == 0x3D) s->route = 2;
-        else                s->route = 0;
-    }
-    s->routed = true;
-}
-
-static void slicer_run_nrz(WmbusWorker* w, Slicer* s, bool format_b) {
-    /* byte[0] is the C-mode postamble (0xCD/0x3D), byte[1] is L. */
-    size_t n = s->chip_bits / 8;
-    if(n < 2) return;
-    const uint8_t* buf = w->chip_buf + 1;
-    size_t avail = n - 1;
-
-    if(!s->have_L) {
-        size_t L = (size_t)buf[0];
-        s->needed_bytes = L + 1;
-        if(!format_b) {
-            /* Format A has per-block CRCs; B's CRCs are already in L. */
-            size_t ov = 2;
-            if(L > 9) ov += ((L - 9 + 15) / 16) * 2;
-            s->needed_bytes += ov;
-        }
-        s->have_L = true;
-    }
-
-    if(avail >= s->needed_bytes) {
-        if(format_b) emit_format_b(w, buf, s->needed_bytes, s->rssi);
-        else         emit_format_a(w, buf, s->needed_bytes, s->rssi);
-        s->chip_bits = 0; s->have_L = false; s->routed = false;
-    }
-}
-
-static void slicer_run_3of6(WmbusWorker* w, Slicer* s) {
-    size_t n = wmbus_3of6_decode(
-        w->chip_buf, s->chip_bits, w->data_buf, sizeof(w->data_buf), NULL);
-    if(n < 1) return;
-    if(!s->have_L) {
-        size_t L = (size_t)w->data_buf[0];
-        s->needed_bytes = L + 1;
-        size_t ov = 2;
-        if(L > 9) { size_t rest = L - 9; ov += ((rest + 15) / 16) * 2; }
-        s->needed_bytes += ov;
-        s->have_L = true;
-    }
-    if(n >= s->needed_bytes) {
-        emit_format_a(w, w->data_buf, s->needed_bytes, s->rssi);
-        s->chip_bits = 0; s->have_L = false; s->routed = false;
-    }
-}
-
-static void slicer_run(WmbusWorker* w, Slicer* s) {
-    if(w->mode == WmbusModeS1) {
-        size_t bits = wmbus_manchester_decode(
-            w->chip_buf, s->chip_bits, WmbusManchesterIeee802,
-            w->data_buf, sizeof(w->data_buf) * 8, NULL);
-        size_t n = bits / 8;
-        if(n < 1) return;
-        if(!s->have_L) { s->needed_bytes = (size_t)w->data_buf[0] + 1; s->have_L = true; }
-        if(n >= s->needed_bytes) {
-            emit_format_a(w, w->data_buf, s->needed_bytes, s->rssi);
-            s->chip_bits = 0; s->have_L = false;
-        }
-        return;
-    }
-
-    slicer_route(w, s);
-    if(!s->routed) return;
-    switch(s->route) {
-        case 0: slicer_run_3of6(w, s);            break;
-        case 1: slicer_run_nrz(w, s, false);      break;
-        case 2: slicer_run_nrz(w, s, true);       break;
-    }
-}
-
 static int32_t worker_thread(void* ctx) {
     WmbusWorker* w = (WmbusWorker*)ctx;
-    Slicer s; memset(&s, 0, sizeof(s));
+    wmbus_slicer_init(&w->slicer, w->mode);
 
     /* wmbus_radio_select handles Auto / Internal / External:
      *   Auto     – probes external CC1101 via SPI, uses it when present.
@@ -282,31 +168,28 @@ static int32_t worker_thread(void* ctx) {
     while(w->running) {
         furi_delay_tick(1);
 
-        s.rssi = (int8_t)(is_external ? subghz_devices_get_rssi(dev)
-                                       : furi_hal_subghz_get_rssi());
+        int8_t rssi = (int8_t)(is_external ? subghz_devices_get_rssi(dev)
+                                           : furi_hal_subghz_get_rssi());
 
         uint8_t buf[64];
-        size_t got = wmbus_hal_rx_drain(buf, sizeof(buf), is_external);
+        bool restarted = false;
+        size_t got = wmbus_hal_rx_drain(buf, sizeof(buf), is_external, &restarted);
+        if(restarted) wmbus_slicer_reset(&w->slicer);
 
         if(got > 0) {
             idle_ticks = 0;
-            size_t free_bits = (sizeof(w->chip_buf) * 8) - s.chip_bits;
-            size_t fits = got * 8 <= free_bits ? got : free_bits / 8;
-            if(fits) {
-                memcpy(&w->chip_buf[s.chip_bits / 8], buf, fits);
-                s.chip_bits += fits * 8;
-            } else {
-                s.chip_bits = 0; s.have_L = false; s.needed_bytes = 0; s.routed = false;
-            }
-            slicer_run(w, &s);
+            WmbusSliceResult r = wmbus_slicer_push(&w->slicer, buf, got);
+            /* Before the frame is handled: decoding and the SD log take
+             * long enough to miss the next meter. */
+            if(r != WmbusSliceMore) wmbus_hal_rx_rearm(is_external);
+            if(r == WmbusSliceFrame)
+                wmbus_app_on_telegram(w->app, w->slicer.payload, w->slicer.payload_len, rssi);
         } else {
             furi_delay_ms(2);
-            if(s.chip_bits > 0) {
-                idle_ticks++;
-                if(idle_ticks > 20) {
-                    s.chip_bits = 0; s.have_L = false; s.needed_bytes = 0; s.routed = false;
-                    idle_ticks = 0;
-                }
+            if(wmbus_slicer_busy(&w->slicer) && ++idle_ticks > 20) {
+                wmbus_slicer_reset(&w->slicer);
+                wmbus_hal_rx_rearm(is_external);
+                idle_ticks = 0;
             }
         }
     }

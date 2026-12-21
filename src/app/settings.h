@@ -12,17 +12,17 @@
  *   T1   — 868.95 MHz, 100 kbps 3-of-6 encoded, sync 0x543D.
  *          Used by older Techem firmware and most Diehl/Itron meters.
  *
- *   C1   — 868.95 MHz, 100 kbps NRZ, sync 0x543D + 0xCD/0x3D postamble.
+ *   C1   — 868.95 MHz, 100 kbps NRZ, sync 0x543D 0x54CD / 0x543D 0x543D.
  *          The slicer auto-detects Format A (0xCD) vs Format B (0x3D).
  *          Used by newer Techem firmware (v0x6A) and many Kamstrup units.
  *
  *   CT   — Combined T+C scan on a single CC1101 config. The sync word is
- *          identical for both modes; we route on the first byte after
- *          sync (0xCD/0x3D = C1, anything else = T1 chip stream).
+ *          identical for both modes; we route on the bytes after
+ *          sync (54 CD / 54 3D = C1, anything else = T1 chip stream).
  *          Recommended default — doubles coverage with no extra battery
  *          cost compared to single-mode listening.
  *
- *   S1   — 868.30 MHz, 32.768 kbps Manchester. Older drinking-water and
+ *   S1   — 868.30 MHz, 32.768 kchip/s Manchester. Older drinking-water and
  *          gas meters. Lower bit rate but very long range.                */
 typedef enum {
     WmbusModeT1 = 0,

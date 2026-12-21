@@ -38,6 +38,7 @@ App(
         "src/protocol/wmbus_ell.c",
         "src/protocol/wmbus_tpl_crypto.c",
         "src/radio/wmbus_worker.c",
+        "src/radio/wmbus_slicer.c",
         "src/radio/wmbus_hal_rx.c",
         "src/radio/wmbus_radio.c",
         # Driver engine — see CONTRIBUTING.md for the
