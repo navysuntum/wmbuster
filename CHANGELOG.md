@@ -7,6 +7,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Changed
+- In the meter list, a meter remembered from the last launch and not heard
+  yet shows a clock mark instead of dotted signal bars. Dotted bars at a
+  weak level looked the same as solid ones, so it was unclear whether a
+  weak meter had been heard again.
+
 ## [1.12.0] — 2026-12-21
 
 ### Added

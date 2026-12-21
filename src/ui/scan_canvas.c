@@ -11,7 +11,9 @@
  *   [4 vertical signal bars, 11 px] [pin] [head text]   [...value at right]
  * The pin column (a 3x6 mark at x = 14) exists only while some row in the
  * list is pinned; otherwise the head starts at x = 14. A meter restored
- * from meters.csv and not heard yet this session has dotted signal bars.
+ * from meters.csv and not heard yet this session shows a clock mark in
+ * place of its signal bars, so a weak meter heard again (baseline dots)
+ * never looks like one that is still waiting.
  *
  * The currently selected row is rendered inverted (filled rectangle with
  * white-on-black text) so the cursor is unmistakable even when many rows
@@ -62,9 +64,7 @@ struct ScanCanvas {
  * pen colour BEFORE and AFTER the call — we never reset it, so the rest
  * of the row continues painting in the same colour (matters for the
  * inverted/selected row). */
-/* A `faded` set (a meter restored from meters.csv, not heard this
- * session) draws the bars at the saved level in a dotted pattern. */
-static void draw_signal_bars(Canvas* c, int x, int y, int8_t rssi, bool faded) {
+static void draw_signal_bars(Canvas* c, int x, int y, int8_t rssi) {
     int level = 0;
     if(rssi >= -55)      level = 4;
     else if(rssi >= -65) level = 3;
@@ -74,11 +74,21 @@ static void draw_signal_bars(Canvas* c, int x, int y, int8_t rssi, bool faded) {
         int h  = (i + 1) * 2;
         int bx = x + i * 3;
         int by = y - h;
-        if(i >= level)  canvas_draw_dot(c, bx, y - 1);
-        else if(!faded) canvas_draw_box(c, bx, by, 2, h);
-        else
-            for(int k = 0; k < h; k += 2) canvas_draw_dot(c, bx + (k / 2) % 2, by + k);
+        if(i >= level) canvas_draw_dot(c, bx, y - 1);
+        else           canvas_draw_box(c, bx, by, 2, h);
     }
+}
+
+/* Clock mark for a meter restored from meters.csv and not heard this
+ * session: a 7x7 dial with two hands in the bars' column, bottom at `y`,
+ * in the current pen colour (so it inverts with the selected row). Its
+ * saved level is stale, so the list doesn't show it; the detail screen
+ * does. */
+static void draw_restored_mark(Canvas* c, int x, int y) {
+    int cx = x + 5, cy = y - 4;
+    canvas_draw_circle(c, cx, cy, 3);
+    canvas_draw_line(c, cx, cy, cx, cy - 2);
+    canvas_draw_line(c, cx, cy, cx + 1, cy);
 }
 
 static void draw_header(Canvas* c, const ScanModel* m) {
@@ -213,7 +223,8 @@ static void draw_row(Canvas* c, int y_top, const ScanRow* r, bool selected,
         canvas_set_color(c, ColorBlack);
     }
 
-    draw_signal_bars(c, 1, y_top + SCAN_ROW_HEIGHT - 1, r->rssi, r->restored);
+    if(r->restored) draw_restored_mark(c, 1, y_top + SCAN_ROW_HEIGHT - 1);
+    else            draw_signal_bars(c, 1, y_top + SCAN_ROW_HEIGHT - 1, r->rssi);
 
     canvas_set_font(c, FontSecondary);
     int text_y = y_top + SCAN_ROW_HEIGHT - 2;
