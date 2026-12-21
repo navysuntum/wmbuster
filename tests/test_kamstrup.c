@@ -7,13 +7,16 @@
  *   2. re-encrypted with a synthetic key (000102...0F) through
  *      AES-128-CTR, then run through wmbus_ell_unwrap with the right
  *      key (must give the same text) and a wrong key (must fail).
- * Expected values are the ones in the wmbusmeters `json` lines. */
+ * Expected values are the ones in the wmbusmeters `json` lines.
+ * Compact (0x79) payloads are expanded first by protocol/wmbus_compact.c,
+ * as the app does, and reach the driver as 0x78. */
 
 #include "../src/drivers/engine/driver.h"
 #include "../src/protocol/wmbus_link.h"
 #include "../src/protocol/wmbus_ell.h"
 #include "../src/protocol/wmbus_aes.h"
 #include "../src/protocol/wmbus_crc.h"
+#include "../src/protocol/wmbus_compact.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -47,6 +50,17 @@ static size_t hex2bin(const char* h, uint8_t* out, size_t cap) {
 static size_t decode_inner(const WmbusLinkFrame* l, const uint8_t* inner, size_t len,
                            char* out, size_t cap) {
     WmbusDecodeCtx ctx;
+    if(wmbus_ci_is_compact(inner[0])) {
+        static uint8_t full[256];
+        size_t fl = 0;
+        uint16_t sig = 0;
+        WmbusCompactResult r = wmbus_compact_expand(NULL, l->M, l->medium, inner + 1, len - 1, 0,
+                                                    full, sizeof(full), &fl, &sig);
+        if(r != WmbusCompactOk)
+            return wmbus_compact_render_fail(r, l->M, l->medium, sig, out, cap);
+        wmbus_engine_ctx_init(&ctx, l, wmbus_ci_full_of(inner[0]), full, fl);
+        return wmbus_engine_decode_ctx(&ctx, out, cap);
+    }
     wmbus_engine_ctx_init(&ctx, l, inner[0], inner + 1, len - 1);
     return wmbus_engine_decode_ctx(&ctx, out, cap);
 }
@@ -193,7 +207,7 @@ int main(void) {
         char out[256];
         size_t on = decode_inner(&l, inner, sizeof(inner), out, sizeof(out));
         out[on] = 0;
-        check("unknown compact signature", strstr(out, "format 1234") && !strstr(out, "Total"), out);
+        check("unknown compact signature", strstr(out, "Format  1234") && strstr(out, "wait full frame") && !strstr(out, "Total"), out);
     }
 
     /* Known signature (A8ED), corrupted data CRC: no values. */

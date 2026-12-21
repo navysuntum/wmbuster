@@ -29,6 +29,7 @@ App(
         "src/protocol/wmbus_3of6.c",
         "src/protocol/wmbus_manchester.c",
         "src/protocol/wmbus_crc.c",
+        "src/protocol/wmbus_compact.c",
         "src/protocol/wmbus_link.c",
         "src/protocol/wmbus_app_layer.c",
         "src/protocol/wmbus_manuf.c",

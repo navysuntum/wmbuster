@@ -80,6 +80,9 @@ Leave `decode` as `NULL` when the payload is OMS DIF/VIF-conformant. Write a
 custom decoder only when it is not. Existing examples:
 
 - Techem compact frames (`techem/_compact.c`): fixed offsets, custom dates.
+  (OMS compact frames, CI 0x79 / 0x7B / 0x73, need no decoder: they arrive
+  expanded into full frames. A format the meter only sends compact goes
+  into the table in `protocol/wmbus_compact.c`; see `docs/drivers.md`.)
 - OMS prefix followed by a manufacturer-specific trailer (`DIF 0x0F/0x1F`):
   use `oms_split_emit()` from `engine/oms_split.h`, as in
   `bmeters/hydrodigit.c`.

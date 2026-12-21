@@ -63,6 +63,10 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   MULTICAL 21 / flowIQ). Type a meter's key on the Flipper or drop a
   `keys.csv` on the SD card, and encrypted meters decrypt to readable
   rows.
+- **Compact frames** (CI 0x79 / 0x7B / 0x73) — meters that send only data
+  between full frames decode from wmbusmeters' built-in formats (Kamstrup,
+  Engelmann SensoStar / FAW, EM24…) or from the format learned from the
+  meter's last full frame; until then the row says `wait full frame`.
 - **Manufacturer drivers** — Techem (HCA / heat / water / smoke), Kamstrup,
   Diehl / Hydrometer / Sappel / IZAR, Qundis / ista / Brunata, BMeters,
   Engelmann, Sontex, Zenner, Apator, GWF, BFW, and more.
@@ -238,7 +242,7 @@ wmbuster/
 ├── application.fam      # ufbt manifest
 ├── src/
 │   ├── app/             # entry point, settings, favourites, meter table (saved and exported) and list order, RSSI history, transmit interval, key store, SD logger
-│   ├── protocol/        # EN 13757: 3-of-6, Manchester, CRC, link, ELL, DIF/VIF, AES
+│   ├── protocol/        # EN 13757: 3-of-6, Manchester, CRC, link, ELL, DIF/VIF, compact, AES
 │   ├── radio/           # CC1101 worker, FIFO drain, internal/external selection
 │   ├── ui/              # scenes and canvas views
 │   └── drivers/

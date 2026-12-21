@@ -57,7 +57,7 @@ static bool decrypt_mode7(
 
 bool wmbus_tpl_decrypt(
     const WmbusLinkFrame* link, const uint8_t key[16], uint8_t* out, size_t cap,
-    const uint8_t** plain, size_t* plain_len) {
+    const uint8_t** plain, size_t* plain_len, size_t* enc_end) {
     if(!link || !key || !out || !plain || !plain_len) return false;
     if(link->enc_mode != 5 && link->enc_mode != 7) return false;
     size_t hdr = link->tpl_hdr_len;
@@ -66,8 +66,7 @@ bool wmbus_tpl_decrypt(
     const uint8_t* ct = link->apdu + hdr;
     size_t avail = link->apdu_len - hdr;
     size_t ct_len = avail;
-    if(link->enc_mode == 7 && link->tpl_enc_blocks &&
-       (size_t)link->tpl_enc_blocks * 16 < avail)
+    if(link->tpl_enc_blocks && (size_t)link->tpl_enc_blocks * 16 < avail)
         ct_len = (size_t)link->tpl_enc_blocks * 16;
     ct_len &= ~(size_t)0x0F; /* whole 16-byte blocks only */
     if(ct_len < 16 || ct_len > cap) return false;
@@ -76,16 +75,14 @@ bool wmbus_tpl_decrypt(
                                     : decrypt_mode7(link, key, ct, ct_len, out);
     if(!ok || !wmbus_aes_verify_2f2f(out, ct_len)) return false;
 
-    /* Mode 7 may leave bytes after the encrypted blocks in the clear; they
-     * belong to the same record stream. */
-    size_t total = ct_len;
-    if(link->enc_mode == 7) {
-        size_t tail = avail - ct_len;
-        if(tail > cap - ct_len) tail = cap - ct_len;
-        memcpy(out + ct_len, ct + ct_len, tail);
-        total += tail;
-    }
+    /* Bytes after the encrypted blocks (CW block count) are sent in the
+     * clear; they belong to the same record stream. */
+    size_t tail = avail - ct_len;
+    if(tail > cap - ct_len) tail = cap - ct_len;
+    memcpy(out + ct_len, ct + ct_len, tail);
+    size_t total = ct_len + tail;
     *plain = out + 2; /* skip the 2F 2F filler */
     *plain_len = total - 2;
+    if(enc_end) *enc_end = ct_len - 2;
     return true;
 }

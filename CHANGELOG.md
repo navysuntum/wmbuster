@@ -7,6 +7,22 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Added
+- Compact frames (CI 0x79, 0x7B, 0x73), also encrypted (OMS mode 5 / 7),
+  decode on every meter: from the formats wmbusmeters ships (Kamstrup
+  water, heat and pressure, EM24, OmniPower, Engelmann FAW and SensoStar)
+  or from a format learned from the meter's full frames. Until the format
+  is known the meter shows `wait full frame` and no values; a frame that
+  fails its CRC shows `CRC mismatch` instead of values.
+
+### Fixed
+- CI 0x73 frames are no longer read by the OMS walker as records (junk
+  rows); CI 0x7B / 0x73 now show their TPL status and can be decrypted.
+- OMS mode 5 frames with fewer encrypted blocks than the frame holds now
+  decrypt; the bytes after the encrypted blocks are read in clear.
+- Kamstrup KWM2231 compact frames decode; their format had a stray byte and
+  never matched.
+
 ## [1.11.0] — 2026-12-21
 
 ### Added

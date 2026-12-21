@@ -41,7 +41,7 @@ typedef struct {
      * mode 7's configuration field extension; 0 = no TPL header. */
     uint8_t  tpl_hdr_len;
     bool     tpl_long;      /* long header: ID(4) M(2) Ver Type come first */
-    uint8_t  tpl_enc_blocks;/* mode 7: CW bits 7..4, 0 = all the rest */
+    uint8_t  tpl_enc_blocks;/* modes 5/7: CW bits 7..4, 0 = all the rest */
     uint8_t  tpl_kdf_sel;   /* mode 7: extension bits 5..4, 1 = OMS KDF */
 
     /* Authentication and Fragmentation Layer (CI 0x90, EN 13757-7). When

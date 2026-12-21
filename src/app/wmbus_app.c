@@ -26,6 +26,7 @@
 #include "../protocol/wmbus_link.h"
 #include "../protocol/wmbus_ell.h"
 #include "../protocol/wmbus_app_layer.h"
+#include "../protocol/wmbus_compact.h"
 #include "../protocol/wmbus_manuf.h"
 #include "../protocol/wmbus_medium.h"
 
@@ -381,12 +382,14 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
     size_t plain_len = link.apdu_len;
     static uint8_t s_plain[WMBUS_MAX_FRAME];
     bool key_found = false, dec_ok = false;
+    size_t enc_end = 0; /* end of the decrypted part of `plain` */
     if((link.enc_mode == 5 || link.enc_mode == 7) && app->key_store &&
        app->settings.auto_decrypt) {
         uint8_t key[16];
         key_found = key_store_lookup(app->key_store, link.M, link.id, key);
         if(key_found)
-            dec_ok = wmbus_tpl_decrypt(&link, key, s_plain, sizeof(s_plain), &plain, &plain_len);
+            dec_ok = wmbus_tpl_decrypt(&link, key, s_plain, sizeof(s_plain),
+                                       &plain, &plain_len, &enc_end);
         memset(key, 0, sizeof(key));
         if(!dec_ok) {
             plain = link.apdu;
@@ -447,13 +450,65 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
         snprintf(app->last_text, sizeof(app->last_text),
                  "Bad ELL frame\nCRC  mismatch\n");
     } else if(plain && plain_len) {
-        if(dec_ok && !ell_ok) {
+        /* The records: after the TPL decrypt they start at `plain`; in
+         * clear (and inside an ELL) the TPL header of `ci` comes first. */
+        bool tpl_dec = dec_ok && !ell_ok;
+        size_t hdr = tpl_dec ? 0 : wmbus_tpl_header_len(ci, plain, plain_len);
+        const uint8_t* rec = plain + hdr;
+        size_t rec_len = plain_len - hdr;
+        bool expanded = false;
+        bool compact_failed = false;
+
+        /* Compact frames: rebuild the full record stream from a built-in
+         * or learned format, checked by its data CRC; full frames teach
+         * the cache their format. */
+        if(wmbus_ci_is_compact(ci)) {
+            static uint8_t s_full[WMBUS_MAX_FRAME];
+            uint16_t cm = link.M;
+            uint8_t cmed = link.medium;
+            /* CI 0x73: the long TPL header names the meter (wmbusmeters
+             * parse_TPL_73 looks the format up by its M and type). */
+            const uint8_t* th = tpl_dec ? link.apdu : plain;
+            if(ci == 0x73 && (tpl_dec ? link.tpl_long : hdr >= 12)) {
+                cm = (uint16_t)(th[4] | (th[5] << 8));
+                cmed = th[7];
+            }
+            size_t full_len = 0;
+            uint16_t sig = 0;
+            WmbusCompactResult r = wmbus_compact_expand(
+                &app->compact, cm, cmed, rec, rec_len, tpl_dec ? enc_end : 0,
+                s_full, sizeof(s_full), &full_len, &sig);
+            if(r == WmbusCompactOk) {
+                rec = s_full;
+                rec_len = full_len;
+                expanded = true;
+            } else {
+                compact_failed = true;
+                wmbus_compact_render_fail(r, link.M, link.medium, sig,
+                                          app->last_text, sizeof(app->last_text));
+            }
+        } else if(ci == 0x78 || ci == 0x7A || ci == 0x72) {
+            wmbus_compact_learn(&app->compact, link.M, link.medium, rec, rec_len);
+        }
+
+        if(compact_failed) {
+            /* Status text written above; no values. */
+        } else if(tpl_dec) {
             /* Decrypted payload is OMS-standard by definition; manufacturer
              * drivers only apply to legacy unencrypted compact frames. */
             char* o = app->last_text;
             size_t cap = sizeof(app->last_text);
             size_t pos = (size_t)snprintf(o, cap, "Decrypted OK\n");
-            wmbus_app_render(plain, plain_len, o + pos, cap - pos);
+            wmbus_app_render(rec, rec_len, o + pos, cap - pos);
+        } else if(expanded) {
+            /* The rebuilt records go to the driver as the full CI, with
+             * the TPL header of the compact frame. */
+            WmbusDecodeCtx ctx;
+            wmbus_engine_ctx_init(&ctx, &link, 0x78, rec, rec_len);
+            ctx.ci = wmbus_ci_full_of(ci);
+            ctx.tpl = hdr ? plain : NULL;
+            ctx.tpl_len = hdr;
+            wmbus_engine_decode_ctx(&ctx, app->last_text, sizeof(app->last_text));
         } else {
             /* Pass the full link context: drivers like Diehl PRIOS need
              * the meter ID and CI byte to derive their stream-cipher seed,
@@ -465,10 +520,12 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
              * decryption; `plain` follows, for the raw view. */
             WmbusDecodeCtx ctx;
             wmbus_engine_ctx_init(&ctx, &link, ci, plain, plain_len);
-            plain = ctx.apdu;
-            plain_len = ctx.apdu_len;
             wmbus_engine_decode_ctx(&ctx, app->last_text, sizeof(app->last_text));
         }
+        /* The raw view shows the records as received (compact data stays
+         * compact), after the TPL header. */
+        plain = plain + hdr;
+        plain_len = plain_len - hdr;
     }
 
     /* Snapshot APDU + decoded text into the matching meter row so the

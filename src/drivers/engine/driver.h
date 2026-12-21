@@ -130,7 +130,7 @@ size_t wmbus_engine_decode_ctx(const WmbusDecodeCtx* ctx,
                                char* out, size_t cap);
 
 /* True for CI bytes whose payload is a standard OMS DIF/VIF record
- * stream. Anything else (Techem 0xA0..0xA2, compact frame 0x79, …)
+ * stream. Anything else (Techem 0xA0..0xA2, compact 0x79/0x7B/0x73, …)
  * is manufacturer-private and must never reach the generic walker:
  * `wmbus_engine_decode_ctx` renders it as a labelled hex dump unless
  * a driver with its own decoder claims the (M, V, T) triple. */

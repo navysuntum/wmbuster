@@ -9,9 +9,11 @@
 static int tpl_addr_len(uint8_t ci) {
     switch(ci) {
     case 0x7A: /* short header, response (meter -> other) */
+    case 0x7B: /* short header, compact frame */
     case 0x5A: /* short, command */
         return 0;
     case 0x72: /* long header */
+    case 0x73: /* long header, compact frame */
     case 0x53:
     case 0x8B:
         return 8;
@@ -66,12 +68,13 @@ static void parse_encryption(const WmbusLinkFrame* f_in, WmbusLinkFrame* f_out) 
      * a residential building (CW = 0x2510 → mode 5).                  */
     f_out->enc_mode = (uint8_t)((conf >> 8) & 0x1F);
 
-    /* Mode 7 (OMS Vol.2 v4): CW bits 7..4 count the encrypted 16-byte
-     * blocks, and one configuration field extension byte follows the CW;
-     * its bits 5..4 select the key derivation (wmbusmeters
-     * `parseTPLConfig`). */
-    if(f_out->enc_mode == 7) {
+    /* Modes 5 and 7: CW bits 7..4 count the encrypted 16-byte blocks; any
+     * bytes after them are sent in clear (wmbusmeters `parseTPLConfig`).
+     * Mode 7 adds one configuration field extension byte after the CW;
+     * its bits 5..4 select the key derivation. */
+    if(f_out->enc_mode == 5 || f_out->enc_mode == 7)
         f_out->tpl_enc_blocks = (uint8_t)((conf >> 4) & 0x0F);
+    if(f_out->enc_mode == 7) {
         if(f_in->apdu_len < off + 5) {
             f_out->tpl_hdr_len = 0;
             return;

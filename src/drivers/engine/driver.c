@@ -99,13 +99,14 @@ void wmbus_engine_ctx_init(WmbusDecodeCtx* ctx, const WmbusLinkFrame* link,
 bool wmbus_ci_is_oms(uint8_t ci) {
     switch(ci) {
     case 0x72: case 0x7A: case 0x78:
-    case 0x69: case 0x6B: case 0x6F: case 0x73:
+    case 0x69: case 0x6B: case 0x6F:
     case 0x8A: case 0x8B:
     case 0x53: case 0x5A: case 0x5B:
         return true;
     default:
-        /* 0x79 (compact frame) carries data without DIF/VIF: only a
-         * driver that knows the template can decode it. */
+        /* Compact frames (0x79 / 0x7B / 0x73) carry data without DIF/VIF;
+         * the app expands them (protocol/wmbus_compact.c) and hands the
+         * full CI on, so one that gets here had no known format. */
         return false;
     }
 }

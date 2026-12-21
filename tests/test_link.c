@@ -212,6 +212,30 @@ int main(void) {
         extra += 3;
     }
 
+    /* Compact frames carry the same TPL headers: 0x7B short, 0x73 long.
+     * Synthetic: 0x7B mode 5 with 2 encrypted blocks (CW 0x0520), 0x73
+     * in clear with ST 0x04. */
+    {
+        uint8_t buf[64];
+        WmbusLinkFrame f;
+        size_t n = hex2buf("0f44" "2d2c" "78563412" "1b07"
+                           "7b" "21" "00" "2005" "2f2f", buf, sizeof(buf));
+        bool pass = wmbus_link_parse(buf, n, &f) && f.tpl_hdr_len == 4 && !f.tpl_long &&
+                    f.enc_mode == 5 && f.tpl_enc_blocks == 2 && f.access_no == 0x21;
+        printf("[%s] CI 0x7B short header, mode 5 block count\n", pass ? "PASS" : "FAIL");
+        if(!pass) failures++;
+
+        n = hex2buf("1744" "2d2c" "78563412" "1b07"
+                    "73" "78563412" "2d2c" "1b07" "22" "04" "0000" "2f2f",
+                    buf, sizeof(buf));
+        pass = wmbus_link_parse(buf, n, &f) && f.tpl_hdr_len == 12 && f.tpl_long &&
+               f.has_tpl_status && f.tpl_status == 0x04 &&
+               wmbus_tpl_header_len(0x73, f.apdu, f.apdu_len) == 12;
+        printf("[%s] CI 0x73 long header\n", pass ? "PASS" : "FAIL");
+        if(!pass) failures++;
+        extra += 2;
+    }
+
     /* Status words. */
     {
         static const struct { uint8_t sts; size_t cap; const char* want; } S[] = {

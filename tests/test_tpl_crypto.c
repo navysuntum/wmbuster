@@ -72,7 +72,7 @@ static bool run(const uint8_t* fr, size_t n, const uint8_t key[16], const uint8_
     static uint8_t out[256];
     WmbusLinkFrame link;
     if(!wmbus_link_parse(fr, n, &link)) return false;
-    return wmbus_tpl_decrypt(&link, key, out, sizeof(out), p, pl);
+    return wmbus_tpl_decrypt(&link, key, out, sizeof(out), p, pl, NULL);
 }
 
 int main(void) {

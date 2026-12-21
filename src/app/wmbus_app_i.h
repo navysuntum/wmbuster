@@ -16,6 +16,7 @@
 #include <notification/notification_messages.h>
 
 #include "../protocol/wmbus_link.h"
+#include "../protocol/wmbus_compact.h"
 #include "meter.h"
 #include "favourites.h"
 #include "settings.h"
@@ -90,6 +91,9 @@ struct WmbusApp {
     /* Decoded text of the telegram being handled, copied into its meter
      * row and the SD log. Worker thread only (wmbus_app_on_telegram). */
     char               last_text[512];
+    /* Compact-frame formats learned from full frames. Worker thread
+     * only; zeroed with the app. */
+    WmbusCompactCache  compact;
 
     WmbusWorker*       worker;
     FuriMutex*         lock;

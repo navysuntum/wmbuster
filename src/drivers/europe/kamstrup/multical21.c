@@ -4,44 +4,18 @@
  * wmbus_app.c unwraps and decrypts it and hands us the inner CI:
  *
  *   0x78  full frame: ordinary DIF/VIF records.
- *   0x79  compact frame: sig(2 LE) dataCRC(2 LE) data...
- *         `sig` is CRC-16/EN-13757 over the DIF/VIF template the data
- *         belongs to; `dataCRC` is the same CRC over the rebuilt full
- *         frame (template bytes + data bytes, record by record).
+ *   0x79  compact frame. The app expands it into a full frame from the
+ *         kamwater formats in protocol/wmbus_compact.c before it gets here,
+ *         so this driver sees 0x78.
  *
- * Templates, MVTs, field keys and status bits come from wmbusmeters
- * `drivers/src/kamwater.xmq` (detect, compact_frame_formats, fields);
- * the compact-frame rules from `src/wmbus.cc` (parse_TPL_79) and
- * `src/dvparser.cc` (parseDV, lookupCompactFormat).
+ * MVTs, field keys and status bits come from wmbusmeters
+ * `drivers/src/kamwater.xmq` (detect, fields).
  */
 
 #include "../../engine/driver.h"
-#include "../../../protocol/wmbus_crc.h"
 
 #include <stdio.h>
 #include <string.h>
-
-/* Known compact-frame templates (kamwater.xmq `compact_frame_formats`).
- * The signature is computed from the bytes, never hard-coded. */
-static const struct {
-    uint8_t len;
-    uint8_t b[32];
-} k_templates[] = {
-    {11, {0x02,0xFF,0x20,0x04,0x13,0x44,0x13,0x61,0x5B,0x61,0x67}},
-    {16, {0x02,0xFF,0x20,0x04,0x13,0x92,0x01,0x3B,0xA1,0x01,0x5B,0x81,0x01,0xE7,0xFF,0x0F}},
-    {25, {0x04,0xFF,0x23,0x44,0x13,0x52,0x3B,0x06,0xFF,0x1B,0x42,0x6C,0x61,0x67,0x51,0x67,
-          0x02,0x3B,0x04,0x13,0x81,0x01,0xE7,0xFF,0x0F}},
-    {25, {0x02,0xFF,0x20,0x04,0x13,0x44,0x13,0x42,0x6C,0x52,0x3B,0x61,0x5B,0x61,0x67,0x51,
-          0x67,0x81,0x01,0xE7,0xFF,0x0F,0x06,0xFF,0x1B}},
-    {15, {0x02,0xFF,0x20,0x04,0x13,0x44,0x13,0xA1,0x01,0x5B,0x81,0x01,0xE7,0xFF,0x0F}},
-    {11, {0x02,0xFF,0x20,0x04,0x13,0x44,0x13,0x61,0x5B,0x51,0x67}},
-    { 7, {0x02,0xFF,0x20,0x04,0x13,0x44,0x13}},
-    { 7, {0x02,0xFF,0x20,0x04,0x13,0x52,0x3B}},
-    /* Kamstrup KWM2231 */
-    {30, {0x04,0xFF,0x23,0x04,0x13,0x44,0x13,0x42,0x6C,0x02,0x3B,0x92,0x01,0x3B,0xA2,0x01,
-          0x3B,0x06,0xFF,0x1B,0xA1,0x01,0x5B,0x91,0x01,0x5B,0xA1,0x01,0x67}},
-};
-#define TEMPLATE_COUNT (sizeof(k_templates) / sizeof(k_templates[0]))
 
 /* Data bytes for a DIF; -1 for what these meters never send
  * (variable length, special functions). */
@@ -125,21 +99,6 @@ static bool walk(Mc21* m, const uint8_t* a, size_t n) {
         i += hl + (size_t)dl;
     }
     return true;
-}
-
-/* Rebuild a full frame from a template and compact data. */
-static size_t rebuild(const uint8_t* t, size_t tl, const uint8_t* d, size_t dl,
-                      uint8_t* out, size_t cap) {
-    size_t ti = 0, di = 0, o = 0;
-    while(ti < tl) {
-        size_t hl = header_len(t + ti, tl - ti);
-        if(!hl) return 0;
-        int len = dif_data_len(t[ti]);
-        if(len < 0 || di + (size_t)len > dl || o + hl + (size_t)len > cap) return 0;
-        memcpy(out + o, t + ti, hl);           o += hl; ti += hl;
-        memcpy(out + o, d + di, (size_t)len);  o += (size_t)len; di += (size_t)len;
-    }
-    return di == dl ? o : 0;
 }
 
 static const char* duration(uint32_t bucket) {
@@ -231,27 +190,8 @@ static size_t mc21_decode(const WmbusDecodeCtx* ctx, char* out, size_t cap) {
     }
 
     if(ctx->ci == 0x79) {
-        if(ctx->apdu_len < 4) {
-            OUT("%s\nCompact  too short\n", title);
-            return pos;
-        }
-        const uint8_t* a = ctx->apdu;
-        uint16_t sig = (uint16_t)(a[0] | (a[1] << 8));
-        uint16_t dcrc = (uint16_t)(a[2] | (a[3] << 8));
-        for(size_t t = 0; t < TEMPLATE_COUNT; t++) {
-            if(wmbus_crc(k_templates[t].b, k_templates[t].len) != sig) continue;
-            uint8_t full[128];
-            size_t fl = rebuild(k_templates[t].b, k_templates[t].len,
-                                a + 4, ctx->apdu_len - 4, full, sizeof(full));
-            if(!fl || wmbus_crc(full, fl) != dcrc) {
-                OUT("%s\nCompact  CRC mismatch\n", title);
-                return pos;
-            }
-            walk(&m, full, fl);
-            return render(&m, title, out, cap);
-        }
-        /* Never guess a layout: a wrong template would mis-decode. */
-        OUT("%s\nCompact  format %04X\nStatus  unknown format\n", title, sig);
+        /* Only reached when the caller didn't expand it (see above). */
+        OUT("%s\nCompact  not expanded\n", title);
         return pos;
     }
 

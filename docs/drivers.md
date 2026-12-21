@@ -164,9 +164,29 @@ them.
 MULTICAL 21, flowIQ 2200 and KWM 2230/3230 (`multical21.c`) send an ELL frame
 (CI 0x8D) encrypted with AES-128-CTR; `wmbus_app.c` decrypts it with the key
 from `keys.csv` and checks the ELL payload CRC. The inner frame is either a
-full frame (CI 0x78) or a compact frame (CI 0x79) that carries only data:
-its first two bytes are the CRC-16/EN-13757 of the DIF/VIF template, which
-the driver looks up among the nine templates from wmbusmeters'
-`drivers/src/kamwater.xmq`. An unknown signature shows `Compact  format
-XXXX` instead of values; adding the template from a full frame of that meter
-fixes it. Regression vectors are in `tests/test_kamstrup.c`.
+full frame (CI 0x78) or a compact frame (CI 0x79); the app expands a compact
+frame before the driver sees it (see "Compact frames" below), so the driver
+only decodes full frames. Regression vectors are in `tests/test_kamstrup.c`.
+
+### Compact frames
+
+Compact frames (CI 0x79 no header, 0x7B short TPL header, 0x73 long TPL
+header, also inside an ELL or after OMS decryption) carry only data: a
+2-byte format signature (CRC-16/EN-13757 of the DIF/VIF bytes), a 2-byte CRC
+of the rebuilt full frame, then the data. `protocol/wmbus_compact.c` finds
+the format and rebuilds the full record stream; the driver or the walker then
+gets it as the full CI (0x78 / 0x7A / 0x72), with the TPL header of the
+compact frame. It looks the format up in two places:
+
+- a built-in table of the `compact_frame_formats` in wmbusmeters'
+  `drivers/src/<driver>.xmq` (kamwater, kamheat, kampress, em24, omnipower,
+  engelmann_faw, sensostar), keyed by manufacturer and medium (for CI 0x73
+  those of the long TPL header);
+- a 250-byte ring of formats learned at runtime from full frames, keyed by
+  the signature only, as in wmbusmeters. The oldest format is evicted first.
+
+A frame whose format is unknown shows `Status  wait full frame` and its
+`Format`; one that fails the CRC shows `Status  CRC mismatch`. Neither shows
+values. To support a meter before its first full frame, add its upstream
+difvif string to the table in `wmbus_compact.c` (the signature is computed,
+never written down). Tests: `tests/test_compact.c`.

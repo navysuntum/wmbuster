@@ -61,6 +61,7 @@ test_aes: $(AES_SRC)
 
 KAMSTRUP_SRC = test_kamstrup.c \
                ../src/drivers/europe/kamstrup/multical21.c \
+               ../src/protocol/wmbus_compact.c \
                ../src/drivers/engine/driver.c \
                ../src/protocol/wmbus_link.c \
                ../src/protocol/wmbus_ell.c \
@@ -136,6 +137,19 @@ TPL_CRYPTO_SRC = test_tpl_crypto.c \
 test_tpl_crypto: $(TPL_CRYPTO_SRC)
 	$(CC) $(CFLAGS) $(TPL_CRYPTO_SRC) -o $@
 
+COMPACT_SRC = test_compact.c \
+              ../src/protocol/wmbus_compact.c \
+              ../src/protocol/wmbus_crc.c \
+              ../src/protocol/wmbus_tpl_crypto.c \
+              ../src/protocol/wmbus_aes.c \
+              ../src/protocol/wmbus_link.c \
+              ../src/protocol/wmbus_manuf.c \
+              ../src/protocol/wmbus_medium.c \
+              ../src/protocol/wmbus_app_layer.c
+
+test_compact: $(COMPACT_SRC)
+	$(CC) $(CFLAGS) $(COMPACT_SRC) -o $@
+
 KEY_LINE_SRC = test_key_line.c \
                ../src/app/key_line.c \
                ../src/protocol/wmbus_manuf.c
@@ -164,7 +178,7 @@ APP_LAYER_SRC = test_app_layer.c \
 test_app_layer: $(APP_LAYER_SRC)
 	$(CC) $(CFLAGS) $(APP_LAYER_SRC) -o $@
 
-check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_interval test_tpl_crypto test_key_line test_registry test_app_layer
+check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer
 	./test_link
 	./test_izar
 	./test_apator_hca
@@ -178,11 +192,12 @@ check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup tes
 	./test_meters_store
 	./test_meter_interval
 	./test_tpl_crypto
+	./test_compact
 	./test_key_line
 	./test_registry
 	./test_app_layer
 
 clean:
-	rm -f test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_interval test_tpl_crypto test_key_line test_registry test_app_layer
+	rm -f test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer
 
 .PHONY: check clean

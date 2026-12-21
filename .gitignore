@@ -32,6 +32,7 @@ tests/test_favourites
 tests/test_meters_store
 tests/test_meter_interval
 tests/test_tpl_crypto
+tests/test_compact
 tests/test_key_line
 tests/test_registry
 tests/test_app_layer
