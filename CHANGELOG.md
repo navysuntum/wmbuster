@@ -14,6 +14,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   or from a format learned from the meter's full frames. Until the format
   is known the meter shows `wait full frame` and no values; a frame that
   fails its CRC shows `CRC mismatch` instead of values.
+- Techem TSD2 smoke detectors show their status (OK, SMOKE, DEFECT) and the
+  previous date.
+- Log files are named by the Flipper's date and time
+  (`session_YYYY-MM-DD_HH-MM-SS.log`, `session_noclock_<tick>.log` when the
+  clock is not set), and each JSON log line has a `device_time` field.
 
 ### Fixed
 - CI 0x73 frames are no longer read by the OMS walker as records (junk
@@ -22,6 +27,17 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   decrypt; the bytes after the encrypted blocks are read in clear.
 - Kamstrup KWM2231 compact frames decode; their format had a stray byte and
   never matched.
+- Techem MK-Radio 4a (`TCH,95,37`, `HYD,FE,06`) frames are decoded as OMS
+  records; before, fixed offsets showed an invented volume.
+- Techem Vario Total is computed in one step and is no longer up to 1 kWh off.
+- OMS records: variable-length (LVAR) fields follow EN 13757-3 (binary, BCD
+  and text lengths; an `E2` field no longer ends the walk), BCD values with
+  invalid digits show no value instead of a wrong number, 32-bit real values
+  are scaled by their unit, and small negative values keep their minus sign.
+
+### Changed
+- `DISCLAIMER.md`: the EU 2018/2002 reference now reads as a right to
+  consumption data, not to the meter's key.
 
 ## [1.11.0] — 2026-12-21
 

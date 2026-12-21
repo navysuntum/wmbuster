@@ -4,9 +4,10 @@
 #include <storage/storage.h>
 #include "../protocol/wmbus_link.h"
 
-/* Append a single telegram entry to today's log file at WMBUS_APP_LOG_DIR.
- * Writes one line:  <ms-tick>,<rssi>,<hex-frame>  followed by a JSON line
- * for the parsed link header and a human-readable rendering of the APDU.
+/* Append one telegram to this session's log file in WMBUS_APP_LOG_DIR
+ * (session_YYYY-MM-DD_HH-MM-SS.log from the RTC, session_noclock_<tick>.log
+ * when the clock is invalid). Writes a `RAW <tick> <rssi> <hex>` line, a
+ * JSON line with the link header and device_time, and the decoded text.
  * Returns true on success. */
 bool wmbus_log_telegram(
     Storage* storage,

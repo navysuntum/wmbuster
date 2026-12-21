@@ -97,7 +97,7 @@ extern const WmbusDriver wmbus_drv_techem_fhkv;
 extern const WmbusDriver wmbus_drv_techem_mkradio3;
 extern const WmbusDriver wmbus_drv_techem_mkradio3a;
 extern const WmbusDriver wmbus_drv_techem_mkradio4;
-extern const WmbusDriver wmbus_drv_techem_smoke;
+extern const WmbusDriver wmbus_drv_techem_tsd2;
 extern const WmbusDriver wmbus_drv_techem_vario;
 extern const WmbusDriver wmbus_drv_topaseskr2;
 extern const WmbusDriver wmbus_drv_trinnityheat;
@@ -1109,7 +1109,7 @@ static const RegistryVector k_registry_vectors[] = {
     {"tsd2/Smokey",
      "294468506935639176F0A0009F2782290060822900000401D6311AF93E1BF93E"
      "008DC3009ED4000FE500"
-     , &wmbus_drv_techem_smoke, NULL},
+     , &wmbus_drv_techem_tsd2, NULL},
     /* ZRI,99,07 */
     {"uiws/ZW",
      "6E44496A6407336199077A361260252F2F046D22484136041301000000441300"

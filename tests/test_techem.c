@@ -23,6 +23,8 @@ extern const WmbusDriver wmbus_drv_techem_mkradio4;
 extern const WmbusDriver wmbus_drv_techem_compact5;
 extern const WmbusDriver wmbus_drv_techem_vario;
 extern const WmbusDriver wmbus_drv_techem_smoke;
+extern const WmbusDriver wmbus_drv_techem_tsd2;
+extern const WmbusDriver wmbus_drv_techem_mkradio4a;
 extern const WmbusDriver wmbus_drv_techem_mkradio3a;
 
 /* Same relative order as src/drivers/engine/registry.c. */
@@ -30,8 +32,10 @@ const WmbusDriver* const wmbus_engine_registry[] = {
     &wmbus_drv_techem_fhkv,
     &wmbus_drv_techem_mkradio3,
     &wmbus_drv_techem_mkradio4,
+    &wmbus_drv_techem_mkradio4a,
     &wmbus_drv_techem_compact5,
     &wmbus_drv_techem_vario,
+    &wmbus_drv_techem_tsd2,
     &wmbus_drv_techem_smoke,
     &wmbus_drv_techem_mkradio3a,
 };
@@ -148,8 +152,37 @@ int main(void) {
     /* tsd2.xmq: TCH,76,F0. */
     fails += run("tsd2 smoke",
         "294468506935639176F0A0_009F2782290060822900000401D6311AF93E1BF93E008DC3009ED4000FE500",
-        (const char* const[]){ "Techem smoke\n", NULL },
+        (const char* const[]){ "Techem TSD2 smoke\n", "Status  OK\n",
+                               "Prev    2019-12-31\n", NULL },
         NULL);
+    fails += run("tsd2 smoke alarm",
+        "294468506935639176F0A0_019F2782290060822900000401D6311AF93E1BF93E008DC3009ED4000FE500",
+        (const char* const[]){ "Status  SMOKE\n", NULL }, NULL);
+    fails += run("tsd2 defect",
+        "294468506935639176F0A0_809F2782290060822900000401D6311AF93E1BF93E008DC3009ED4000FE580",
+        (const char* const[]){ "Status  DEFECT\n", NULL }, NULL);
+    fails += run("tsd2 unknown status",
+        "294468506935639176F0A0_719F2782290060822900000401D6311AF93E1BF93E008DC3009ED4000FE500",
+        (const char* const[]){ "Status  STATUS_71\n", NULL }, NULL);
+
+    /* mkradio4a.xmq (HYD,fe,06): OMS, claimed by its own driver and
+     * decoded by the walker (target_m3 16.1, target_date 2021-12-31),
+     * not by the fixed-offset water decoder. */
+    {
+        const char* hex = "4B44685036494600953772253895662423FE064E0030052F2F_4315A10000426CBF2C0F542CF2DD8BEC869511B2DB8301C3ABA390FB4FDB6F1144DA1F3897DD55F2AD0D194F68510FF8FADFB9";
+        uint8_t fr[300];
+        WmbusLinkFrame link;
+        size_t flen = hex2bin(hex, fr, sizeof(fr));
+        int bad = !wmbus_link_parse(fr, flen, &link) ||
+                  wmbus_engine_find(link.M, link.version, link.medium) !=
+                      &wmbus_drv_techem_mkradio4a;
+        printf("%s mkradio4a claimed by techem-mkradio4a\n", bad ? "FAIL" : "ok  ");
+        fails += bad;
+    }
+    fails += run("mkradio4a walker",
+        "4B44685036494600953772253895662423FE064E0030052F2F_4315A10000426CBF2C0F542CF2DD8BEC869511B2DB8301C3ABA390FB4FDB6F1144DA1F3897DD55F2AD0D194F68510FF8FADFB9",
+        (const char* const[]){ "Volume  16.1 m^3\n", "Date  2021-12-31\n", NULL },
+        "Techem MK-Radio4 water");
 
     /* Synthetic: the vario451.xmq payload under TCH,17,43 with a zeroed
      * ID. This (V, T) pair carries the same CI=A2 layout. */
@@ -157,6 +190,14 @@ int main(void) {
         "374468500000000017" "43" "A2" "129F25383300A8622600008200800A2AF862115175552877A36F26C9AB1CB24400000004000000000004908002",
         (const char* const[]){ "Techem Vario heat\n", "Total  6371 kWh",
                                "Period 2729 kWh", "Last   3642 kWh", NULL },
+        NULL);
+
+    /* Synthetic: prev = curr = 3 raw. Rounding each part gives 0 + 0;
+     * one division gives 30 / 18 = 1 kWh. */
+    fails += run("vario total single division",
+        "374468500000000017" "43" "A2" "129F25" "0300" "00A8" "0300" "00",
+        (const char* const[]){ "Total  1 kWh\n", "Period 0 kWh\n",
+                               "Last   0 kWh\n", NULL },
         NULL);
 
     /* vario451mid.xmq: TCH,17,04 is ELL + AFL + DIF/VIF, not CI=A2. The

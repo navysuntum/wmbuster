@@ -18,13 +18,35 @@ bool wmbus_log_telegram(
     storage_simply_mkdir(storage, WMBUS_APP_DATA_DIR);
     storage_simply_mkdir(storage, WMBUS_APP_LOG_DIR);
 
-    /* One file per power-on session. */
-    static char path[96];
+    DateTime dt;
+    furi_hal_rtc_get_datetime(&dt);
+    bool clock_ok = datetime_validate_datetime(&dt);
+
+    /* One file per power-on session, named by the RTC date and time. */
+    static char path[160];
     static bool init;
     if(!init) {
-        snprintf(path, sizeof(path), "%s/session_%lu.log",
-                 WMBUS_APP_LOG_DIR, (unsigned long)furi_get_tick());
+        if(clock_ok) {
+            snprintf(path, sizeof(path),
+                     "%s/session_%04u-%02u-%02u_%02u-%02u-%02u.log",
+                     WMBUS_APP_LOG_DIR, dt.year, dt.month, dt.day,
+                     dt.hour, dt.minute, dt.second);
+            /* Same second as an earlier session: add _001, _002, ... */
+            size_t base = strlen(path) - 4; /* before ".log" */
+            for(unsigned k = 1; k < 1000 && storage_common_exists(storage, path); k++) {
+                snprintf(path + base, sizeof(path) - base, "_%03u.log", k);
+            }
+        } else {
+            snprintf(path, sizeof(path), "%s/session_noclock_%lu.log",
+                     WMBUS_APP_LOG_DIR, (unsigned long)furi_get_tick());
+        }
         init = true;
+    }
+
+    char stamp[48] = "";
+    if(clock_ok) {
+        snprintf(stamp, sizeof(stamp), "%04u-%02u-%02uT%02u:%02u:%02u",
+                 dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second);
     }
 
     File* f = storage_file_alloc(storage);
@@ -46,12 +68,14 @@ bool wmbus_log_telegram(
 
     /* Line 2: JSON header */
     char m[4]; wmbus_manuf_decode(link->M, m);
-    char json[160];
+    char json[224];
     int n = snprintf(json, sizeof(json),
         "JSON {\"manuf\":\"%s\",\"id\":\"%08lX\",\"ver\":%u,\"med\":%u,"
-        "\"c\":%u,\"ci\":%u,\"enc\":%u,\"rssi\":%d}\n",
+        "\"c\":%u,\"ci\":%u,\"enc\":%u,\"rssi\":%d,\"device_time\":\"%s\"}\n",
         m, (unsigned long)link->id, link->version, link->medium,
-        link->C, link->ci, link->enc_mode, (int)rssi);
+        link->C, link->ci, link->enc_mode, (int)rssi, stamp);
+    if(n < 0) n = 0;
+    if(n >= (int)sizeof(json)) n = sizeof(json) - 1; /* truncated */
     storage_file_write(f, json, (uint16_t)n);
 
     /* Line 3+: human readable */

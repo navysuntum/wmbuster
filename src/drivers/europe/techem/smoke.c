@@ -10,7 +10,6 @@ static const WmbusMVT k_mvt[] = {
      * frames; the second tuple is the Techem-private medium. */
     {"TCH", 0xFF, 0x1A},
     {"TCH", 0x00, 0x76},   /* legacy code seen in older Techem stock */
-    {"TCH", 0x76, 0xF0},   /* TSD2 — wmbusmeters tsd2.xmq TCH,76,F0 */
     { {0}, 0, 0 }
 };
 

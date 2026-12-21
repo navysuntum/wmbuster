@@ -46,3 +46,8 @@ size_t techem_decode_vario(const uint8_t* a, size_t l,
  * is not public; we surface status + flag bytes verbatim. */
 size_t techem_decode_smoke(const uint8_t* a, size_t l,
                            char* o, size_t cap);
+
+/* Decode a Techem TSD2 smoke detector frame (tsd2.xmq): status byte
+ * (00 OK, 01 SMOKE, 80 DEFECT, else STATUS_xx) and previous date. */
+size_t techem_decode_tsd2(const uint8_t* a, size_t l,
+                          char* o, size_t cap);

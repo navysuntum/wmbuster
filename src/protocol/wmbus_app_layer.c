@@ -39,17 +39,22 @@ static int64_t read_int_le(const uint8_t* p, int n) {
     return v;
 }
 
-static int64_t read_bcd(const uint8_t* p, int n) {
+/* Packed BCD, little-endian. Returns false when a nibble is not a digit
+ * (A-E, or F anywhere but the leading sign nibble): the meter reports
+ * "no value" that way, wmbusmeters #2192. */
+static bool read_bcd(const uint8_t* p, int n, bool signed_msb, int64_t* out) {
     /* EN 13757-3 §6.4.3: sign lives in the top nibble of the MSB. */
     int64_t v = 0;
-    bool neg = (p[n - 1] & 0xF0) == 0xF0;
+    bool neg = signed_msb && (p[n - 1] & 0xF0) == 0xF0;
     for(int i = n - 1; i >= 0; i--) {
         uint8_t hi = (p[i] >> 4) & 0x0F;
         uint8_t lo = p[i] & 0x0F;
         if(i == n - 1 && neg) hi = 0;
-        v = v * 100 + (hi <= 9 ? hi : 0) * 10 + (lo <= 9 ? lo : 0);
+        if(hi > 9 || lo > 9) return false;
+        v = v * 100 + hi * 10 + lo;
     }
-    return neg ? -v : v;
+    *out = neg ? -v : v;
+    return true;
 }
 
 /* VIF lookup tables — three of them, mirroring EN 13757-3 Annex C and
@@ -376,10 +381,25 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
 
         /* Length & data */
         int dlen = dif_data_len(dif);
+        /* LVAR (EN 13757-3 Table 5): 0 text, 1 positive BCD,
+         * 2 negative BCD, 3 binary; -1 = not a variable-length field. */
+        int lvar = -1;
         if(dlen < 0) {
             if(i >= len) break;
-            dlen = a[i++];
-            if(dlen >= 0xC0) dlen -= 0xC0; /* string indicators */
+            uint8_t lv = a[i++];
+            if(lv <= 0xBF) { lvar = 0; dlen = lv; }
+            else if(lv <= 0xCF) { lvar = 1; dlen = lv - 0xC0; }
+            else if(lv <= 0xDF) { lvar = 2; dlen = lv - 0xD0; }
+            else if(lv <= 0xEF) { lvar = 3; dlen = lv - 0xE0; }
+            else break; /* F0-FF reserved: the rest cannot be framed */
+            if(dlen == 0) {
+                /* Empty variable field: nothing to show, keep walking. */
+                r.kind = WmbusValueNone;
+                r.raw = &a[i]; r.raw_len = 0;
+                if(cb) cb(&r, ctx);
+                produced++;
+                continue;
+            }
         }
         if(dlen == 0 || (size_t)dlen > len - i) {
             r.kind = WmbusValueNone;
@@ -396,7 +416,33 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
          * forces the data to be rendered as ASCII (firmware/model
          * strings) or hex (error flags / supplier blobs) regardless
          * of the DIF's numeric data field. */
-        if(kind_hint == VifKindAscii && dlen > 0) {
+        if(lvar == 1 || lvar == 2) {
+            int64_t v;
+            if(read_bcd(d, dlen, false, &v)) {
+                r.kind = WmbusValueBcd;
+                r.i = (lvar == 2) ? -v : v;
+            } else {
+                r.kind = WmbusValueNone;
+            }
+        } else if(lvar == 3) {
+            /* Binary: shown as hex, most significant byte first. */
+            r.kind = WmbusValueString;
+            int wp = 0;
+            int max_n = (int)sizeof(r.s) - 1;
+            for(int k = dlen - 1; k >= 0 && wp + 2 <= max_n; k--)
+                wp += snprintf(r.s + wp, sizeof(r.s) - (size_t)wp, "%02X", d[k]);
+            r.s[wp] = 0; r.s_len = (size_t)wp;
+        } else if(lvar == 0) {
+            r.kind = WmbusValueString;
+            int max_n = (int)sizeof(r.s) - 1;
+            uint8_t n = (uint8_t)((dlen > max_n) ? max_n : dlen);
+            /* LSB-first text: the last byte is the first character. */
+            for(int k = 0; k < n; k++) {
+                uint8_t ch = d[dlen - 1 - k];
+                r.s[k] = (ch >= 0x20 && ch < 0x7F) ? (char)ch : '.';
+            }
+            r.s[n] = 0; r.s_len = n;
+        } else if(kind_hint == VifKindAscii && dlen > 0) {
             r.kind = WmbusValueString;
             int max_n = (int)sizeof(r.s) - 1;
             int n = (dlen > max_n) ? max_n : dlen;
@@ -416,8 +462,13 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
             }
             r.s[wp] = 0; r.s_len = (size_t)wp;
         } else if(dif_is_bcd(dif)) {
-            r.kind = WmbusValueBcd;
-            r.i = read_bcd(d, dlen);
+            int64_t v;
+            if(read_bcd(d, dlen, true, &v)) {
+                r.kind = WmbusValueBcd;
+                r.i = v;
+            } else {
+                r.kind = WmbusValueNone; /* A-E nibbles: no value */
+            }
         } else if((vif & 0x7F) == 0x6C) {
             /* 16-bit "type G" date */
             if(dlen >= 2) {
@@ -462,6 +513,9 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
             u.u = (uint32_t)(d[0] | (d[1] << 8) | (d[2] << 16) | ((uint32_t)d[3] << 24));
             r.kind = WmbusValueReal;
             r.r = (double)u.f;
+            /* Like integers, the VIF exponent scales the value. */
+            for(int e = r.exponent; e > 0; e--) r.r *= (double)10;
+            for(int e = r.exponent; e < 0; e++) r.r /= (double)10;
         } else if((dif & 0x0F) == 0xD) {
             /* Variable-length string */
             r.kind = WmbusValueString;
@@ -530,7 +584,8 @@ static void format_scaled_int(int64_t i, int e, const char* unit,
         if(leading < 0) leading = 0;
         if(leading > 6) leading = 6;
         zeros[leading] = 0;
-        snprintf(o, cap, "%lld.%s%lld %s",
+        /* whole is 0 for -0.234: the sign would be lost. */
+        snprintf(o, cap, "%s%lld.%s%lld %s", (scaled < 0 && whole == 0) ? "-" : "",
                  (long long)whole, zeros, (long long)frac, unit ? unit : "");
         (void)fbuf; (void)fi;
     }
@@ -564,7 +619,7 @@ static void render_cb(const WmbusRecord* r, void* c) {
     if(x->pos >= x->cap || x->emitted >= RENDER_MAX_LINES) return;
     if(!record_is_useful(r)) return;
 
-    char val[48];
+    char val[56]; /* sign + 2 x int64 + "." + unit */
     switch(r->kind) {
     case WmbusValueInt:
     case WmbusValueBcd:

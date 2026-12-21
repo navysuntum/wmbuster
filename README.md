@@ -173,7 +173,8 @@ enabled: OMS security mode 5 (AES-CBC), OMS mode 7 on newer OMS 4 meters
 (AES-CBC with a per-message key that the app derives from the meter key
 with AES-CMAC) or, on Kamstrup MULTICAL 21 / flowIQ, AES-CTR in the
 extended link layer (CI 0x8D). All three use the same key file. Operators are not legally required to give you the key for the radio
-interface; some hand it over on request, but getting it is up to you.
+interface; some hand it over on request (ask the meter's supplier or your
+building manager), but getting it is up to you.
 
 **On the Flipper:** open the locked meter (`ENC`, or `BAD` when its key
 failed), go to the Data page and press **OK** (`[OK Key]`). Type the 16

@@ -92,11 +92,12 @@ them.
 | Driver             | wmbusmeters reference |
 |--------------------|-----------------------|
 | `fhkv_hca.c`       | `drivers/src/fhkvdataiii.xmq`, `drivers/src/fhkvdataiv.xmq` |
-| `mkradio_water.c`  | `drivers/src/mkradio3.xmq`, `drivers/src/mkradio4.xmq`, `drivers/src/mkradio4a.xmq` |
+| `mkradio_water.c`  | `drivers/src/mkradio3.xmq`, `drivers/src/mkradio4.xmq` (compact); `drivers/src/mkradio4a.xmq` (OMS, generic walker) |
 | `mkradio3a.c`      | `drivers/src/mkradio3a.xmq` |
 | `compact5_heat.c`  | `drivers/src/compact5.xmq` |
 | `vario_heat.c`     | `drivers/src/vario451.xmq`, `drivers/src/vario451mid.xmq` |
-| `smoke.c`          | `drivers/src/tsd2.xmq` for detection; private protocol, status bytes only |
+| `tsd2.c`           | `drivers/src/tsd2.xmq` (status byte and previous date) |
+| `smoke.c`          | other Techem smoke codes; private protocol, status bytes only |
 
 Techem's private medium codes: 0x62 is warm water and 0x72 cold water (the
 upstream `media` of mkradio3/4 and mkradio3a); 0x43 and 0xC3 are heat

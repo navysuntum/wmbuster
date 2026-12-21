@@ -81,6 +81,7 @@ TECHEM_SRC = test_techem.c \
              ../src/drivers/europe/techem/compact5_heat.c \
              ../src/drivers/europe/techem/vario_heat.c \
              ../src/drivers/europe/techem/smoke.c \
+             ../src/drivers/europe/techem/tsd2.c \
              ../src/drivers/europe/techem/mkradio3a.c \
              ../src/drivers/engine/driver.c \
              ../src/protocol/wmbus_link.c \

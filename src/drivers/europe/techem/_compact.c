@@ -160,8 +160,10 @@ size_t techem_decode_vario(const uint8_t* a, size_t l,
      * Check (vario451.xmq test): raw 13112 → 3642.22 kWh. */
     uint16_t prev_raw = (uint16_t)(a[3] | (a[4] << 8));
     uint16_t curr_raw = (uint16_t)(a[7] | (a[8] << 8));
-    uint32_t prev_kwh = (uint32_t)(prev_raw * 5 / 18);
-    uint32_t curr_kwh = (uint32_t)(curr_raw * 5 / 18);
+    uint32_t prev_kwh = (uint32_t)prev_raw * 5 / 18;
+    uint32_t curr_kwh = (uint32_t)curr_raw * 5 / 18;
+    /* One division: summing the rounded parts is up to 1 kWh low. */
+    uint32_t total_kwh = ((uint32_t)prev_raw + curr_raw) * 5 / 18;
 
     /* GJ to two decimals: raw / 1000 GJ → raw / 10 in centi-GJ. */
     uint32_t prev_gj_x100 = (uint32_t)prev_raw / 10;
@@ -170,7 +172,7 @@ size_t techem_decode_vario(const uint8_t* a, size_t l,
     size_t pos = 0;
     pos += append(o, cap, pos, "Techem Vario heat\n");
     pos += append(o, cap, pos, "Total  %lu kWh\n",
-                  (unsigned long)(prev_kwh + curr_kwh));
+                  (unsigned long)total_kwh);
     pos += append(o, cap, pos, "TotGJ  %lu.%02lu\n",
                   (unsigned long)((prev_gj_x100 + curr_gj_x100) / 100),
                   (unsigned long)((prev_gj_x100 + curr_gj_x100) % 100));
@@ -192,5 +194,24 @@ size_t techem_decode_smoke(const uint8_t* a, size_t l,
     if(l > 0) pos += append(o, cap, pos, "Status 0x%02X\n", a[0]);
     if(l > 1) pos += append(o, cap, pos, "Flags  0x%02X\n", a[1]);
     if(l > 2) pos += append(o, cap, pos, "Bytes  %u\n", (unsigned)l);
+    return pos;
+}
+
+size_t techem_decode_tsd2(const uint8_t* a, size_t l,
+                          char* o, size_t cap) {
+    if(l < 3) return techem_hex_dump(a, l, o, cap, "Techem TSD2 short");
+    char status[12];
+    switch(a[0]) {
+    case 0x00: snprintf(status, sizeof(status), "OK"); break;
+    case 0x01: snprintf(status, sizeof(status), "SMOKE"); break;
+    case 0x80: snprintf(status, sizeof(status), "DEFECT"); break;
+    default:   snprintf(status, sizeof(status), "STATUS_%02X", a[0]); break;
+    }
+    char dprev[16];
+    techem_prev_date((uint16_t)(a[1] | (a[2] << 8)), dprev, sizeof(dprev), NULL);
+    size_t pos = 0;
+    pos += append(o, cap, pos, "Techem TSD2 smoke\n");
+    pos += append(o, cap, pos, "Status  %s\n", status);
+    pos += append(o, cap, pos, "Prev    %s\n", dprev);
     return pos;
 }
