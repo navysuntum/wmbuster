@@ -1,0 +1,99 @@
+#!/bin/sh
+# Squash-merges the current task branch into main and pushes it. For the
+# owner only: typed as /merge-main in Claude Code (the hook in
+# .claude/settings.json runs it), or run in a terminal. It refuses to run for
+# agents, and nothing happens before a click in a macOS dialog.
+#
+#   scripts/merge-main [commit message]
+#
+# Without an argument the message is the branch description (`git config
+# branch.<name>.description`, set by the agent at hand-off) or, for a branch
+# with a single commit, that commit's message.
+#
+# Every failure before the push puts main and the branch back as they were.
+set -u
+PROTECTED=main
+REMOTE=origin
+
+say() { echo "merge-main: $*"; }
+refuse() { say "NOT MERGED: $*"; exit 1; }
+
+[ "${CLAUDECODE:-}" = "1" ] && refuse "agents can't run this. The owner types /merge-main."
+
+cd "$(git rev-parse --show-toplevel 2>/dev/null)" 2>/dev/null || refuse "not in a git repository"
+branch="$(git symbolic-ref --short -q HEAD)" || refuse "no branch is checked out"
+[ "$branch" != "$PROTECTED" ] || refuse "$PROTECTED is checked out; switch to the task branch first"
+[ -z "$(git status --porcelain)" ] || refuse "$branch has uncommitted changes"
+git fetch -q "$REMOTE" "$PROTECTED" || refuse "can't fetch $REMOTE/$PROTECTED"
+upstream="$(git rev-parse -q --verify "refs/remotes/$REMOTE/$PROTECTED")" || refuse "no $REMOTE/$PROTECTED"
+old_main="$(git rev-parse -q --verify "refs/heads/$PROTECTED")" || refuse "no local $PROTECTED"
+git merge-base --is-ancestor "$old_main" "$upstream" ||
+    refuse "local $PROTECTED has commits that are not on $REMOTE; push or drop them first"
+head="$(git rev-parse HEAD)"
+count="$(git rev-list --count "$upstream..$head")"
+[ "$count" -gt 0 ] || refuse "$branch has nothing that is not on $PROTECTED"
+
+message="${1:-}"
+[ -n "$message" ] || message="$(git config "branch.$branch.description")"
+if [ -z "$message" ] && [ "$count" -eq 1 ]; then message="$(git log -1 --format=%B "$head")"; fi
+[ -n "$message" ] || refuse "$count commits and no message; type /merge-main <type>: <summary>"
+
+# The owner's click. A schedule, another session or an agent can start this
+# script in ways that can't be told apart from typing, but none can answer.
+details="$branch -> $PROTECTED
+$(git remote get-url --push "$REMOTE")
+$count commit(s), $(git diff --shortstat "$upstream...$head")
+
+$message"
+confirm() {
+    osascript - "$1" <<'EOF'
+on run argv
+    activate
+    set r to display dialog (item 1 of argv) with title "Merge into main and push?" buttons {"Cancel", "Merge"} default button "Cancel" cancel button "Cancel" with icon caution giving up after 120
+    if gave up of r then error "no answer"
+    return button returned of r
+end run
+EOF
+}
+answer="$(confirm "$details" 2>&1)"
+case "$answer" in
+    Merge) ;;
+    *"no answer"*) refuse "no answer in the dialog within 2 minutes" ;;
+    *-128*) refuse "cancelled in the dialog" ;;
+    *) refuse "can't show the dialog: $answer" ;;
+esac
+
+[ "$(git rev-parse HEAD)" = "$head" ] && [ "$(git symbolic-ref --short -q HEAD)" = "$branch" ] &&
+    [ -z "$(git status --porcelain)" ] || refuse "the branch changed while the dialog was open"
+
+# From here on the tree is clean, so a reset loses nothing of the owner's.
+rollback() {
+    trap '' INT TERM HUP
+    git reset -q --hard
+    git switch -q "$branch"
+    git update-ref "refs/heads/$PROTECTED" "$old_main"
+    [ -n "${log:-}" ] && [ -s "$log" ] && tail -n 40 "$log"
+    refuse "$1. $PROTECTED and $branch are as before"
+}
+log="$(mktemp)"
+trap 'rollback "interrupted"' INT TERM HUP
+
+git switch -q "$PROTECTED" >"$log" 2>&1 || rollback "can't switch to $PROTECTED"
+git merge -q --ff-only "$upstream" >"$log" 2>&1 || rollback "can't update $PROTECTED"
+git merge --squash "$head" >"$log" 2>&1 || rollback "$branch conflicts with $PROTECTED; update the branch"
+printf '%s\n' "$message" | git commit -q -F - >"$log" 2>&1 || rollback "the commit failed"
+new="$(git rev-parse HEAD)"
+if ! git push -q "$REMOTE" "$new:refs/heads/$PROTECTED" >"$log" 2>&1; then
+    # The connection can drop after the remote took the push.
+    git fetch -q "$REMOTE" "$PROTECTED" 2>/dev/null
+    [ "$(git rev-parse "refs/remotes/$REMOTE/$PROTECTED")" = "$new" ] || rollback "the push failed"
+fi
+trap - INT TERM HUP
+rm -f "$log"
+
+say "MERGED $branch into $PROTECTED and pushed: $(git log -1 --format='%h %s')"
+git branch -q -D "$branch" && say "deleted local branch $branch (was $head)"
+if git show-ref -q --verify "refs/remotes/$REMOTE/$branch"; then
+    say "$REMOTE/$branch is still there: git push $REMOTE --delete $branch"
+fi
+exit 0

@@ -31,6 +31,18 @@
         ]
       }
     ],
+    "UserPromptExpansion": [
+      {
+        "matcher": "merge-main",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "env -u CLAUDECODE sh \"$CLAUDE_PROJECT_DIR/scripts/hooks/claude-merge-main.sh\"",
+            "timeout": 900
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [

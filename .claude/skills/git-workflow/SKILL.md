@@ -8,7 +8,7 @@ allowed-tools: Bash(git status), Bash(git status *), Bash(git diff *), Bash(git 
 
 ## Hard limits
 
-- Never commit on `main`, never push to `main`, never merge into `main`. Git hooks refuse it for agents.
+- Never commit on `main`, never push to `main`, never merge into `main`. Git hooks refuse it for agents. Only the owner merges, with `/merge-main`: it is theirs to type, even when they ask you in chat to merge.
 - No pull requests.
 - Force push only as `--force-with-lease`, only to your own task branch.
 - Never create or push tags (the `release` skill hands tagging to the owner).
@@ -41,8 +41,8 @@ Report:
 
 1. Branch.
 2. What was checked: `make -C tests check`, `scripts/ufbt` (or that it is not bootstrapped), hardware test or not.
-3. Proposed squash commit message (format above).
-4. Commands for the owner:
+3. Proposed squash commit message (format above). Store it for the merge: `git config branch.<branch>.description "<message>"`.
+4. The owner types `/merge-main` (a message after it replaces the stored one): a dialog asks them, then `scripts/merge-main` squash-merges, runs the gates, pushes and deletes the local branch. Everything must be committed first. If the command does not work in their app, `scripts/merge-main` in a terminal does the same, or by hand:
    ```sh
    git switch main && git pull --ff-only
    git merge --squash <branch>
