@@ -31,12 +31,13 @@ static bool dif_is_bcd(uint8_t dif_field) {
 }
 
 static int64_t read_int_le(const uint8_t* p, int n) {
-    int64_t v = 0;
+    /* Unsigned accumulator: shifting a signed 8-byte value overflows. */
+    uint64_t v = 0;
     for(int i = n - 1; i >= 0; i--) v = (v << 8) | p[i];
     if(n < 8 && (p[n - 1] & 0x80)) {
-        for(int i = n; i < 8; i++) v |= ((int64_t)0xFF << (i * 8));
+        for(int i = n; i < 8; i++) v |= ((uint64_t)0xFF << (i * 8));
     }
-    return v;
+    return (int64_t)v;
 }
 
 /* Packed BCD, little-endian. Returns false when a nibble is not a digit
@@ -44,6 +45,9 @@ static int64_t read_int_le(const uint8_t* p, int n) {
  * "no value" that way, wmbusmeters #2192. */
 static bool read_bcd(const uint8_t* p, int n, bool signed_msb, int64_t* out) {
     /* EN 13757-3 §6.4.3: sign lives in the top nibble of the MSB. */
+    /* More than 18 digits do not fit an int64_t (LVAR allows up to 15
+     * bytes): no value, instead of a signed overflow. */
+    if(n < 1 || n > 9) return false;
     int64_t v = 0;
     bool neg = signed_msb && (p[n - 1] & 0xF0) == 0xF0;
     for(int i = n - 1; i >= 0; i--) {
@@ -114,10 +118,24 @@ static const VifEntry k_vif[] = {
     {0x7C, 0x68, -3, "Pressure",    "bar",    VifKindAuto},
     /* Lifetime / averaging counters (units encoded in sub-bits, but
      * the user-visible value is "raw integer ticks" for our purposes). */
-    {0x7C, 0x20, 0, "OnTime",     "h",      VifKindAuto},
-    {0x7C, 0x24, 0, "Operating",  "h",      VifKindAuto},
-    {0x7C, 0x70, 0, "Averaging",  "s",      VifKindAuto},
-    {0x7C, 0x74, 0, "Actuality",  "s",      VifKindAuto},
+    /* Time: the low two bits pick the unit (s, min, h, d), not an
+     * exponent. Actuality duration 0x74.. is what gateways append. */
+    {0x7F, 0x20, 0, "OnTime",     "s",      VifKindAuto},
+    {0x7F, 0x21, 0, "OnTime",     "min",    VifKindAuto},
+    {0x7F, 0x22, 0, "OnTime",     "h",      VifKindAuto},
+    {0x7F, 0x23, 0, "OnTime",     "d",      VifKindAuto},
+    {0x7F, 0x24, 0, "Operating",  "s",      VifKindAuto},
+    {0x7F, 0x25, 0, "Operating",  "min",    VifKindAuto},
+    {0x7F, 0x26, 0, "Operating",  "h",      VifKindAuto},
+    {0x7F, 0x27, 0, "Operating",  "d",      VifKindAuto},
+    {0x7F, 0x70, 0, "Averaging",  "s",      VifKindAuto},
+    {0x7F, 0x71, 0, "Averaging",  "min",    VifKindAuto},
+    {0x7F, 0x72, 0, "Averaging",  "h",      VifKindAuto},
+    {0x7F, 0x73, 0, "Averaging",  "d",      VifKindAuto},
+    {0x7F, 0x74, 0, "Actuality",  "s",      VifKindAuto},
+    {0x7F, 0x75, 0, "Actuality",  "min",    VifKindAuto},
+    {0x7F, 0x76, 0, "Actuality",  "h",      VifKindAuto},
+    {0x7F, 0x77, 0, "Actuality",  "d",      VifKindAuto},
     /* Date type G (16-bit) and DateTime type F (32-bit) */
     {0xFF, 0x6C, 0, "Date",         "",       VifKindAuto},
     {0xFF, 0x6D, 0, "DateTime",     "",       VifKindAuto},
@@ -214,6 +232,9 @@ static const VifEntry k_vif_fd[] = {
     {0x7C, 0x6C, -1, "S-energy",    "kVAh",  VifKindAuto},
     /* Remaining battery (days) */
     {0x7F, 0x74,  0, "BatteryDays", "d",     VifKindAuto},
+    /* RF level (EN 13757-3 FD 71, signed dBm); gateways append it.
+     * Must precede the Phase run below, which also spans 0x71. */
+    {0x7F, 0x71,  0, "RfLevel",     "dBm",   VifKindAuto},
     /* Phase difference / frequency for grid meters */
     {0x7C, 0x70, -1, "Phase",       "deg",   VifKindAuto},
     {0x7C, 0x74, -3, "Frequency",   "Hz",    VifKindAuto},
@@ -275,9 +296,13 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
         while(i < len && (a[i - 1] & 0x80)) {
             uint8_t dife = a[i++];
             if(r.hdr_len < sizeof(r.hdr)) r.hdr[r.hdr_len++] = dife;
-            r.storage_no |= (uint8_t)((dife & 0x0F) << (1 + 4 * (r.hdr_len - 2)));
-            r.tariff   |= (uint8_t)(((dife >> 4) & 0x03) << (2 * (r.hdr_len - 2)));
-            r.subunit  |= (uint8_t)(((dife >> 6) & 0x01) << (r.hdr_len - 2));
+            /* The fields are 8 bits wide: DIFEs past what they hold (and
+             * past hdr[]) add nothing, and the shift count stays below
+             * the width of int. */
+            unsigned k = (unsigned)r.hdr_len - 2u;
+            if(k < 2) r.storage_no |= (uint8_t)((dife & 0x0F) << (1 + 4 * k));
+            if(k < 4) r.tariff   |= (uint8_t)(((dife >> 4) & 0x03) << (2 * k));
+            if(k < 8) r.subunit  |= (uint8_t)(((dife >> 6) & 0x01) << k);
         }
 
         /* VIF + VIFE chain.
@@ -335,14 +360,16 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
             if(i >= len) break;
             uint8_t tlen = a[i++];
             if(r.hdr_len < sizeof(r.hdr)) r.hdr[r.hdr_len++] = tlen;
-            if(tlen > sizeof(plain_text_buf) - 1) tlen = sizeof(plain_text_buf) - 1;
-            if(i + tlen > len) break;
-            for(uint8_t k = 0; k < tlen; k++) {
+            if((size_t)tlen > len - i) break;
+            /* Skip the whole text, keep only what fits the label. */
+            uint8_t keep = tlen;
+            if(keep > sizeof(plain_text_buf) - 1) keep = sizeof(plain_text_buf) - 1;
+            for(uint8_t k = 0; k < keep; k++) {
                 plain_text_buf[k] = (char)a[i + tlen - 1 - k];
                 if(r.hdr_len < sizeof(r.hdr)) r.hdr[r.hdr_len++] = a[i + k];
             }
-            plain_text_buf[tlen] = 0;
-            plain_text_len = tlen;
+            plain_text_buf[keep] = 0;
+            plain_text_len = keep;
             i += tlen;
             plain_text_vif = true;
             r.quantity = plain_text_buf;
@@ -605,6 +632,7 @@ static bool record_is_useful(const WmbusRecord* r) {
         if(strcmp(r->quantity, "Current")  == 0) return true;
         if(strcmp(r->quantity, "Power")    == 0) return true;
         if(strcmp(r->quantity, "Frequency")== 0) return true;
+        if(strcmp(r->quantity, "RfLevel")  == 0) return true;
         return false;
     }
     /* Skip empty date strings. */

@@ -1,4 +1,4 @@
-/* Engelmann Hydroclima HCA — port of
+/* BMeters Hydroclima HCA (made by Engelmann) — port of
  * `wmbusmeters/src/driver_hydroclima.cc`.
  *
  * Engelmann ships two firmware variants identifiable by which OMS
@@ -80,7 +80,7 @@ static size_t decode_rkn9(char* o, size_t cap, size_t pos,
 
 static size_t decode_hydroclima(const WmbusDecodeCtx* ctx, char* o, size_t cap) {
     const uint8_t* m = NULL; size_t mlen = 0; size_t off = 0;
-    size_t pos = oms_split_emit("Engelmann Hydroclima",
+    size_t pos = oms_split_emit("BMeters Hydroclima",
                                 ctx->apdu, ctx->apdu_len, o, cap,
                                 &m, &mlen, &off);
     if(!m || mlen < 1) return pos;
@@ -101,6 +101,6 @@ static const WmbusMVT k_mvt[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_engelmann_hydroclima = {
-    .id = "hydroclima", .title = "Engelmann Hydroclima",
+    .id = "hydroclima", .title = "BMeters Hydroclima",
     .mvt = k_mvt, .decode_ex = decode_hydroclima,
 };

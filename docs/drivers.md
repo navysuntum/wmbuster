@@ -21,7 +21,7 @@ src/drivers/
     ├── sensus/         iPERL, PolluCom F, Spanner-Pollux
     ├── itron/          BM+M, Cyble, heat, gas, eHCA
     ├── apator/         amiplus, 162/172, 08, ELF, OP-041A, Ultrimis, Aquastream, NA-1, HCA
-    ├── engelmann/      Sensostar, Waterstar, HCA-E2, Hydroclima, DWZ Waterstar M
+    ├── engelmann/      Sensostar, Waterstar, HCA-E2, Hydroclima (BMeters-branded, BMP), DWZ Waterstar M
     ├── zenner/         Minomess, IUWS, C5-ISF, CalToSe HCA, B.One
     ├── bmeters/        HYDRODIGIT, IWM-TX5, Hydrocal, Hydroclima, RFM-AMB
     ├── elster/         gas / water / heat

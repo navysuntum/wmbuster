@@ -102,7 +102,7 @@ size_t techem_decode_fhkv(uint8_t version,
     return pos;
 }
 
-size_t techem_decode_water(bool with_dates,
+size_t techem_decode_water(bool with_dates, uint8_t medium,
                            const uint8_t* a, size_t l,
                            char* o, size_t cap) {
     if(l < 9) return techem_hex_dump(a, l, o, cap, "Techem water short");
@@ -111,7 +111,10 @@ size_t techem_decode_water(bool with_dates,
     uint32_t total_dl = (uint32_t)prev + curr;
 
     size_t pos = 0;
-    pos += append(o, cap, pos, "Techem water\n");
+    const char* head = medium == 0x62 ? "Techem warm water\n" :
+                       medium == 0x72 ? "Techem cold water\n" :
+                                        "Techem water\n";
+    pos += append(o, cap, pos, "%s", head);
     pos += append(o, cap, pos, "Now    %lu.%lu m3\n",
                   (unsigned long)(total_dl / 10), (unsigned long)(total_dl % 10));
     pos += append(o, cap, pos, "Period %u.%u m3\n",

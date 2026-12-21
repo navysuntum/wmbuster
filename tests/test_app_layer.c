@@ -4,6 +4,7 @@
 #include "../src/protocol/wmbus_app_layer.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int failures = 0;
@@ -131,12 +132,118 @@ static void test_real32(void) {
     check("real32 scaled by the VIF exponent", strstr(out, "Volume  1.500 m^3\n") != NULL);
 }
 
+static void test_vif_gateway(void) {
+    char out[256];
+
+    /* Gateway-added records (wmbusmeters #2141): RF level FD 71 as signed
+     * dBm, actuality duration VIF 74 in seconds. Synthetic values. */
+    static const uint8_t rf[] = { 0x01, 0xFD, 0x71, 0xB5 }; /* 0xB5 = -75 */
+    render(rf, sizeof(rf), out, sizeof(out));
+    check("FD 71 RF level signed dBm", strstr(out, "RfLevel  -75 dBm\n") != NULL);
+
+    static const uint8_t rf0[] = { 0x01, 0xFD, 0x71, 0x00 };
+    render(rf0, sizeof(rf0), out, sizeof(out));
+    check("FD 71 RF level 0 dBm is kept", strstr(out, "RfLevel  0 dBm\n") != NULL);
+
+    static const uint8_t act[] = { 0x02, 0x74, 0x2C, 0x01 }; /* 300 */
+    render(act, sizeof(act), out, sizeof(out));
+    check("VIF 74 actuality duration seconds", strstr(out, "Actuality  300 s\n") != NULL);
+
+    static const uint8_t actm[] = { 0x01, 0x75, 0x05 };
+    render(actm, sizeof(actm), out, sizeof(out));
+    check("VIF 75 actuality duration minutes", strstr(out, "Actuality  5 min\n") != NULL);
+
+    static const uint8_t ont[] = { 0x04, 0x22, 0x10, 0x00, 0x00, 0x00 };
+    render(ont, sizeof(ont), out, sizeof(out));
+    check("VIF 22 on time hours", strstr(out, "OnTime  16 h\n") != NULL);
+
+    static const uint8_t bat[] = { 0x02, 0xFD, 0x74, 0x6D, 0x01 };
+    render(bat, sizeof(bat), out, sizeof(out));
+    check("FD 74 remaining battery unchanged", strstr(out, "BatteryDays  365 d\n") != NULL);
+}
+
+/* Offset audit (rtl_433 #3597/#3657): walk exactly sized heap copies so
+ * ASan / UBSan see any read past the end or any overflow. */
+static size_t walk_exact(const uint8_t* src, size_t n) {
+    uint8_t* h = malloc(n ? n : 1);
+    char out[256];
+    memcpy(h, src, n);
+    size_t r = wmbus_app_render(h, n, out, sizeof(out));
+    (void)wmbus_app_parse(h, n, NULL, NULL);
+    free(h);
+    return r;
+}
+
+static void test_bounds(void) {
+    uint8_t buf[255];
+
+    /* 255 bytes of DIF extension bytes: the DIFE chain ends at the buffer. */
+    memset(buf, 0x80, sizeof(buf));
+    walk_exact(buf, sizeof(buf));
+    check("255 DIF extension bytes", 1);
+
+    memset(buf, 0xFF, sizeof(buf));
+    walk_exact(buf, sizeof(buf));
+    check("255 bytes of 0xFF", 1);
+
+    /* DIF, DIFE chain, then VIF extension chain, all ending in 0x80+. */
+    buf[0] = 0x84;
+    memset(buf + 1, 0x80, 100);
+    buf[101] = 0x13;
+    memset(buf + 102, 0xFD, 100);
+    walk_exact(buf, 202);
+    check("long DIFE and VIFE chains", 1);
+
+    /* Plain-text VIF claiming 255 bytes, and one that fits. */
+    static const uint8_t txt[] = { 0x01, 0xFC, 0xFF, 'a', 'b' };
+    walk_exact(txt, sizeof(txt));
+    static const uint8_t txt2[] = { 0x01, 0x7C, 0x03, 'c', 'b', 'a', 0x07, 0x01, 0x13, 0x07 };
+    char out[256];
+    render(txt2, sizeof(txt2), out, sizeof(out));
+    check("plain-text VIF then a record", strstr(out, "abc  7 \n") != NULL);
+    check("plain-text VIF claims more than the buffer", 1);
+
+    /* Long plain text: all of it is skipped, the next record is found. */
+    uint8_t lt[40];
+    size_t n = 0;
+    lt[n++] = 0x01; lt[n++] = 0x7C; lt[n++] = 20;
+    for(int k = 0; k < 20; k++) lt[n++] = (uint8_t)('a' + k);
+    lt[n++] = 0x07; lt[n++] = 0x01; lt[n++] = 0x13; lt[n++] = 0x07;
+    render(lt, n, out, sizeof(out));
+    check("20-char plain-text VIF skipped whole", strstr(out, "Volume  0.007 m^3\n") != NULL);
+
+    /* 15-byte BCD LVAR is more digits than an int64_t holds: no value. */
+    uint8_t lb[40];
+    n = 0;
+    lb[n++] = 0x0D; lb[n++] = 0x13; lb[n++] = 0xCF;
+    for(int k = 0; k < 15; k++) lb[n++] = 0x99;
+    walk_exact(lb, n);
+    render(lb, n, out, sizeof(out));
+    check("15-byte LVAR BCD gives no value", strstr(out, "Volume") == NULL);
+
+    /* 8-byte signed integer with the top bit set. */
+    static const uint8_t i64[] = { 0x07, 0x13, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x8F };
+    walk_exact(i64, sizeof(i64));
+    check("8-byte integer, top bit set", 1);
+
+    /* Every truncation of a mixed buffer. */
+    static const uint8_t mix[] = {
+        0x84, 0x80, 0x40, 0x13, 0x07, 0x00, 0x00, 0x0D, 0x7C, 0x02, 'b', 'a', 0xC2, 0x34,
+        0x12, 0x02, 0xFD, 0x71, 0xB5, 0x00, 0x06, 0x6D, 0x28, 0x1B, 0x0F, 0x29, 0x3B, 0x00,
+        0x05, 0x13, 0x00, 0x00, 0xC0, 0x3F, 0x0F, 0x01, 0x02,
+    };
+    for(size_t k = 0; k <= sizeof(mix); k++) walk_exact(mix, k);
+    check("every truncation of a mixed buffer", 1);
+}
+
 int main(void) {
     test_datetime();
     test_date_unset();
     test_lvar();
     test_invalid_bcd();
     test_real32();
+    test_vif_gateway();
+    test_bounds();
     if(failures) {
         printf("%d test(s) failed\n", failures);
         return 1;

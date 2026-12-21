@@ -18,6 +18,7 @@
 #include "../src/protocol/wmbus_manuf.h"
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int hex_n(char c) {
@@ -234,6 +235,87 @@ int main(void) {
         printf("[%s] CI 0x73 long header\n", pass ? "PASS" : "FAIL");
         if(!pass) failures++;
         extra += 2;
+    }
+
+    /* Offset audit (rtl_433 #3597/#3657): every read stays inside the
+     * buffer, whatever the header claims. Each frame is parsed from an
+     * exactly sized heap copy so ASan sees any over-read. */
+    {
+        static const uint8_t head[11] = {0, 0x44, 0x2d, 0x2c, 0x78, 0x56, 0x34, 0x12, 0x1b, 0x07, 0};
+        /* AFL claiming 255 bytes in a 20-byte frame: left undecoded. */
+        uint8_t a[20];
+        memcpy(a, head, 11);
+        a[10] = 0x90; a[11] = 0xFF; a[12] = 0x00; a[13] = 0x08;
+        memset(a + 14, 0, sizeof(a) - 14);
+        uint8_t* h = malloc(sizeof(a));
+        memcpy(h, a, sizeof(a));
+        WmbusLinkFrame f;
+        bool pass = wmbus_link_parse(h, sizeof(a), &f) && f.ci == 0x90 && !f.has_afl &&
+                    f.tpl_hdr_len == 0;
+        free(h);
+        printf("[%s] AFL longer than the frame stays undecoded\n", pass ? "PASS" : "FAIL");
+        if(!pass) failures++;
+        extra++;
+
+        /* AFL.L 255 + long-header TPL (mode 7) + payload to 300 bytes:
+         * the header offset is a size_t, tpl_hdr_len is 13, not wrapped. */
+        size_t n = 11 + 1 + 255 + 1 + 13 + 20;
+        h = malloc(n);
+        memset(h, 0x80, n);
+        memcpy(h, head, 11);
+        h[10] = 0x90; h[11] = 0xFF; h[12] = 0x00; h[13] = 0x00; /* FC: no flags */
+        h[11 + 1 + 255] = 0x73;
+        uint8_t* t = h + 11 + 1 + 255 + 1;
+        memset(t, 0, 8);
+        t[8] = 0x22; t[9] = 0x00; t[10] = 0x00; t[11] = 0x07; t[12] = 0x30;
+        pass = wmbus_link_parse(h, n, &f) && f.has_afl && f.ci == 0x73 && f.tpl_long &&
+               f.tpl_hdr_len == 13 && f.enc_mode == 7 && f.apdu_len == 13 + 20 &&
+               f.apdu == h + 11 + 1 + 255 + 1 &&
+               wmbus_tpl_header_len(0x73, f.apdu, f.apdu_len) == 13;
+        free(h);
+        printf("[%s] AFL.L 255 then long mode-7 header, offsets do not wrap\n",
+               pass ? "PASS" : "FAIL");
+        if(!pass) failures++;
+        extra++;
+
+        /* Mode 7 whose extension byte is past the end of the buffer. */
+        n = 11 + 8 + 4;
+        h = malloc(n);
+        memset(h, 0, n);
+        memcpy(h, head, 11);
+        h[10] = 0x72; h[n - 1] = 0x07; /* CW = 0x0700: mode 7, no ext byte */
+        pass = wmbus_link_parse(h, n, &f) && f.tpl_hdr_len == 0;
+        pass = pass && wmbus_tpl_header_len(0x72, h + 11, n - 11) == 0;
+        free(h);
+        printf("[%s] mode 7 extension byte past the buffer: no header\n",
+               pass ? "PASS" : "FAIL");
+        if(!pass) failures++;
+        extra++;
+
+        /* Every truncation of AFL / ELL / TPL frames parses without
+         * reading past the end. */
+        static const uint8_t src[] = {
+            0x00, 0x44, 0x2d, 0x2c, 0x78, 0x56, 0x34, 0x12, 0x1b, 0x07, 0x90,
+            0x0B, 0x2E, 0x28, 0x01, 0x00, 0x11, 0x22, 0x33, 0x44, 0x00, 0x00,
+            0x7A, 0x01, 0x00, 0x07, 0x00, 0x30, 0x2F, 0x2F,
+        };
+        pass = true;
+        for(size_t k = 0; k <= sizeof(src); k++) {
+            h = malloc(k ? k : 1);
+            memcpy(h, src, k);
+            (void)wmbus_link_parse(h, k, &f);
+            free(h);
+        }
+        uint8_t ell[] = {0x00, 0x44, 0x2d, 0x2c, 0x78, 0x56, 0x34, 0x12, 0x1b, 0x07,
+                         0x8D, 0x20, 0x01, 0x11, 0x22, 0x33, 0x44, 0x7A, 0x01};
+        for(size_t k = 0; k <= sizeof(ell); k++) {
+            h = malloc(k ? k : 1);
+            memcpy(h, ell, k);
+            (void)wmbus_link_parse(h, k, &f);
+            free(h);
+        }
+        printf("[%s] truncated AFL / ELL frames: no over-read\n", pass ? "PASS" : "FAIL");
+        extra++;
     }
 
     /* Status words. */

@@ -131,6 +131,22 @@ int main(void) {
         0x48500375, 0x86, 0x07,
         (const char* const[]){ "Diehl IZAR water\n", "Total 521.602 m3", NULL });
 
+    /* Corrupted frames (SAP,00,07 frame above, one byte changed): the
+     * first decoded byte must be the 0x4B marker, so a flipped first
+     * encrypted byte or a flipped seed byte (here the CI, A2 -> A1) may
+     * not be shown as a reading. The marker only covers the seed bits
+     * that reach the first keystream byte: a flipped apdu[0] (battery /
+     * period header) still decodes, as in upstream; there is no
+     * checksum to catch it. */
+    fails += run("izar corrupted marker rejected",
+        "1944304C72242421D401A2_013D4013DE8B46A4999C1293E582CC",
+        0x21242472, 0x00, 0x07,
+        (const char* const[]){ "PRIOS key unknown", NULL });
+    fails += run("izar corrupted seed byte rejected",
+        "1944304C72242421D401A1_013D4013DD8B46A4999C1293E582CC",
+        0x21242472, 0x00, 0x07,
+        (const char* const[]){ "PRIOS key unknown", NULL });
+
     /* Synthetic: a DME OMS frame (CI 0x7A, configuration word bit 12
      * clear) keeps its standard A field and reaches Hydrus. */
     fails += run("DME OMS not re-read",

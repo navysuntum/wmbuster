@@ -34,6 +34,16 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   and text lengths; an `E2` field no longer ends the walk), BCD values with
   invalid digits show no value instead of a wrong number, 32-bit real values
   are scaled by their unit, and small negative values keep their minus sign.
+- Format B frames longer than 128 bytes (a second CRC after block 2) are
+  accepted; before, they were dropped. Format B telegrams reach the decoder
+  without CRC bytes and with a matching length byte.
+- OMS records: the RF level a gateway adds (`FD 71`) shows as signed dBm,
+  and time units of on time, operating time, averaging and actuality
+  durations (s, min, h, d) are read correctly. Long plain-text units,
+  8-byte integers, long DIFE chains and very long BCD fields no longer
+  misread the records that follow.
+- Techem MK-Radio 3/4 water meters say warm or cold water by medium, and
+  Hydroclima is named BMeters, its real manufacturer.
 
 ### Changed
 - `DISCLAIMER.md`: the EU 2018/2002 reference now reads as a right to

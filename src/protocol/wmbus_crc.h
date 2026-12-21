@@ -30,8 +30,19 @@ bool wmbus_crc_verify_format_a(
     size_t out_capacity,
     size_t* out_len);
 
-/* Format B: single CRC over the whole telegram (excluding the CRC bytes
- * themselves). Last 2 bytes of `frame` are the CRC. */
+/* Format B: L counts the CRC bytes. L <= 128: one CRC at the end. L > 128:
+ * a second CRC after the first 126 bytes (see wmbus_crc.c). Checks every CRC
+ * of the frame; `frame_len` must cover L + 1 bytes. */
 bool wmbus_crc_verify_format_b(
     const uint8_t* frame,
     size_t frame_len);
+
+/* Verify a Format B frame and copy it into `out` without the CRCs, so the data
+ * is contiguous. frame[0] (L) is rewritten to the stripped length minus one,
+ * so *out_len == out[0] + 1, as for Format A output. */
+bool wmbus_crc_strip_format_b(
+    const uint8_t* frame,
+    size_t frame_len,
+    uint8_t* out,
+    size_t out_capacity,
+    size_t* out_len);

@@ -139,6 +139,19 @@ int main(void) {
         "0F150E00000000C10000D10000E60000FD00000C01002F0100410100540100680100890000A00000B30000002F2F2F2F2F2F",
         "Volt");
 
+    /* Synthetic Hydrodigit with the fraud bit set (frame id 0x16: fraud,
+     * backflow, history). FRAUD_DATE is 3 BCD bytes (wmbusmeters issue
+     * #2182; driver_hydrodigit.cc reads 4): 21 03 15, then backflow
+     * 2A 01 00 00 = 0.298 m3 and month 1 C1 00 00 = 1.93 m3. With a
+     * 4-byte fraud date both would read from the wrong offset. */
+    for(int k = 0; k < 3; k++) {
+        static const char* const want[] = {"Fraud  2021-03-15\n",
+                                           "Backflow  0.298 m3\n",
+                                           "Mn1  1.93 m3\n"};
+        fails += run("hydrodigit fraud", &wmbus_drv_bmeters_hydrodigit,
+            "5044B4098686868613077AF00040052F2F0C1366380000046D27287E2A0F162103152A010000C10000D10000E60000FD00000C01002F0100410100540100680100890000A00000B30000002F2F2F2F2F2F", want[k]);
+    }
+
     /* Sontex RFM-TX1 — legacy XOR path. */
     fails += run("rfmtx1", &wmbus_drv_sontex_rfmtx1,
         "4644B4097172737405077AA5000610"
@@ -150,6 +163,10 @@ int main(void) {
         "2e44b0099861036853087a000020002F2F"
         "036E0000000F100043106A7D2C4A078F12202CB1242A06D3062100210000",
         "AvgAmb");
+    fails += run("hydroclima title", &wmbus_drv_engelmann_hydroclima,
+        "2e44b0099861036853087a000020002F2F"
+        "036E0000000F100043106A7D2C4A078F12202CB1242A06D3062100210000",
+        "BMeters Hydroclima\n");
 
 
     /* The TPL header after CI 0x7A (AccessNo, Status, CW) is not part of

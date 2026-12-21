@@ -7,7 +7,9 @@
  *
  * Upstream writes `mvt = MFCT,VER,TYPE`; our rows are (M, version,
  * medium) in the same order. Techem's private medium 0x62 is warm
- * water, 0x72 cold water. */
+ * water, 0x72 cold water. The decoded heading shows the medium; `.title`
+ * stays generic because it is per driver, not per medium. The 4a driver
+ * has no decoder (generic walker), so it keeps its generic heading. */
 
 #include "../../engine/driver.h"
 #include "_compact.h"
@@ -20,8 +22,8 @@ static const WmbusMVT k_mvt_mk3[] = {
 };
 static size_t decode_mk3(uint16_t m, uint8_t v, uint8_t med,
                          const uint8_t* a, size_t l, char* o, size_t cap) {
-    (void)m; (void)v; (void)med;
-    return techem_decode_water(/* with_dates */ true, a, l, o, cap);
+    (void)m; (void)v;
+    return techem_decode_water(/* with_dates */ true, med, a, l, o, cap);
 }
 const WmbusDriver wmbus_drv_techem_mkradio3 = {
     .id = "techem-mkradio3",
@@ -43,8 +45,8 @@ static const WmbusMVT k_mvt_mk4[] = {
 };
 static size_t decode_mk4(uint16_t m, uint8_t v, uint8_t med,
                          const uint8_t* a, size_t l, char* o, size_t cap) {
-    (void)m; (void)v; (void)med;
-    return techem_decode_water(/* with_dates */ false, a, l, o, cap);
+    (void)m; (void)v;
+    return techem_decode_water(/* with_dates */ false, med, a, l, o, cap);
 }
 const WmbusDriver wmbus_drv_techem_mkradio4 = {
     .id = "techem-mkradio4",

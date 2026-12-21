@@ -56,6 +56,12 @@ test_ports: $(PORTS_SRC)
 AES_SRC = test_aes.c \
           ../src/protocol/wmbus_aes.c
 
+CRC_SRC = test_crc.c \
+          ../src/protocol/wmbus_crc.c
+
+test_crc: $(CRC_SRC)
+	$(CC) $(CFLAGS) $(CRC_SRC) -o $@
+
 test_aes: $(AES_SRC)
 	$(CC) $(CFLAGS) $(AES_SRC) -o $@
 
@@ -179,11 +185,12 @@ APP_LAYER_SRC = test_app_layer.c \
 test_app_layer: $(APP_LAYER_SRC)
 	$(CC) $(CFLAGS) $(APP_LAYER_SRC) -o $@
 
-check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer
+check: test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer
 	./test_link
 	./test_izar
 	./test_apator_hca
 	./test_ports
+	./test_crc
 	./test_aes
 	./test_kamstrup
 	./test_techem
@@ -199,6 +206,6 @@ check: test_link test_izar test_apator_hca test_ports test_aes test_kamstrup tes
 	./test_app_layer
 
 clean:
-	rm -f test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer
+	rm -f test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer
 
 .PHONY: check clean

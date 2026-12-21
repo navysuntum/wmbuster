@@ -112,13 +112,24 @@ int main(void) {
      * walker printed a 13-digit record. */
     fails += run("mkradio3 warm water",
         "2F446850313233347462A2_069F255900B029310000000306060906030609070606050509050505050407040605070500",
-        (const char* const[]){ "Techem water\n", "Now    13.8 m3", "Last   8.9 m3", NULL },
+        (const char* const[]){ "Techem warm water\n", "Now    13.8 m3", "Last   8.9 m3", NULL },
         "VolFlow");
 
     /* mkradio4.xmq: TCH,95,62. total 0.4, target 0.1. */
     fails += run("mkradio4 warm water",
         "2F446850200141029562A2_06702901006017030004000300000000000000000000000000000000000000000000000000",
-        (const char* const[]){ "Techem water\n", "Now    0.4 m3", "Last   0.1 m3", NULL },
+        (const char* const[]){ "Techem warm water\n", "Now    0.4 m3", "Last   0.1 m3", NULL },
+        NULL);
+
+    /* Synthetic: the mkradio4 payload with medium 0x72 (cold water) and
+     * with a medium no heading names. */
+    fails += run("mkradio4 cold water",
+        "2F446850200141029572A2_06702901006017030004000300000000000000000000000000000000000000000000000000",
+        (const char* const[]){ "Techem cold water\n", "Now    0.4 m3", NULL },
+        NULL);
+    fails += run("mkradio3 cold water",
+        "2F446850313233347472A2_069F255900B029310000000306060906030609070606050509050505050407040605070500",
+        (const char* const[]){ "Techem cold water\n", "Now    13.8 m3", NULL },
         NULL);
 
     /* mkradio3a.xmq: TCH,50,72 (cold water). target 9.3 m3. */

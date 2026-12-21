@@ -64,9 +64,64 @@ bool wmbus_crc_verify_format_a(
     return true;
 }
 
-bool wmbus_crc_verify_format_b(const uint8_t* frame, size_t frame_len) {
+/* Format B layout (EN 13757-4). L counts every byte after itself, CRCs
+ * included, so the frame is L + 1 bytes long.
+ *   L <= 128: one CRC at the end of the frame.
+ *   L >  128: block 1+2 is the first 126 bytes (L byte included) followed by
+ *             its CRC, block 3 is everything after that followed by its CRC.
+ * The boundary: 126 data bytes + 2 CRC = 128 wire bytes fill block 1+2, so
+ * L = 127 (128 bytes in total) is the longest single-CRC frame. L = 128 would
+ * leave one stray byte after block 1+2, which cannot hold block 3 (it needs
+ * at least its CRC), so it keeps the single-CRC reading, as before.
+ * The 126 comes from the task brief and EN 13757-4; rtl_433 m_bus.c
+ * (L_OFFSET) was not available to cross-check. */
+#define FMT_B_BLOCK12_DATA 126
+#define FMT_B_SINGLE_MAX_L 128
+
+static bool format_b_check(
+    const uint8_t* frame, size_t frame_len, uint8_t* out, size_t out_capacity, size_t* out_len) {
     if(frame_len < 3) return false;
-    uint16_t c = wmbus_crc(frame, frame_len - 2);
-    uint16_t got = (uint16_t)((frame[frame_len - 2] << 8) | frame[frame_len - 1]);
-    return c == got;
+    size_t L = frame[0];
+    size_t total = L + 1;
+    if(L < 3 || frame_len < total) return false;
+
+    size_t crcs = (L > FMT_B_SINGLE_MAX_L) ? 2 : 1;
+    size_t data = total - crcs * 2;
+    if(out && out_capacity < data) return false;
+
+    size_t first = (crcs == 2) ? FMT_B_BLOCK12_DATA : data;
+    uint16_t c = wmbus_crc(frame, first);
+    if(c != (uint16_t)((frame[first] << 8) | frame[first + 1])) return false;
+    if(crcs == 2) {
+        size_t rest = total - first - 4;
+        const uint8_t* b3 = &frame[first + 2];
+        c = wmbus_crc(b3, rest);
+        if(c != (uint16_t)((b3[rest] << 8) | b3[rest + 1])) return false;
+        if(out) {
+            memcpy(out, frame, first);
+            memcpy(&out[first], b3, rest);
+        }
+    } else if(out) {
+        memcpy(out, frame, first);
+    }
+    if(out) {
+        /* The CRCs are gone, so L must shrink with them: out_len == L + 1,
+         * the same invariant the Format A output has. */
+        out[0] = (uint8_t)(data - 1);
+        if(out_len) *out_len = data;
+    }
+    return true;
+}
+
+bool wmbus_crc_verify_format_b(const uint8_t* frame, size_t frame_len) {
+    return format_b_check(frame, frame_len, NULL, 0, NULL);
+}
+
+bool wmbus_crc_strip_format_b(
+    const uint8_t* frame,
+    size_t frame_len,
+    uint8_t* out,
+    size_t out_capacity,
+    size_t* out_len) {
+    return format_b_check(frame, frame_len, out, out_capacity, out_len);
 }

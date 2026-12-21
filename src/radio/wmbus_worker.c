@@ -152,8 +152,10 @@ static void emit_format_a(WmbusWorker* w, const uint8_t* decoded, size_t len, in
 }
 
 static void emit_format_b(WmbusWorker* w, const uint8_t* frame, size_t len, int8_t rssi) {
-    if(!wmbus_crc_verify_format_b(frame, len)) return;
-    wmbus_app_on_telegram(w->app, frame, len - 2, rssi);
+    size_t out_len;
+    if(!wmbus_crc_strip_format_b(frame, len, w->payload_buf, sizeof(w->payload_buf), &out_len))
+        return;
+    wmbus_app_on_telegram(w->app, w->payload_buf, out_len, rssi);
 }
 
 static void slicer_route(WmbusWorker* w, Slicer* s) {
