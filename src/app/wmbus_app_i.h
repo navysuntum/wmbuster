@@ -78,7 +78,6 @@ struct WmbusApp {
     struct DetailCanvas* detail_canvas;
     struct AboutCanvas*  about_canvas;
     struct KeyStore*     key_store;
-    FuriString*        text_buf;
     Storage*           storage;
     NotificationApp*   notifications;
 
@@ -114,16 +113,6 @@ struct WmbusApp {
      * table. Useful as a "the radio is alive" indicator when the storage
      * cap (WMBUS_MAX_METERS) has been hit and meter_count plateaus. */
     uint32_t           total_telegrams;
-
-    /* Submenu state for the meter list. We avoid `submenu_reset` on every
-     * tick because each reset tears down all rows, reallocates strings
-     * and resets the selection cursor. Instead the meter list scene
-     * tracks the current row->meter mapping here, calls reset+add_item
-     * only when count or sort order changes (rare), and otherwise just
-     * updates the visible label of each row in place. */
-    uint16_t           row_to_meter[WMBUS_MAX_METERS];
-    uint16_t           row_count;
-    uint32_t           last_full_rebuild_tick;
 };
 
 /* settings.txt on the SD card (settings_file.c). A missing file or a bad

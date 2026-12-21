@@ -226,7 +226,6 @@ WmbusApp* wmbus_app_alloc(void) {
     subghz_devices_init();
 
     app->lock = furi_mutex_alloc(FuriMutexTypeNormal);
-    app->text_buf = furi_string_alloc();
 
     app->gui = furi_record_open(RECORD_GUI);
     app->storage = furi_record_open(RECORD_STORAGE);
@@ -306,7 +305,6 @@ void wmbus_app_free(WmbusApp* app) {
     furi_record_close(RECORD_NOTIFICATION);
     furi_record_close(RECORD_STORAGE);
     furi_record_close(RECORD_GUI);
-    furi_string_free(app->text_buf);
     furi_mutex_free(app->lock);
     free(app);
 }
@@ -380,6 +378,8 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
      * keeps the ENC badge. */
     const uint8_t* plain = link.apdu;
     size_t plain_len = link.apdu_len;
+    /* The decrypted payload: of the TPL here, or of the ELL below. Never
+     * both, as an ELL frame has no TPL security mode of its own. */
     static uint8_t s_plain[WMBUS_MAX_FRAME];
     bool key_found = false, dec_ok = false;
     size_t enc_end = 0; /* end of the decrypted part of `plain` */
@@ -404,7 +404,6 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
     uint8_t ci = link.ci;
     bool ell_ok = false;
     if(link.is_ell) {
-        static uint8_t s_ell[WMBUS_MAX_FRAME];
         uint8_t key[16];
         bool want_key = (link.enc_mode == WMBUS_ENC_ELL_CTR);
         if(want_key && app->key_store && app->settings.auto_decrypt)
@@ -413,7 +412,7 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
         size_t inner_len = 0;
         if((!want_key || key_found) &&
            wmbus_ell_unwrap(&link, key_found ? key : NULL,
-                            s_ell, sizeof(s_ell), &inner, &inner_len)) {
+                            s_plain, sizeof(s_plain), &inner, &inner_len)) {
             ell_ok = true;
             dec_ok = want_key;
             ci = inner[0];

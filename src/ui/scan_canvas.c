@@ -347,11 +347,10 @@ void scan_canvas_set_tap_callback(ScanCanvas* sc, ScanCanvasTapCb cb, void* ctx)
     sc->cb_ctx = ctx;
 }
 
-void scan_canvas_set_rows(ScanCanvas* sc, const ScanRow* rows, size_t n) {
-    if(n > WMBUS_MAX_METERS) n = WMBUS_MAX_METERS;
+void scan_canvas_fill_rows(ScanCanvas* sc, ScanCanvasFillCb fill, void* ctx) {
     with_view_model(sc->view, ScanModel * m,
         {
-            memcpy(m->rows, rows, n * sizeof(ScanRow));
+            size_t n = fill(m->rows, ctx);
             m->row_count = n;
             if(m->cursor >= n) m->cursor = n ? n - 1 : 0;
             if(m->scroll > m->cursor) m->scroll = m->cursor;

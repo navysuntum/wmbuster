@@ -12,6 +12,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   yet shows a clock mark instead of dotted signal bars. Dotted bars at a
   weak level looked the same as solid ones, so it was unclear whether a
   weak meter had been heard again.
+- The app uses about 8 KB less RAM, so it leaves about 23 KB free while it
+  runs instead of 15 KB (Unleashed unlshd-098).
 
 ### Fixed
 - T1 / C1: after a frame, or noise taken for one, the radio looks for the

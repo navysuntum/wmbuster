@@ -1,5 +1,5 @@
-/* Meter list scene: snapshot app->meters[] under the lock, sort and
- * filter (meter_order.c), push the result to ScanCanvas. The widget owns its own
+/* Meter list scene: sort and filter app->meters[] (meter_order.c) and
+ * write the rows into ScanCanvas, all under the lock. The widget owns its own
  * cursor/scroll state; we re-render row contents in place. */
 
 #include "../app/wmbus_app_i.h"
@@ -13,52 +13,6 @@
 #include <furi_hal_resources.h>
 #include <stdio.h>
 #include <string.h>
-
-/* Compact per-row snapshot used outside the lock. */
-
-typedef struct {
-    uint16_t manuf;
-    uint32_t id;
-    uint8_t  version;
-    uint8_t  medium;
-    int8_t   rssi;
-    bool     encrypted;
-    bool     have_key;
-    bool     decrypted_ok;
-    bool     pinned;
-    bool     restored;
-    uint32_t last_seen_tick;
-    uint32_t telegram_count;
-    char     last_value[32];
-} MeterRow;
-
-static bool snapshot(WmbusApp* app, MeterRow* snap, size_t* total_out,
-                     WmbusFilter* fout, WmbusSort* sout) {
-    /* Short timeout — never block the GUI thread on the worker. */
-    if(furi_mutex_acquire(app->lock, 25) != FuriStatusOk) return false;
-    size_t n = app->meter_count;
-    *total_out = n;
-    *fout = app->settings.filter;
-    *sout = app->settings.sort;
-    for(size_t i = 0; i < n; i++) {
-        const WmbusMeter* m = &app->meters[i];
-        snap[i].manuf   = m->manuf;
-        snap[i].id      = m->id;
-        snap[i].version = m->version;
-        snap[i].medium  = m->medium;
-        snap[i].rssi    = m->rssi;
-        snap[i].encrypted = m->encrypted;
-        snap[i].have_key = m->have_key;
-        snap[i].decrypted_ok = m->decrypted_ok;
-        snap[i].pinned = wmbus_favourites_contains(&app->favourites, m->manuf, m->id);
-        snap[i].restored = m->restored;
-        snap[i].last_seen_tick = m->last_seen_tick;
-        snap[i].telegram_count = m->telegram_count;
-        memcpy(snap[i].last_value, m->last_value, sizeof(snap[i].last_value));
-    }
-    furi_mutex_release(app->lock);
-    return true;
-}
 
 /* ---- Friendly head string ----
  *
@@ -96,7 +50,7 @@ static const char* medium_short(uint8_t med) {
     }
 }
 
-static void format_head(const MeterRow* r, char* head, size_t cap) {
+static void format_head(const WmbusMeter* r, char* head, size_t cap) {
     char m[4]; wmbus_manuf_decode(r->manuf, m);
     /* Last four hex digits of the ID — short and unique enough on a single
      * RF site, while leaving plenty of room for the value column. */
@@ -148,46 +102,50 @@ static void on_pick(void* ctx, uint16_t meter_idx) {
 
 /* ---- Repopulate the canvas ---- */
 
-static void rebuild(WmbusApp* app) {
-    MeterRow snap[WMBUS_MAX_METERS];
-    uint16_t order[WMBUS_MAX_METERS];
-    WmbusFilter filter;
-    WmbusSort   sort;
-    size_t total = 0;
-    if(!snapshot(app, snap, &total, &filter, &sort)) return;
+/* Runs with app->lock and the list's model lock held. */
+static size_t fill_rows(ScanRow* rows, void* ctx) {
+    WmbusApp* app = ctx;
     MeterOrderRow keys[WMBUS_MAX_METERS];
-    for(size_t i = 0; i < total; i++) {
-        keys[i].rssi           = snap[i].rssi;
-        keys[i].pinned         = snap[i].pinned;
-        keys[i].id             = snap[i].id;
-        keys[i].last_seen_tick = snap[i].last_seen_tick;
-        keys[i].telegram_count = snap[i].telegram_count;
+    uint16_t order[WMBUS_MAX_METERS];
+    for(size_t i = 0; i < app->meter_count; i++) {
+        const WmbusMeter* m = &app->meters[i];
+        keys[i].rssi           = m->rssi;
+        keys[i].pinned         = wmbus_favourites_contains(&app->favourites, m->manuf, m->id);
+        keys[i].id             = m->id;
+        keys[i].last_seen_tick = m->last_seen_tick;
+        keys[i].telegram_count = m->telegram_count;
     }
-    size_t n = meter_order_build(keys, total, filter, sort, order);
+    size_t n = meter_order_build(keys, app->meter_count, app->settings.filter,
+                                 app->settings.sort, order);
 
-    /* Translate ordered MeterRow → ScanRow for the widget. */
-    static ScanRow rows[WMBUS_MAX_METERS];   /* GUI thread only */
     for(size_t i = 0; i < n; i++) {
-        const MeterRow* r = &snap[order[i]];
+        const WmbusMeter* m = &app->meters[order[i]];
         rows[i].meter_idx = order[i];
-        rows[i].rssi = r->rssi;
-        rows[i].encrypted = r->encrypted;
-        rows[i].pinned = r->pinned;
-        rows[i].restored = r->restored;
-        format_head(r, rows[i].head, sizeof(rows[i].head));
-        if(r->encrypted && !r->decrypted_ok) {
-            /* Distinguish ENC (no key) vs BAD (key wrong/decrypt failed)
-             * so the user can tell at a glance which meters need key
-             * fixes vs which ones are not yet keyed at all. */
-            const char* tag = r->have_key ? "BAD" : "ENC";
-            strncpy(rows[i].value, tag, sizeof(rows[i].value) - 1);
-            rows[i].value[sizeof(rows[i].value) - 1] = 0;
-        } else {
-            strncpy(rows[i].value, r->last_value, sizeof(rows[i].value) - 1);
-            rows[i].value[sizeof(rows[i].value) - 1] = 0;
-        }
+        rows[i].rssi = m->rssi;
+        rows[i].encrypted = m->encrypted;
+        rows[i].pinned = keys[order[i]].pinned;
+        rows[i].restored = m->restored;
+        format_head(m, rows[i].head, sizeof(rows[i].head));
+        /* Distinguish ENC (no key) vs BAD (key wrong/decrypt failed)
+         * so the user can tell at a glance which meters need key
+         * fixes vs which ones are not yet keyed at all. */
+        const char* value = m->last_value;
+        if(m->encrypted && !m->decrypted_ok) value = m->have_key ? "BAD" : "ENC";
+        strncpy(rows[i].value, value, sizeof(rows[i].value) - 1);
+        rows[i].value[sizeof(rows[i].value) - 1] = 0;
     }
-    scan_canvas_set_rows(app->scan_canvas, rows, n);
+    return n;
+}
+
+static void rebuild(WmbusApp* app) {
+    /* Short timeout — never block the GUI thread on the worker. */
+    if(furi_mutex_acquire(app->lock, 25) != FuriStatusOk) return;
+    scan_canvas_fill_rows(app->scan_canvas, fill_rows, app);
+    size_t total = app->meter_count;
+    uint32_t telegrams = app->total_telegrams;
+    furi_mutex_release(app->lock);
+
+    WmbusFilter filter = app->settings.filter; /* GUI thread only */
     /* Mine with nothing pinned heard yet: say why the list is empty. */
     scan_canvas_set_empty_text(app->scan_canvas,
                                (filter == WmbusFilterMine && total > 0) ? "No pinned meters" : "");
@@ -195,8 +153,8 @@ static void rebuild(WmbusApp* app) {
     char band[16];
     format_band(app, band, sizeof(band));
     scan_canvas_set_meta(app->scan_canvas, band,
-                         filter_label(filter), sort_label(sort),
-                         app->total_telegrams, "");
+                         filter_label(filter), sort_label(app->settings.sort),
+                         telegrams, "");
 }
 
 /* ---- Scene plumbing ---- */

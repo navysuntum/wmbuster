@@ -45,13 +45,15 @@ typedef enum {
 typedef struct {
     WmbusMode       mode;
     WmbusSliceRoute route;
-    size_t          chip_len;      /* bytes in chip_buf                     */
-    size_t          skip;          /* C-mode bytes before L                 */
+    bool            busy;          /* a stream is partly read               */
+    bool            c_mark;        /* C-mode 54 seen, format byte is next   */
+    uint32_t        acc;           /* chips not decoded yet, newest lowest  */
+    uint8_t         acc_bits;
+    size_t          len;           /* frame bytes in `data`                 */
     size_t          needed;        /* frame bytes incl. CRCs, 0 = L unknown */
     bool            block1_ok;     /* first Format A block passed its CRC   */
     size_t          payload_len;
-    uint8_t         chip_buf[1024];
-    uint8_t         data_buf[WMBUS_SLICER_FRAME_MAX];
+    uint8_t         data[WMBUS_SLICER_FRAME_MAX];
     uint8_t         payload[WMBUS_SLICER_FRAME_MAX];
 } WmbusSlicer;
 

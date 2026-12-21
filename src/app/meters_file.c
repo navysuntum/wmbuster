@@ -104,22 +104,23 @@ int wmbus_meters_export(WmbusApp* app, char* name, size_t name_cap) {
 
     /* Copy one row at a time under the lock and write it outside, so the
      * worker never waits on the SD card. */
-    static WmbusMeter row;
+    WmbusMeter* row = malloc(sizeof(WmbusMeter));
     char* line = malloc(LINE_CAP);
     int written = 0;
     for(size_t i = 0; ok; i++) {
         furi_mutex_acquire(app->lock, FuriWaitForever);
         bool have = i < app->meter_count;
-        if(have) row = app->meters[i];
+        if(have) *row = app->meters[i];
         furi_mutex_release(app->lock);
         if(!have) break;
-        size_t n = wmbus_meter_export_row(&row, line, LINE_CAP);
+        size_t n = wmbus_meter_export_row(row, line, LINE_CAP);
         if(n) {
             ok = storage_file_write(file, line, n) == n;
             if(ok) written++;
         }
     }
     free(line);
+    free(row);
     storage_file_close(file);
     storage_file_free(file);
     return ok ? written : -1;

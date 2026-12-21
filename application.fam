@@ -4,7 +4,7 @@ App(
     apptype=FlipperAppType.EXTERNAL,
     entry_point="wmbus_app",
     requires=["gui", "storage", "dialogs"],
-    stack_size=8 * 1024,
+    stack_size=4 * 1024,  # peak use 1.4 KB, see the ram-check skill
     fap_category="Sub-GHz",
     fap_icon="assets/icon_10x10.png",
     fap_icon_assets="assets",

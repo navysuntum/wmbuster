@@ -19,7 +19,7 @@ typedef struct {
     bool     encrypted;
     bool     pinned;     /* favourite: drawn with a pin mark         */
     bool     restored;   /* from meters.csv, not heard: clock mark  */
-    char     head[28];   /* friendly model / manufacturer name      */
+    char     head[16];   /* "MFR Medium 1234", see format_head       */
     char     value[20];  /* short reading, e.g. "Now 3 u"           */
 } ScanRow;
 
@@ -31,8 +31,11 @@ View*       scan_canvas_get_view(ScanCanvas* sc);
 typedef void (*ScanCanvasTapCb)(void* ctx, uint16_t meter_idx);
 void scan_canvas_set_tap_callback(ScanCanvas* sc, ScanCanvasTapCb cb, void* ctx);
 
-/* Replace the row set entirely. `rows` is copied. */
-void scan_canvas_set_rows(ScanCanvas* sc, const ScanRow* rows, size_t n);
+/* Replace the row set in place, with no second copy of it in RAM: `fill`
+ * writes up to WMBUS_MAX_METERS rows straight into the widget's model,
+ * under its lock, and returns how many it wrote. */
+typedef size_t (*ScanCanvasFillCb)(ScanRow* rows, void* ctx);
+void scan_canvas_fill_rows(ScanCanvas* sc, ScanCanvasFillCb fill, void* ctx);
 
 /* Set header (band/mode) and footer (filter/sort) labels. `total_telegrams`
  * is shown next to the meter count so the user sees the radio is still
