@@ -16,6 +16,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   runs instead of 15 KB (Unleashed unlshd-098).
 
 ### Fixed
+- A meter that sends the same ID both in clear and encrypted (Techem) keeps
+  its readings when an encrypted telegram without a key arrives. Before, the
+  row turned to `ENC` until the next one in clear.
 - T1 / C1: after a frame, or noise taken for one, the radio looks for the
   next frame at once. Before, it kept reading noise until its buffer
   happened to overflow, and missed the meters sent meanwhile.

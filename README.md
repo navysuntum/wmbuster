@@ -182,7 +182,9 @@ bytes on the hex keypad and save. A `BAD` meter opens on its current key,
 so one wrong digit is quick to fix. The key is used from the meter's next
 packet and appended to `keys.csv`; a later line for the same meter wins
 over an earlier one. On a locked meter a long **OK** shows the raw
-(encrypted) bytes.
+(encrypted) bytes. Some meters (Techem) send readings in clear and a second,
+encrypted telegram under the same ID: the row then keeps the readings and
+asks for no key.
 
 **From a computer:** put a CSV on the SD card at:
 

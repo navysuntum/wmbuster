@@ -210,6 +210,18 @@ bool wmbus_meter_parse(const char* line, size_t len, unsigned version, WmbusMete
     return true;
 }
 
+bool wmbus_meter_has_reading(const WmbusMeter* m) {
+    if(!m->text[0] || (m->encrypted && !m->decrypted_ok)) return false;
+    /* The texts without values: wmbus_app.c (ELL), driver.c (hex dumps) and
+     * wmbus_compact.c (wmbus_compact_render_fail). */
+    static const char* const no_reading[] = {
+        "Bad ELL frame", "Status  proprietary", "Status  no decoder",
+        "Status  wait full frame", "Status  CRC mismatch", "Status  malformed"};
+    for(size_t i = 0; i < sizeof(no_reading) / sizeof(no_reading[0]); i++)
+        if(strstr(m->text, no_reading[i])) return false;
+    return true;
+}
+
 const char* wmbus_meter_export_header(void) {
     return "manufacturer,id,medium,version,rssi_dbm,packets,interval_s,encrypted,decrypted,value\n";
 }

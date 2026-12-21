@@ -122,6 +122,11 @@ METERS_STORE_SRC = test_meters_store.c \
                    ../src/app/meters_store.c \
                    ../src/app/rssi_hist.c \
                    ../src/app/meter_interval.c \
+                   ../src/drivers/engine/driver.c \
+                   ../src/protocol/wmbus_app_layer.c \
+                   ../src/protocol/wmbus_compact.c \
+                   ../src/protocol/wmbus_crc.c \
+                   ../src/protocol/wmbus_link.c \
                    ../src/protocol/wmbus_manuf.c \
                    ../src/protocol/wmbus_medium.c
 

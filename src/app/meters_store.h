@@ -41,6 +41,10 @@ unsigned wmbus_meters_header_version(const char* line, size_t len);
  * history and no gaps. */
 bool wmbus_meter_parse(const char* line, size_t len, unsigned version, WmbusMeter* out);
 
+/* Whether the row holds values read from a telegram, as opposed to a locked
+ * telegram, a payload no driver reads (hex dump) or a failed frame. */
+bool wmbus_meter_has_reading(const WmbusMeter* m);
+
 /* The CSV export: header line, then one row per meter (with '\n'). */
 const char* wmbus_meter_export_header(void);
 size_t wmbus_meter_export_row(const WmbusMeter* m, char* buf, size_t n);

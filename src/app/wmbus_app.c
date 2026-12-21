@@ -13,6 +13,7 @@
 #include "../protocol/wmbus_tpl_crypto.h"
 #include "key_store.h"
 #include "meters_db.h"
+#include "meters_store.h"
 #include "logger.h"
 #include "../ui/scan_canvas.h"
 #include "../ui/detail_canvas.h"
@@ -359,8 +360,7 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
 
     /* Update meter row */
     WmbusMeter* mt = meters_db_upsert(app, link.M, link.id);
-    mt->version = link.version;
-    mt->medium  = link.medium;
+    const bool had_reading = wmbus_meter_has_reading(mt);
     mt->rssi    = rssi;
     rssi_hist_push(&mt->rssi_hist, rssi);
     /* Transmit interval: a value restored from meters.csv stays until
@@ -369,8 +369,6 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
     uint32_t interval = meter_interval_estimate(&mt->gaps);
     if(interval) mt->interval_s = interval;
     mt->last_rtc = furi_hal_rtc_get_timestamp();
-    mt->encrypted = (link.enc_mode != 0);
-    mt->decrypted_ok = false;
 
     /* OMS security modes 5 (AES-CBC, static IV) and 7 (AES-CBC, CMAC-
      * derived key): with a matching key, decrypt, verify the 2F 2F filler
@@ -421,9 +419,6 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
         }
         memset(key, 0, sizeof(key));
     }
-    mt->have_key = key_found;
-    mt->decrypted_ok = dec_ok;
-
     /* The SD log is written after the lock is released (an SD write can
      * take 100 ms and would otherwise stall the GUI). It needs no copies:
      * `fr` and `link` are this call's, and last_text is only ever touched
@@ -527,6 +522,17 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
         plain_len = plain_len - hdr;
     }
 
+    /* Some meters send the same ID in two telegrams, one in clear and one
+     * encrypted (Techem: CI A2 and an OMS CI 72). One that stays locked
+     * must not wipe a reading: it only counts as a sign of life above. */
+    if(link.enc_mode != 0 && !dec_ok && had_reading) goto row_done;
+
+    mt->version = link.version;
+    mt->medium  = link.medium;
+    mt->encrypted = (link.enc_mode != 0);
+    mt->have_key = key_found;
+    mt->decrypted_ok = dec_ok;
+
     /* Snapshot APDU + decoded text into the matching meter row so the
      * Detail view always shows data for the meter the user picked, not
      * whichever meter happened to transmit most recently. */
@@ -570,6 +576,7 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
         mt->last_value[k] = 0;
     }
 
+row_done:
     furi_mutex_release(app->lock);
 
     if(log_request) wmbus_log_telegram(app->storage, fr, len, rssi, &link, app->last_text);

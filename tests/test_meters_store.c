@@ -2,10 +2,16 @@
  * (src/app/meters_store.c). IDs and readings are synthetic. */
 
 #include "../src/app/meters_store.h"
+#include "../src/drivers/engine/driver.h"
+#include "../src/protocol/wmbus_compact.h"
 #include "../src/protocol/wmbus_manuf.h"
 
 #include <stdio.h>
 #include <string.h>
+
+/* No drivers: the engine falls back to the walker and its hex dumps. */
+const WmbusDriver* const wmbus_engine_registry[] = {NULL};
+const size_t wmbus_engine_registry_len = 0;
 
 static int failures = 0;
 
@@ -163,7 +169,40 @@ static void test_export(void) {
     check("export too small gives 0", wmbus_meter_export_row(&a, small, sizeof(small)) == 0);
 }
 
+/* The texts without values come from the code that writes them, so a change
+ * of wording there fails here. */
+static void test_has_reading(void) {
+    WmbusMeter m;
+    sample(&m);
+    check("reading: decrypted", wmbus_meter_has_reading(&m));
+    m.encrypted = m.decrypted_ok = false;
+    check("reading: in clear", wmbus_meter_has_reading(&m));
+    m.encrypted = true;
+    check("no reading: locked", !wmbus_meter_has_reading(&m));
+    memset(&m, 0, sizeof(m));
+    check("no reading: new row", !wmbus_meter_has_reading(&m));
+
+    static const uint8_t vol[] = {0x04, 0x13, 0x39, 0x30, 0x00, 0x00};
+    WmbusDecodeCtx ctx = {.manuf = 0x0443, .medium = 0x07, .ci = 0x78,
+                          .apdu = vol, .apdu_len = sizeof(vol)};
+    wmbus_engine_decode_ctx(&ctx, m.text, sizeof(m.text));
+    check("reading: OMS records", wmbus_meter_has_reading(&m));
+    ctx.ci = 0xA2;
+    wmbus_engine_decode_ctx(&ctx, m.text, sizeof(m.text));
+    check("no reading: proprietary dump", !wmbus_meter_has_reading(&m));
+    ctx.ci = 0x78;
+    ctx.apdu_len = 0;
+    wmbus_engine_decode_ctx(&ctx, m.text, sizeof(m.text));
+    check("no reading: no decoder", !wmbus_meter_has_reading(&m));
+    for(int r = WmbusCompactUnknownFormat; r <= WmbusCompactMalformed; r++) {
+        wmbus_compact_render_fail((WmbusCompactResult)r, 0x0443, 0x07, 0x1234,
+                                  m.text, sizeof(m.text));
+        check("no reading: failed compact frame", !wmbus_meter_has_reading(&m));
+    }
+}
+
 int main(void) {
+    test_has_reading();
     test_round_trip();
     test_max_sizes();
     test_too_small();
