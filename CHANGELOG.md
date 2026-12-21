@@ -7,6 +7,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.12.0] — 2026-12-21
+
 ### Added
 - Compact frames (CI 0x79, 0x7B, 0x73), also encrypted (OMS mode 5 / 7),
   decode on every meter: from the formats wmbusmeters ships (Kamstrup
@@ -410,7 +412,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - SD logging of raw + parsed telegrams for offline analysis.
 - Custom canvas views for the meter list and per-meter detail page.
 
-[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.11.0...HEAD
+[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.12.0...HEAD
+[1.12.0]: https://github.com/navysuntum/wmbuster/compare/v1.11.0...v1.12.0
 [1.11.0]: https://github.com/navysuntum/wmbuster/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/navysuntum/wmbuster/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/navysuntum/wmbuster/compare/v1.8.0...v1.9.0
