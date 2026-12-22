@@ -11,7 +11,8 @@
  * transmit interval, 0 = unknown) and last_rtc (RTC Unix time of the last
  * packet, 0 = unknown) decimal. Version 1 files (written up to 1.9.0) lack
  * interval_s and last_rtc and still load. flags:
- * bit 0 encrypted, bit 1 decrypted_ok, bit 2 have_key. In last_value and
+ * bit 0 encrypted, bit 1 decrypted_ok, bit 2 have_key (all three for the
+ * telegram the row shows), bit 3 the meter also sends encrypted. In last_value and
  * text, `\` is written `\\`, a newline `\n` and a comma `\,`. Lines that
  * do not parse are skipped. */
 
@@ -41,9 +42,9 @@ unsigned wmbus_meters_header_version(const char* line, size_t len);
  * history and no gaps. */
 bool wmbus_meter_parse(const char* line, size_t len, unsigned version, WmbusMeter* out);
 
-/* Whether the row holds values read from a telegram, as opposed to a locked
- * telegram, a payload no driver reads (hex dump) or a failed frame. */
-bool wmbus_meter_has_reading(const WmbusMeter* m);
+/* The interval of the telegram the row shows, else of the other kind, 0
+ * while unknown: what meters.csv and the export carry. */
+uint32_t wmbus_meter_interval(const WmbusMeter* m);
 
 /* The CSV export: header line, then one row per meter (with '\n'). */
 const char* wmbus_meter_export_header(void);

@@ -13,7 +13,7 @@
 #include "../protocol/wmbus_tpl_crypto.h"
 #include "key_store.h"
 #include "meters_db.h"
-#include "meters_store.h"
+#include "meter_kinds.h"
 #include "logger.h"
 #include "../ui/scan_canvas.h"
 #include "../ui/detail_canvas.h"
@@ -277,6 +277,7 @@ void wmbus_app_free(WmbusApp* app) {
     wmbus_worker_free(app->worker);
     /* The worker is gone, so the table is ours without the lock. */
     wmbus_meters_save(app->storage, app->meters, app->meter_count);
+    meters_db_enc_text_free(app);
 
     view_dispatcher_remove_view(app->view_dispatcher, WmbusViewSubmenu);
     view_dispatcher_remove_view(app->view_dispatcher, WmbusViewSettings);
@@ -360,14 +361,14 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
 
     /* Update meter row */
     WmbusMeter* mt = meters_db_upsert(app, link.M, link.id);
-    const bool had_reading = wmbus_meter_has_reading(mt);
     mt->rssi    = rssi;
     rssi_hist_push(&mt->rssi_hist, rssi);
     /* Transmit interval: a value restored from meters.csv stays until
      * this session has seen enough gaps to learn its own. */
-    meter_gaps_push(&mt->gaps, furi_get_tick());
-    uint32_t interval = meter_interval_estimate(&mt->gaps);
-    if(interval) mt->interval_s = interval;
+    const MeterKind kind = link.enc_mode != 0 ? MeterKindEncrypted : MeterKindClear;
+    meter_gaps_push(&mt->gaps[kind], furi_get_tick());
+    uint32_t interval = meter_interval_estimate(&mt->gaps[kind]);
+    if(interval) mt->interval_s[kind] = interval;
     mt->last_rtc = furi_hal_rtc_get_timestamp();
 
     /* OMS security modes 5 (AES-CBC, static IV) and 7 (AES-CBC, CMAC-
@@ -522,14 +523,33 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
         plain_len = plain_len - hdr;
     }
 
+    if(kind == MeterKindEncrypted) {
+        mt->enc = (MeterEncrypted){
+            .heard = true,
+            .decrypted_ok = dec_ok,
+            .have_key = key_found,
+            .has_status = link.has_tpl_status,
+            .status = link.tpl_status,
+            .mode = link.enc_mode,
+            .version = link.version,
+            .medium = link.medium,
+            .ci = link.ci,
+        };
+    }
+
     /* Some meters send the same ID in two telegrams, one in clear and one
-     * encrypted (Techem: CI A2 and an OMS CI 72). One that stays locked
-     * must not wipe a reading: it only counts as a sign of life above. */
-    if(link.enc_mode != 0 && !dec_ok && had_reading) goto row_done;
+     * encrypted: the row shows one of them, and a decrypted text that is
+     * not in the row is kept beside it. */
+    if(!meter_takes_row(mt, kind, dec_ok, app->last_text)) {
+        if(dec_ok) meters_db_enc_text_put(app, link.M, link.id, app->last_text);
+        goto row_done;
+    }
+    if(kind == MeterKindClear && mt->encrypted && mt->decrypted_ok)
+        meters_db_enc_text_put(app, link.M, link.id, mt->text);
 
     mt->version = link.version;
     mt->medium  = link.medium;
-    mt->encrypted = (link.enc_mode != 0);
+    mt->encrypted = (kind == MeterKindEncrypted);
     mt->have_key = key_found;
     mt->decrypted_ok = dec_ok;
 

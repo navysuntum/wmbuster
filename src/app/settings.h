@@ -63,6 +63,7 @@ typedef struct {
     bool      auto_decrypt;
     WmbusFilter filter;    /* meter list filter (signal or pinned) */
     WmbusSort   sort;      /* ordering of the meter list */
+    bool        show_brand; /* list shows the manufacturer, not the type */
     WmbusModuleSetting module; /* internal vs external CC1101       */
 } WmbusSettings;
 

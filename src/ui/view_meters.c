@@ -9,26 +9,19 @@
 #include "../drivers/engine/driver.h"
 #include "../radio/wmbus_worker.h"
 #include "scan_canvas.h"
+#include "../app/value_short.h"
 #include <furi_hal_light.h>
 #include <furi_hal_resources.h>
 #include <stdio.h>
 #include <string.h>
 
-/* ---- Friendly head string ----
+/* ---- Row text ----
  *
- * Compact, scannable format chosen so the user can tell two neighbouring
- * meters apart at a glance without the row ever overflowing the 128 px
- * canvas:
- *
- *   "FLO Gas 7132"   <- manufacturer (3 chars) + medium tag + last 4 of ID
- *   "TCH HCA 6014"
- *   "KAM Heat 5678"
- *
- * The last four hex digits are normally enough to disambiguate meters in
- * the same building (full IDs collide only across whole districts). Having
- * the medium as a word instead of a single letter also makes the list far
- * easier to read for non-technical users.
- */
+ * "Heat 4721": the type as a word of at most 4 letters (or the
+ * manufacturer, see ScanRow) and the last four hex digits of the ID. They
+ * are normally enough to tell the meters of one building apart; the detail
+ * screen has the full ID. Empty for a type without a word here, such as
+ * the 0x37 of Techem's encrypted telegrams. */
 static const char* medium_short(uint8_t med) {
     switch(med) {
         case 0x02: case 0x80:                       return "El";
@@ -46,33 +39,11 @@ static const char* medium_short(uint8_t med) {
         case 0x1B:                                  return "Room";
         case 0x1C:                                  return "Gdet";
         case 0x28:                                  return "Sewg";
-        default:                                    return "?";
+        default:                                    return "";
     }
 }
 
-static void format_head(const WmbusMeter* r, char* head, size_t cap) {
-    char m[4]; wmbus_manuf_decode(r->manuf, m);
-    /* Last four hex digits of the ID — short and unique enough on a single
-     * RF site, while leaving plenty of room for the value column. */
-    unsigned tail = (unsigned)(r->id & 0xFFFFu);
-    snprintf(head, cap, "%s %s %04X", m, medium_short(r->medium), tail);
-}
-
-/* ---- Header / footer label helpers ---- */
-
-static void format_band(WmbusApp* app, char* out, size_t cap) {
-    const char* mn = "T1";
-    switch(app->settings.mode) {
-        case WmbusModeT1:  mn = "T1";  break;
-        case WmbusModeC1:  mn = "C1";  break;
-        case WmbusModeCT:  mn = "T+C"; break;
-        case WmbusModeS1:  mn = "S1";  break;
-        default: break;
-    }
-    const char* radio = wmbus_worker_is_external(app->worker) ? "EXT" : "INT";
-    unsigned f = (unsigned)(app->settings.freq_hz / 1000);
-    snprintf(out, cap, "%u.%02u %s %s", f / 1000, (f / 10) % 100, mn, radio);
-}
+/* ---- Header label ---- */
 
 static const char* filter_label(WmbusFilter f) {
     switch(f) {
@@ -83,13 +54,25 @@ static const char* filter_label(WmbusFilter f) {
         default: return "All";
     }
 }
-static const char* sort_label(WmbusSort s) {
-    switch(s) {
-        case WmbusSortRecent:  return "Recent";
-        case WmbusSortId:      return "ID";
-        case WmbusSortPackets: return "Packets";
-        default: return "Signal";
+
+/* "868.95 T+C INT". A filter that hides meters takes the frequency's place
+ * (the mode implies it), so a short list never looks like lost meters. */
+static void format_band(WmbusApp* app, char* out, size_t cap) {
+    const char* mn = "T1";
+    switch(app->settings.mode) {
+        case WmbusModeT1:  mn = "T1";  break;
+        case WmbusModeC1:  mn = "C1";  break;
+        case WmbusModeCT:  mn = "T+C"; break;
+        case WmbusModeS1:  mn = "S1";  break;
+        default: break;
     }
+    const char* radio = wmbus_worker_is_external(app->worker) ? "EXT" : "INT";
+    if(app->settings.filter != WmbusFilterAll) {
+        snprintf(out, cap, "%s %s %s", filter_label(app->settings.filter), mn, radio);
+        return;
+    }
+    unsigned f = (unsigned)(app->settings.freq_hz / 1000);
+    snprintf(out, cap, "%u.%02u %s %s", f / 1000, (f / 10) % 100, mn, radio);
 }
 
 /* ---- Tap callback bridge ---- */
@@ -122,17 +105,19 @@ static size_t fill_rows(ScanRow* rows, void* ctx) {
         const WmbusMeter* m = &app->meters[order[i]];
         rows[i].meter_idx = order[i];
         rows[i].rssi = m->rssi;
-        rows[i].encrypted = m->encrypted;
+        rows[i].lock = meter_lock(m);
         rows[i].pinned = keys[order[i]].pinned;
         rows[i].restored = m->restored;
-        format_head(m, rows[i].head, sizeof(rows[i].head));
+        snprintf(rows[i].type, sizeof(rows[i].type), "%s", medium_short(m->medium));
+        wmbus_manuf_decode(m->manuf, rows[i].brand);
+        snprintf(rows[i].id, sizeof(rows[i].id), "%04X", (unsigned)(m->id & 0xFFFFu));
         /* Distinguish ENC (no key) vs BAD (key wrong/decrypt failed)
          * so the user can tell at a glance which meters need key
          * fixes vs which ones are not yet keyed at all. */
-        const char* value = m->last_value;
-        if(m->encrypted && !m->decrypted_ok) value = m->have_key ? "BAD" : "ENC";
-        strncpy(rows[i].value, value, sizeof(rows[i].value) - 1);
-        rows[i].value[sizeof(rows[i].value) - 1] = 0;
+        if(m->encrypted && !m->decrypted_ok)
+            snprintf(rows[i].value, sizeof(rows[i].value), "%s", m->have_key ? "BAD" : "ENC");
+        else
+            wmbus_value_short(m->last_value, rows[i].value, sizeof(rows[i].value));
     }
     return n;
 }
@@ -152,9 +137,20 @@ static void rebuild(WmbusApp* app) {
 
     char band[16];
     format_band(app, band, sizeof(band));
-    scan_canvas_set_meta(app->scan_canvas, band,
-                         filter_label(filter), sort_label(app->settings.sort),
-                         telegrams, "");
+    scan_canvas_set_meta(app->scan_canvas, band, app->settings.show_brand, telegrams);
+}
+
+/* ---- Footer buttons ---- */
+
+static void on_button(void* ctx, ScanButton button) {
+    WmbusApp* app = ctx;
+    if(button == ScanButtonConfig) {
+        scene_manager_next_scene(app->scene_manager, WmbusSceneSettings);
+        return;
+    }
+    app->settings.show_brand = !app->settings.show_brand;
+    wmbus_settings_save(app->storage, &app->settings);
+    rebuild(app);
 }
 
 /* ---- Scene plumbing ---- */
@@ -162,6 +158,7 @@ static void rebuild(WmbusApp* app) {
 void wmbus_view_meters_enter(void* ctx) {
     WmbusApp* app = ctx;
     scan_canvas_set_tap_callback(app->scan_canvas, on_pick, app);
+    scan_canvas_set_button_callback(app->scan_canvas, on_button, app);
     rebuild(app);
     view_dispatcher_switch_to_view(app->view_dispatcher, WmbusViewScan);
     wmbus_scanning_start(app);

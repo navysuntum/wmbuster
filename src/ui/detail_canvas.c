@@ -24,6 +24,11 @@
  *   y = 52..63   footer: [< Info], [OK Key] when locked, else with an APDU
  *                [OK Raw] / [OK Fields], and [RSSI >]
  *
+ * Encrypted page (live), only for a meter that sends in clear and also
+ * encrypted: the state of the encrypted telegram or its decrypted values,
+ * drawn like the Data page
+ *   y = 52..63   footer: [< Data], [OK Key] until it is decrypted, [RSSI >]
+ *
  * Signal page (live)
  *   y =  0..10   inverted title bar: id left, latest dBm right
  *   y = 13..39   RSSI sparkline across the width, newest at the right
@@ -81,7 +86,7 @@
 #define GAP            4                 /* px between side-by-side text */
 
 /* PageFinder is entered with OK on PageSignal, never with Left/Right. */
-enum { PageInfo = 0, PageData, PageSignal, PageFinder };
+enum { PageInfo = 0, PageData, PageEnc, PageSignal, PageFinder };
 
 typedef struct {
     char     id_line[24];
@@ -101,6 +106,11 @@ typedef struct {
     DetailRow rows[DETAIL_MAX_ROWS];
     size_t   row_count;
     size_t   scroll;
+    bool     has_enc;            /* the Encrypted page exists              */
+    bool     enc_locked;         /* not decrypted: OK is Key there         */
+    DetailRow enc_rows[DETAIL_ENC_ROWS];
+    size_t   enc_count;
+    size_t   enc_scroll;
     /* Raw mode: cached APDU + cursor for OK-toggled hex dump. */
     uint8_t  apdu[DETAIL_RAW_MAX_BYTES];
     size_t   apdu_len;
@@ -265,8 +275,7 @@ static void draw_info(Canvas* c, const DetailModel* m) {
 static void format_next(const DetailModel* m, char* out, size_t cap) {
     out[0] = 0;
     if(!m->interval_s) return;
-    uint32_t slack = m->interval_s / 10;
-    if(slack < 3) slack = 3;
+    uint32_t slack = meter_due_slack(m->interval_s);
     char t[12];
     if(m->since_s < m->interval_s) {
         meter_countdown_fmt(m->interval_s - m->since_s, t, sizeof(t));
@@ -283,7 +292,7 @@ static void draw_signal(Canvas* c, const DetailModel* m) {
     char dbm[12];
     format_dbm(m, dbm, sizeof(dbm));
     draw_title(c, m->id_line, false, m->pinned, m->telegram_count ? dbm : "");
-    elements_button_left(c, "Data");
+    elements_button_left(c, m->has_enc ? "Encr" : "Data");
     if(m->telegram_count) elements_button_center(c, "Find");
 
     if(m->telegram_count == 0) {
@@ -363,24 +372,24 @@ static int row_baseline(size_t visible_idx) {
     return DETAIL_LIST_TOP + (int)visible_idx * DETAIL_ROW_H + DETAIL_ROW_H - 2;
 }
 
-static void draw_rows(Canvas* c, const DetailModel* m) {
-    if(m->row_count == 0) {
+static void draw_rows(Canvas* c, const DetailRow* rows, size_t row_count, size_t scroll) {
+    if(row_count == 0) {
         canvas_set_font(c, FontSecondary);
         canvas_draw_str_aligned(c, 64, 32, AlignCenter, AlignCenter,
                                 "(no data yet)");
         return;
     }
 
-    size_t end = m->scroll + DETAIL_VISIBLE;
-    if(end > m->row_count) end = m->row_count;
+    size_t end = scroll + DETAIL_VISIBLE;
+    if(end > row_count) end = row_count;
 
-    size_t scroll_positions = detail_scroll_positions(m->row_count);
+    size_t scroll_positions = detail_scroll_positions(row_count);
     bool has_scrollbar = scroll_positions > 1;
     int  right_edge   = has_scrollbar ? 122 : 126;
 
-    for(size_t i = m->scroll; i < end; i++) {
-        int y = row_baseline(i - m->scroll);
-        const DetailRow* r = &m->rows[i];
+    for(size_t i = scroll; i < end; i++) {
+        int y = row_baseline(i - scroll);
+        const DetailRow* r = &rows[i];
 
         /* Narrative row: when the parser yielded an empty label, the
          * source line was a single-column note. Render it full width in
@@ -416,7 +425,7 @@ static void draw_rows(Canvas* c, const DetailModel* m) {
     if(has_scrollbar) {
         elements_scrollbar_pos(
             c, 127, DETAIL_LIST_TOP, FOOTER_TOP - DETAIL_LIST_TOP,
-            m->scroll, scroll_positions);
+            scroll, scroll_positions);
     }
 }
 
@@ -461,11 +470,19 @@ static void draw_data(Canvas* c, const DetailModel* m) {
     draw_title(c, m->id_line, false, m->pinned, m->telegram_count ? pkt : "");
 
     if(m->raw_view) draw_raw(c, m);
-    else            draw_rows(c, m);
+    else            draw_rows(c, m->rows, m->row_count, m->scroll);
 
     elements_button_left(c, "Info");
     if(m->locked)            elements_button_center(c, "Key");
     else if(m->apdu_len > 0) elements_button_center(c, m->raw_view ? "Fields" : "Raw");
+    elements_button_right(c, m->has_enc ? "Encr" : "RSSI");
+}
+
+static void draw_enc(Canvas* c, const DetailModel* m) {
+    draw_title(c, m->id_line, false, m->pinned, m->enc_locked ? "encrypted" : "decrypted");
+    draw_rows(c, m->enc_rows, m->enc_count, m->enc_scroll);
+    elements_button_left(c, "Data");
+    if(m->enc_locked) elements_button_center(c, "Key");
     elements_button_right(c, "RSSI");
 }
 
@@ -473,6 +490,7 @@ static void detail_view_draw(Canvas* c, void* m_) {
     const DetailModel* m = m_;
     canvas_clear(c);
     if(m->page == PageData)        draw_data(c, m);
+    else if(m->page == PageEnc)    draw_enc(c, m);
     else if(m->page == PageSignal) draw_signal(c, m);
     else if(m->page == PageFinder) draw_finder(c, m);
     else                           draw_info(c, m);
@@ -514,8 +532,10 @@ static bool detail_view_input(InputEvent* ev, void* ctx) {
                 consumed = false;   /* leave via the navigation callback */
             } else if(ev->key == InputKeyRight && m->page < PageSignal) {
                 m->page++; need = true;
+                if(m->page == PageEnc && !m->has_enc) m->page++;
             } else if(ev->key == InputKeyLeft && m->page > PageInfo) {
                 m->page--; need = true;
+                if(m->page == PageEnc && !m->has_enc) m->page--;
             } else if(ev->key == InputKeyLeft && ev->type == InputTypeShort) {
                 leave = true;   /* Info page: back to the meter list */
             } else if(m->page == PageInfo) {
@@ -538,6 +558,11 @@ static bool detail_view_input(InputEvent* ev, void* ctx) {
                 } else {
                     need = step_scroll(&m->scroll, m->row_count, ev->key);
                 }
+            } else if(m->page == PageEnc) {
+                if(ev->key == InputKeyOk)
+                    key = m->enc_locked && ev->type == InputTypeShort;
+                else
+                    need = step_scroll(&m->enc_scroll, m->enc_count, ev->key);
             } else if(m->page == PageSignal) {
                 if(ev->key == InputKeyOk && ev->type == InputTypeShort && m->telegram_count) {
                     m->page = PageFinder;
@@ -661,6 +686,7 @@ void detail_canvas_set_rows(DetailCanvas* dc, const DetailRow* rows, size_t n) {
             for(size_t i = 0; i < n; i++) m->rows[i] = rows[i];
             m->row_count = n;
             m->scroll = 0;
+            m->enc_scroll = 0;
             /* A new meter starts on the Info page in fields mode. */
             m->page = PageInfo;
             m->raw_view = false;
@@ -710,6 +736,23 @@ void detail_canvas_update_data(DetailCanvas* dc,
             if(m->scroll > max) m->scroll = max;
             max = detail_scroll_max(raw_rows(m));
             if(m->raw_scroll > max) m->raw_scroll = max;
+        },
+        true);
+}
+
+void detail_canvas_set_encrypted(DetailCanvas* dc, bool present, bool locked,
+                                 const DetailRow* rows, size_t n) {
+    if(!present || !rows) n = 0;
+    if(n > DETAIL_ENC_ROWS) n = DETAIL_ENC_ROWS;
+    with_view_model(dc->view, DetailModel * m,
+        {
+            m->has_enc = present;
+            m->enc_locked = locked;
+            for(size_t i = 0; i < n; i++) m->enc_rows[i] = rows[i];
+            m->enc_count = n;
+            size_t max = detail_scroll_max(n);
+            if(m->enc_scroll > max) m->enc_scroll = max;
+            if(!present && m->page == PageEnc) m->page = PageData;
         },
         true);
 }

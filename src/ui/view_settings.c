@@ -147,6 +147,7 @@ void wmbus_view_settings_exit(void* ctx) {
     variable_item_list_reset(app->var_list);
     const WmbusSettings* s = &app->settings;
     if(s->mode != s_on_enter.mode || s->filter != s_on_enter.filter ||
-       s->sort != s_on_enter.sort || s->module != s_on_enter.module)
+       s->sort != s_on_enter.sort || s->module != s_on_enter.module ||
+       s->show_brand != s_on_enter.show_brand)
         wmbus_settings_save(app->storage, s);
 }

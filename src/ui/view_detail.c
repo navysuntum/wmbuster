@@ -6,6 +6,8 @@
 #include "../protocol/wmbus_medium.h"
 #include "../drivers/engine/driver.h"
 #include "detail_canvas.h"
+#include "../app/meter_kinds.h"
+#include "../app/meters_db.h"
 #include <furi_hal_rtc.h>
 #include <stdio.h>
 #include <string.h>
@@ -82,6 +84,13 @@ static void push_header(WmbusApp* app, const WmbusMeter* mt, bool pinned) {
         if(mt->decrypted_ok)  badge = "DEC";
         else if(mt->have_key) badge = "BAD";
         else                  badge = "ENC";
+    } else {
+        switch(meter_lock(mt)) {
+        case MeterLockClosed: badge = "+ENC"; break;
+        case MeterLockBad:    badge = "+BAD"; break;
+        case MeterLockOpen:   badge = "+DEC"; break;
+        default: break;
+        }
     }
     detail_canvas_set_pinned(app->detail_canvas, pinned);
     detail_canvas_set_header(app->detail_canvas, id_line, model ? model : "",
@@ -90,18 +99,64 @@ static void push_header(WmbusApp* app, const WmbusMeter* mt, bool pinned) {
 
     /* A meter heard this session counts from its tick; one restored from
      * meters.csv only has the RTC time it was last heard. */
-    uint32_t since = 0;
-    if(!mt->restored) {
-        since = (furi_get_tick() - mt->last_seen_tick) / furi_kernel_get_tick_frequency();
-    } else if(mt->last_rtc) {
+    uint32_t since = 0, interval = 0;
+    meter_next_packet(mt, furi_get_tick(), &interval, &since);
+    if(mt->restored) {
         uint32_t now = furi_hal_rtc_get_timestamp();
-        if(now > mt->last_rtc) since = now - mt->last_rtc;
+        since = (mt->last_rtc && now > mt->last_rtc) ? now - mt->last_rtc : 0;
     }
-    detail_canvas_set_timing(app->detail_canvas, mt->interval_s, since);
+    detail_canvas_set_timing(app->detail_canvas, interval, since);
 
     int8_t hist[RSSI_HIST_LEN];
     size_t n = rssi_hist_copy(&mt->rssi_hist, hist, RSSI_HIST_LEN);
     detail_canvas_set_rssi_history(app->detail_canvas, hist, n);
+}
+
+static DetailRow* add_row(DetailRow* rows, size_t* n, const char* label) {
+    DetailRow* r = &rows[(*n)++];
+    snprintf(r->label, sizeof(r->label), "%s", label);
+    r->value[0] = 0;
+    return r;
+}
+
+/* The Encrypted page of a meter whose row shows its readings in clear.
+ * `text` is the decrypted telegram, NULL while there is none. */
+static void push_encrypted(WmbusApp* app, const WmbusMeter* mt, const char* text) {
+    if(!meter_has_both(mt)) {
+        detail_canvas_set_encrypted(app->detail_canvas, false, false, NULL, 0);
+        return;
+    }
+    const MeterEncrypted* e = &mt->enc;
+    DetailRow rows[DETAIL_ENC_ROWS];
+    size_t n = 0;
+    DetailRow* r;
+    bool open = e->decrypted_ok && text;
+    if(open) {
+        n = parse_rows(text, rows, DETAIL_ENC_ROWS - 3);
+    } else {
+        r = add_row(rows, &n, "Key");
+        snprintf(r->value, sizeof(r->value), "%s", e->have_key ? "does not fit" : "none on file");
+    }
+    if(e->mode) {
+        uint32_t s = (furi_get_tick() - mt->gaps[MeterKindEncrypted].last_ms) / 1000;
+        r = add_row(rows, &n, "Heard");
+        char ago[12];
+        meter_duration_fmt(s, ago, sizeof(ago));
+        snprintf(r->value, sizeof(r->value), "%s ago", ago);
+        r = add_row(rows, &n, "Type");
+        snprintf(r->value, sizeof(r->value), "V=%02X T=%02X CI=%02X", e->version, e->medium, e->ci);
+        r = add_row(rows, &n, "Security");
+        if(e->mode == WMBUS_ENC_ELL_CTR) snprintf(r->value, sizeof(r->value), "ELL CTR");
+        else                             snprintf(r->value, sizeof(r->value), "mode %u", e->mode);
+        if(!open && e->has_status) {
+            r = add_row(rows, &n, "Status");
+            wmbus_tpl_status_str(e->status, r->value, sizeof(r->value));
+        }
+    } else {
+        r = add_row(rows, &n, "Heard");
+        snprintf(r->value, sizeof(r->value), "not since start");
+    }
+    detail_canvas_set_encrypted(app->detail_canvas, true, !e->decrypted_ok, rows, n);
 }
 
 /* Decoded rows and the latest APDU for the Data page; OK there flips into
@@ -179,6 +234,15 @@ static void on_finder(void* ctx, bool on) {
     set_finder(ctx, on);
 }
 
+/* The decrypted text beside the row, copied into `buf`; NULL when there is
+ * none. Caller holds app->lock. */
+static const char* copy_enc_text(WmbusApp* app, const WmbusMeter* mt, char* buf, size_t cap) {
+    const char* s = meters_db_enc_text_get(app, mt->manuf, mt->id);
+    if(!s) return NULL;
+    snprintf(buf, cap, "%s", s);
+    return buf;
+}
+
 void wmbus_view_detail_enter(void* ctx) {
     WmbusApp* app = ctx;
     detail_canvas_set_leave_callback(app->detail_canvas, on_leave, app);
@@ -187,10 +251,13 @@ void wmbus_view_detail_enter(void* ctx) {
     detail_canvas_set_key_callback(app->detail_canvas, on_key, app);
 
     WmbusMeter mt;
+    char enc_buf[sizeof(mt.text)];
+    const char* enc_text = NULL;
     bool valid = false, pinned = false;
     if(furi_mutex_acquire(app->lock, 50) == FuriStatusOk) {
         if(app->selected >= 0 && (size_t)app->selected < app->meter_count) {
             mt = app->meters[app->selected];
+            enc_text = copy_enc_text(app, &mt, enc_buf, sizeof(enc_buf));
             pinned = wmbus_favourites_contains(&app->favourites, mt.manuf, mt.id);
             valid = true;
         }
@@ -202,12 +269,14 @@ void wmbus_view_detail_enter(void* ctx) {
         detail_canvas_set_rssi_history(app->detail_canvas, NULL, 0);
         detail_canvas_set_rows(app->detail_canvas, NULL, 0);
         detail_canvas_set_raw(app->detail_canvas, NULL, 0);
+        detail_canvas_set_encrypted(app->detail_canvas, false, false, NULL, 0);
         view_dispatcher_switch_to_view(app->view_dispatcher, WmbusViewDetailCanvas);
         return;
     }
 
     push_header(app, &mt, pinned);
     push_data(app, &mt, false);
+    push_encrypted(app, &mt, enc_text);
 
     /* Live refresh from the GUI tick: by (M, ID), not by `selected`,
      * because LRU eviction can hand this slot to another meter. */
@@ -228,6 +297,8 @@ void wmbus_view_detail_refresh(WmbusApp* app) {
     if(!app->on_detail_view) return;
 
     WmbusMeter mt;
+    char enc_buf[sizeof(mt.text)];
+    const char* enc_text = NULL;
     bool found = false, pinned = false;
     if(furi_mutex_acquire(app->lock, 50) == FuriStatusOk) {
         pinned = wmbus_favourites_contains(&app->favourites, app->detail_manuf, app->detail_id);
@@ -235,6 +306,7 @@ void wmbus_view_detail_refresh(WmbusApp* app) {
             if(app->meters[i].manuf == app->detail_manuf &&
                app->meters[i].id    == app->detail_id) {
                 mt = app->meters[i];
+                enc_text = copy_enc_text(app, &mt, enc_buf, sizeof(enc_buf));
                 found = true;
                 break;
             }
@@ -243,6 +315,7 @@ void wmbus_view_detail_refresh(WmbusApp* app) {
     }
     if(!found) return;
     push_header(app, &mt, pinned);
+    push_encrypted(app, &mt, enc_text);
     if(mt.telegram_count != app->detail_shown_count) push_data(app, &mt, true);
 }
 

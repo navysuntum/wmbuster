@@ -363,7 +363,9 @@
   <img src="screen-scan.png"   alt="Live meter scan" />
   <img src="screen-info.png"   alt="Meter detail: Info page" />
   <img src="screen-data.png"   alt="Meter detail: Data page" />
+  <img src="screen-encrypted.png" alt="Meter detail: Encrypted page" />
   <img src="screen-signal.png" alt="Meter detail: Signal page" />
+  <img src="screen-finder.png" alt="Meter finder" />
 </div>
 
 <section class="block" id="features">
@@ -387,12 +389,17 @@
     <div class="card">
       <span class="glyph">{*}</span>
       <h3>AES-128 decryption</h3>
-      <p>OMS modes 5 and 7, and Kamstrup ELL AES-CTR. Type a meter&rsquo;s key on the Flipper or drop a <code>keys.csv</code> on the SD card, and encrypted meters decrypt to readable rows on screen.</p>
+      <p>OMS modes 5 and 7, and Kamstrup ELL AES-CTR. Type a meter&rsquo;s key on the Flipper or drop a <code>keys.csv</code> on the SD card, and encrypted meters decrypt to readable rows on screen. A meter that sends both in clear and encrypted keeps the two apart.</p>
     </div>
     <div class="card">
       <span class="glyph">+/-</span>
       <h3>Manufacturer drivers</h3>
       <p>Techem, Kamstrup, Diehl/IZAR, Qundis/ista/Brunata, BMeters, Engelmann, Sontex, Zenner, Apator, GWF, BFW…</p>
+    </div>
+    <div class="card">
+      <span class="glyph">[=]</span>
+      <h3>Meter list</h3>
+      <p>Signal, type or manufacturer, ID, a lock for encrypted telegrams and the latest reading, one line per meter in fixed columns.</p>
     </div>
     <div class="card">
       <span class="glyph">(*)</span>

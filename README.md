@@ -30,7 +30,11 @@ on the 868 MHz band using only the CC1101 — internal or external module.
 <br/>
 <img src="docs/screen-data.png"   alt="Meter detail: Data page"   width="45%"/>
 &nbsp;&nbsp;
+<img src="docs/screen-encrypted.png" alt="Meter detail: Encrypted page" width="45%"/>
+<br/>
 <img src="docs/screen-signal.png" alt="Meter detail: Signal page" width="45%"/>
+&nbsp;&nbsp;
+<img src="docs/screen-finder.png" alt="Meter finder"              width="45%"/>
 
 </div>
 
@@ -70,20 +74,30 @@ on the 868 MHz band using only the CC1101 — internal or external module.
 - **Manufacturer drivers** — Techem (HCA / heat / water / smoke), Kamstrup,
   Diehl / Hydrometer / Sappel / IZAR, Qundis / ista / Brunata, BMeters,
   Engelmann, Sontex, Zenner, Apator, GWF, BFW, and more.
-- **Custom canvas UI** — meter list with RSSI bar, packet counts, and a
-  three-page detail screen per meter: Info with the model, frame type
+- **Meter list** — one line per meter in fixed columns: signal bars, pin,
+  type (`Heat`, `HotW`…), the last four digits of the ID, a lock when the
+  meter sends encrypted telegrams (closed: no key, `!`: the key does not
+  fit, open: decrypted) and the reading, shortened to about 8 characters
+  (`4260 kWh`, `15.3 MWh`); the detail screen has the full value. Right
+  (`Brand` / `Type`) switches the type column to the manufacturer and
+  back, Left (`Config`) opens Settings, and Up / Down wrap around at the
+  ends of the list. A filter other than All is named in the header.
+- **Detail screen** — three pages per meter, and a fourth for one that
+  also sends encrypted: Info with the model, frame type
   bytes, dBm, packet count and the meter's transmit interval (`~4m`,
   learned from the gaps between its packets; `late 2h` once it has been
   silent for over three intervals); Data with the parsed values, the raw
   hex and a **Status** row from the frame header (OK, or ALARM, POWER
   LOW, PERM ERR, TEMP ERR…; shown first when not OK, also on encrypted
-  meters), updated with every packet; Signal with a live RSSI sparkline of recent packets (handy for
+  meters), updated with every packet; Encrypted (see
+  [Decryption](#decryption-aes-128)); Signal with a live RSSI sparkline of recent packets (handy for
   aiming an antenna).
 - **Meter finder** — OK on the Signal page opens a full-screen finder
   for a meter hidden in a shaft or behind a panel: the latest dBm in big
   digits, its change from the previous packet, a countdown to the next
   expected packet (`next 1:20`, so you know when to stand still) and a
-  tall sparkline. Each
+  tall sparkline. A meter that sends in clear and encrypted gives a signal
+  with both, and the countdown runs to whichever comes first. Each
   packet from that meter beeps, higher the stronger the signal; other
   meters stay quiet and the backlight stays on. OK or Back closes it.
 - **SD logging** — raw + parsed telegrams to `/ext/apps_data/wmbuster/` for
@@ -95,7 +109,8 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   `/ext/apps_data/wmbuster/favourites.csv`, one `MFR,ID` per line
   (`TCH,12345678`); a Top 10 / 5 / 3 filter always keeps the pinned
   meters too.
-- **Remembered settings** — Mode, Filter, Sort by and Module are kept in
+- **Remembered settings** — Mode, Filter, Sort by, Module and the list's
+  type / manufacturer column are kept in
   `/ext/apps_data/wmbuster/settings.txt` across launches. **Log to SD**
   always starts Off, so a forgotten switch can't fill the card.
   **Settings → Reset to default** (OK) restores the factory values;
@@ -108,7 +123,7 @@ on the 868 MHz band using only the CC1101 — internal or external module.
 - **CSV export** — **Export CSV** in the main menu writes the list to
   `/ext/apps_data/wmbuster/export/meters_<date>_<time>.csv`: one row per
   meter with manufacturer, ID, medium, version, dBm, packets, transmit
-  interval in seconds, encryption state and the reading shown in the list.
+  interval in seconds, encryption state and the full reading.
 
 > [!TIP]
 > Don't see your meter? Most unknown meters still produce useful output via
@@ -182,9 +197,16 @@ bytes on the hex keypad and save. A `BAD` meter opens on its current key,
 so one wrong digit is quick to fix. The key is used from the meter's next
 packet and appended to `keys.csv`; a later line for the same meter wins
 over an earlier one. On a locked meter a long **OK** shows the raw
-(encrypted) bytes. Some meters (Techem) send readings in clear and a second,
-encrypted telegram under the same ID: the row then keeps the readings and
-asks for no key.
+(encrypted) bytes.
+
+**Meters that send both ways:** some meters (Techem) send their readings in
+clear and, seconds apart, an encrypted telegram under the same ID. The list
+shows the reading in clear next to the lock, and the detail screen has an
+**Encrypted** page after Data: whether a key is on file, when the telegram
+was last heard, its type bytes and status, with **OK** (`[OK Key]`) to type
+the key. Once it decrypts, its values are shown there and never replace the
+ones in clear. Such a meter may send in clear only some of the time; until
+the app has heard a reading, the row says `ENC`.
 
 **From a computer:** put a CSV on the SD card at:
 
@@ -202,8 +224,8 @@ KAM,12345678,FEDCBA9876543210FEDCBA9876543210
 
 Restart the app after editing the file. Up to 32 keys are loaded. Open **Keys** from the root menu to
 confirm the loaded entries (only a fingerprint of each key is shown). When
-a matching key is on file the meter row flips from `ENC` to `DEC` and the
-decoded reading appears.
+a matching key is on file the lock in the meter list opens and the decoded
+reading appears.
 
 > [!WARNING]
 > **Never publish AES keys.** They identify a real customer's meter and

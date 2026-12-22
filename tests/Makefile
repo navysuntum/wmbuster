@@ -122,16 +122,31 @@ METERS_STORE_SRC = test_meters_store.c \
                    ../src/app/meters_store.c \
                    ../src/app/rssi_hist.c \
                    ../src/app/meter_interval.c \
-                   ../src/drivers/engine/driver.c \
-                   ../src/protocol/wmbus_app_layer.c \
-                   ../src/protocol/wmbus_compact.c \
-                   ../src/protocol/wmbus_crc.c \
-                   ../src/protocol/wmbus_link.c \
                    ../src/protocol/wmbus_manuf.c \
                    ../src/protocol/wmbus_medium.c
 
 test_meters_store: $(METERS_STORE_SRC)
 	$(CC) $(CFLAGS) $(METERS_STORE_SRC) -o $@
+
+METER_KINDS_SRC = test_meter_kinds.c \
+                  ../src/app/meter_kinds.c \
+                  ../src/app/meter_interval.c \
+                  ../src/drivers/engine/driver.c \
+                  ../src/protocol/wmbus_app_layer.c \
+                  ../src/protocol/wmbus_compact.c \
+                  ../src/protocol/wmbus_crc.c \
+                  ../src/protocol/wmbus_link.c \
+                  ../src/protocol/wmbus_manuf.c \
+                  ../src/protocol/wmbus_medium.c
+
+test_meter_kinds: $(METER_KINDS_SRC)
+	$(CC) $(CFLAGS) $(METER_KINDS_SRC) -o $@
+
+VALUE_SHORT_SRC = test_value_short.c \
+                  ../src/app/value_short.c
+
+test_value_short: $(VALUE_SHORT_SRC)
+	$(CC) $(CFLAGS) $(VALUE_SHORT_SRC) -o $@
 
 METER_INTERVAL_SRC = test_meter_interval.c \
                      ../src/app/meter_interval.c
@@ -199,7 +214,7 @@ SLICER_SRC = test_slicer.c \
 test_slicer: $(SLICER_SRC) ../src/radio/wmbus_slicer.h
 	$(CC) $(CFLAGS) $(SLICER_SRC) -o $@
 
-check: test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer
+check: test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer
 	./test_link
 	./test_izar
 	./test_apator_hca
@@ -212,6 +227,8 @@ check: test_crc test_link test_izar test_apator_hca test_ports test_aes test_kam
 	./test_settings
 	./test_favourites
 	./test_meters_store
+	./test_meter_kinds
+	./test_value_short
 	./test_meter_interval
 	./test_tpl_crypto
 	./test_compact
@@ -221,6 +238,6 @@ check: test_crc test_link test_izar test_apator_hca test_ports test_aes test_kam
 	./test_slicer
 
 clean:
-	rm -f test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer
+	rm -f test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer
 
 .PHONY: check clean

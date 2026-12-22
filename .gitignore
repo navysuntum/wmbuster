@@ -31,6 +31,8 @@ tests/test_rssi_hist
 tests/test_settings
 tests/test_favourites
 tests/test_meters_store
+tests/test_meter_kinds
+tests/test_value_short
 tests/test_meter_interval
 tests/test_tpl_crypto
 tests/test_compact

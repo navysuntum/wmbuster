@@ -2,7 +2,8 @@
  * Custom canvas detail view for one meter, in three pages: Info (identity,
  * dBm, packet count; live), Data (label-aligned decoded values or a hex
  * dump of the APDU, scrolled with Up/Down; live) and Signal (RSSI sparkline with
- * min/max; live), plus the full-screen finder opened from Signal.
+ * min/max; live), plus the full-screen finder opened from Signal and, for
+ * a meter that also sends encrypted, an Encrypted page after Data.
  * Left/Right step through the pages, Left on the Info page fires the leave
  * callback (back to the meter list), OK on the Info page fires the pin
  * callback, OK toggles raw on the Data page (on a locked meter OK fires the
@@ -60,7 +61,8 @@ void detail_canvas_set_pinned(DetailCanvas* dc, bool pinned);
  * page's title bar. `model` may be empty when no driver claims the meter;
  * the Info page then leads with `medium`. `type_line` holds the routing
  * bytes, e.g. "V=94 T=72 CI=A2". The `badge` string is drawn at the right
- * of the title bar: "ENC" / "DEC" / "BAD" / "". `locked` (encrypted and
+ * of the title bar: "ENC" / "DEC" / "BAD", with a "+" when
+ * the readings come in clear and this is the second telegram, or "". `locked` (encrypted and
  * not decrypted) turns the Data page's OK into [OK Key]. Does not change the page,
  * scroll position or raw toggle, so it can be pushed live. */
 void detail_canvas_set_header(DetailCanvas* dc,
@@ -74,7 +76,7 @@ void detail_canvas_set_header(DetailCanvas* dc,
                               bool locked);
 
 /* Transmit timing: the learned interval in seconds (0 = unknown) and the
- * seconds since the meter's last packet. The Info page shows the interval,
+ * seconds since the last packet it is counted from (meter_next_packet). The Info page shows the interval,
  * or "late ..." when the meter is overdue; the finder counts down to the
  * next packet. Pushed live; changes nothing else. */
 void detail_canvas_set_timing(DetailCanvas* dc, uint32_t interval_s, uint32_t since_s);
@@ -111,3 +113,11 @@ void detail_canvas_update_data(DetailCanvas* dc,
  * the caller may free or reuse it after the call returns. */
 void detail_canvas_set_raw(DetailCanvas* dc,
                            const uint8_t* apdu, size_t apdu_len);
+
+/* The Encrypted page, between Data and Signal: for a meter that sends its
+ * readings in clear and also an encrypted telegram. `present` false takes
+ * the page away; `locked` gives it the [OK Key] button. Up to
+ * DETAIL_ENC_ROWS rows are copied. Pushed live; keeps the scroll. */
+#define DETAIL_ENC_ROWS 10
+void detail_canvas_set_encrypted(DetailCanvas* dc, bool present, bool locked,
+                                 const DetailRow* rows, size_t n);

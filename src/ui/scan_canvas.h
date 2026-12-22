@@ -9,6 +9,8 @@
 #include <stddef.h>
 #include <stdbool.h>
 
+#include "../app/meter_kinds.h"
+
 typedef struct ScanCanvas ScanCanvas;
 
 /* `meter_idx` is the index into WmbusApp::meters[] passed to the on-tap
@@ -16,11 +18,13 @@ typedef struct ScanCanvas ScanCanvas;
 typedef struct {
     uint16_t meter_idx;
     int8_t   rssi;
-    bool     encrypted;
     bool     pinned;     /* favourite: drawn with a pin mark         */
     bool     restored;   /* from meters.csv, not heard: clock mark  */
-    char     head[16];   /* "MFR Medium 1234", see format_head       */
-    char     value[20];  /* short reading, e.g. "Now 3 u"           */
+    uint8_t  lock;       /* MeterLock */
+    char     type[5];    /* "Heat"; empty when unknown: brand shown */
+    char     brand[4];   /* "TCH"                                   */
+    char     id[5];      /* last four hex digits                    */
+    char     value[16];  /* short reading, e.g. "381.6 m3", or ENC  */
 } ScanRow;
 
 ScanCanvas* scan_canvas_alloc(void);
@@ -31,20 +35,23 @@ View*       scan_canvas_get_view(ScanCanvas* sc);
 typedef void (*ScanCanvasTapCb)(void* ctx, uint16_t meter_idx);
 void scan_canvas_set_tap_callback(ScanCanvas* sc, ScanCanvasTapCb cb, void* ctx);
 
+/* The footer buttons: Left opens the settings, Right switches the name
+ * column between type and manufacturer. */
+typedef enum { ScanButtonConfig, ScanButtonName } ScanButton;
+typedef void (*ScanCanvasButtonCb)(void* ctx, ScanButton button);
+void scan_canvas_set_button_callback(ScanCanvas* sc, ScanCanvasButtonCb cb, void* ctx);
+
 /* Replace the row set in place, with no second copy of it in RAM: `fill`
  * writes up to WMBUS_MAX_METERS rows straight into the widget's model,
  * under its lock, and returns how many it wrote. */
 typedef size_t (*ScanCanvasFillCb)(ScanRow* rows, void* ctx);
 void scan_canvas_fill_rows(ScanCanvas* sc, ScanCanvasFillCb fill, void* ctx);
 
-/* Set header (band/mode) and footer (filter/sort) labels. `total_telegrams`
- * is shown next to the meter count so the user sees the radio is still
- * receiving even after the meter table fills. `stats_tail` is an optional
- * right-aligned diagnostics string — pass "" to hide it. */
-void scan_canvas_set_meta(ScanCanvas* sc, const char* band,
-                          const char* filter, const char* sort,
-                          uint32_t total_telegrams,
-                          const char* stats_tail);
+/* Set the header's left text and what the name column shows.
+ * `total_telegrams` is shown next to the meter count so the user sees the
+ * radio is still receiving even after the meter table fills. */
+void scan_canvas_set_meta(ScanCanvas* sc, const char* band, bool show_brand,
+                          uint32_t total_telegrams);
 
 /* Text shown centred when the list has no rows; "" or NULL shows
  * "Listening...". */

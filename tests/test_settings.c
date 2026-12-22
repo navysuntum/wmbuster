@@ -20,7 +20,7 @@ static void parse_str(const char* text, WmbusSettings* s) {
 static int same(const WmbusSettings* a, const WmbusSettings* b) {
     return a->mode == b->mode && a->freq_hz == b->freq_hz && a->logging == b->logging &&
            a->auto_decrypt == b->auto_decrypt && a->filter == b->filter &&
-           a->sort == b->sort && a->module == b->module;
+           a->sort == b->sort && a->module == b->module && a->show_brand == b->show_brand;
 }
 
 static void test_defaults(void) {
@@ -105,6 +105,17 @@ static void test_tolerant_parse(void) {
 
     parse_str("filter=Mine\n", &s);
     check("filter Mine parses", s.filter == WmbusFilterMine);
+
+    parse_str("column=Brand\n", &s);
+    check("column Brand parses", s.show_brand);
+    parse_str("column=brand\ncolumn=1\n", &s);
+    check("bad column is ignored", s.show_brand);
+    char buf[256];
+    size_t n = wmbus_settings_format(&s, buf, sizeof(buf));
+    wmbus_settings_defaults(&s);
+    check("column defaults to Type", !s.show_brand);
+    wmbus_settings_parse(buf, n, &s);
+    check("column round trip", s.show_brand);
 
     parse_str("color=red\nmodule=External\n", &s);
     check("unknown keys are ignored", s.module == WmbusModuleExternal);

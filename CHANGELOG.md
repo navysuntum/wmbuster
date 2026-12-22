@@ -7,18 +7,38 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.13.0] — 2026-12-22
+
+### Added
+- Meters that send both in clear and encrypted under one ID (Techem): the
+  detail screen has an **Encrypted** page with the state of the encrypted
+  telegram, key entry and, once a key fits, its values. The two no longer
+  replace each other.
+- The meter list marks encrypted telegrams with a lock: closed without a
+  key, `!` when the key does not fit, open once decrypted.
+- In the meter list, Right switches between the meter's type and its
+  manufacturer, Left opens Settings, and Up / Down wrap around at the ends.
+
 ### Changed
+- The meter list has fixed columns: names are no longer shortened to make
+  room. Readings are cut to about 8 characters there (`4260000 Wh` →
+  `4260 kWh`); the detail screen has the full value. The footer has buttons
+  instead of the filter and sort order; an active filter is named in the
+  header.
 - In the meter list, a meter remembered from the last launch and not heard
   yet shows a clock mark instead of dotted signal bars. Dotted bars at a
   weak level looked the same as solid ones, so it was unclear whether a
   weak meter had been heard again.
-- The app uses about 8 KB less RAM, so it leaves about 23 KB free while it
-  runs instead of 15 KB (Unleashed unlshd-098).
+- The app uses less RAM: about 20 KB stay free while it scans instead of
+  15 KB (Unleashed unlshd-098).
 
 ### Fixed
 - A meter that sends the same ID both in clear and encrypted (Techem) keeps
   its readings when an encrypted telegram without a key arrives. Before, the
   row turned to `ENC` until the next one in clear.
+- The transmit interval and the finder's countdown of such a meter: each
+  kind of telegram is timed on its own. Before, the pair sent 5 s apart
+  counted as an interval of 5 s and the meter was always `late`.
 - T1 / C1: after a frame, or noise taken for one, the radio looks for the
   next frame at once. Before, it kept reading noise until its buffer
   happened to overflow, and missed the meters sent meanwhile.
@@ -432,7 +452,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - SD logging of raw + parsed telegrams for offline analysis.
 - Custom canvas views for the meter list and per-meter detail page.
 
-[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.12.0...HEAD
+[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.13.0...HEAD
+[1.13.0]: https://github.com/navysuntum/wmbuster/compare/v1.12.0...v1.13.0
 [1.12.0]: https://github.com/navysuntum/wmbuster/compare/v1.11.0...v1.12.0
 [1.11.0]: https://github.com/navysuntum/wmbuster/compare/v1.10.0...v1.11.0
 [1.10.0]: https://github.com/navysuntum/wmbuster/compare/v1.9.0...v1.10.0

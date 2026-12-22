@@ -11,6 +11,7 @@
 #define FLAG_ENCRYPTED 0x01
 #define FLAG_DECRYPTED 0x02
 #define FLAG_HAVE_KEY  0x04
+#define FLAG_ENC_HEARD 0x08
 
 /* Bounded writer: once it runs out of room, `ok` stays false. */
 typedef struct {
@@ -54,12 +55,13 @@ size_t wmbus_meter_format(const WmbusMeter* m, char* buf, size_t n) {
     wmbus_manuf_decode(m->manuf, mfr);
     unsigned flags = (m->encrypted ? FLAG_ENCRYPTED : 0) |
                      (m->decrypted_ok ? FLAG_DECRYPTED : 0) |
-                     (m->have_key ? FLAG_HAVE_KEY : 0);
+                     (m->have_key ? FLAG_HAVE_KEY : 0) |
+                     (m->enc.heard ? FLAG_ENC_HEARD : 0);
     char head[96];
     snprintf(head, sizeof(head), "%s,%08lX,%02X,%02X,%d,%lu,%02X,%02X,%lu,%lu,",
              mfr, (unsigned long)m->id, m->version, m->medium, (int)m->rssi,
              (unsigned long)m->telegram_count, m->ci, flags,
-             (unsigned long)m->interval_s, (unsigned long)m->last_rtc);
+             (unsigned long)wmbus_meter_interval(m), (unsigned long)m->last_rtc);
     puts_raw(&o, head);
     size_t alen = m->apdu_len > sizeof(m->apdu) ? sizeof(m->apdu) : m->apdu_len;
     for(size_t i = 0; i < alen; i++) {
@@ -186,8 +188,15 @@ bool wmbus_meter_parse(const char* line, size_t len, unsigned version, WmbusMete
     out->encrypted    = (hv & FLAG_ENCRYPTED) != 0;
     out->decrypted_ok = (hv & FLAG_DECRYPTED) != 0;
     out->have_key     = (hv & FLAG_HAVE_KEY) != 0;
+    /* Files written before the flag existed: a locked row says it too. */
+    out->enc.heard    = out->encrypted || (hv & FLAG_ENC_HEARD) != 0;
+    if(out->encrypted) {
+        out->enc.decrypted_ok = out->decrypted_ok;
+        out->enc.have_key = out->have_key;
+    }
     if(version >= 2) {
-        if(!field(&p, end, f, sizeof(f), false) || !parse_u32(f, &out->interval_s)) return false;
+        if(!field(&p, end, f, sizeof(f), false) || 
+           !parse_u32(f, &out->interval_s[out->encrypted ? MeterKindEncrypted : MeterKindClear])) return false;
         if(!field(&p, end, f, sizeof(f), false) || !parse_u32(f, &out->last_rtc)) return false;
     }
 
@@ -210,16 +219,9 @@ bool wmbus_meter_parse(const char* line, size_t len, unsigned version, WmbusMete
     return true;
 }
 
-bool wmbus_meter_has_reading(const WmbusMeter* m) {
-    if(!m->text[0] || (m->encrypted && !m->decrypted_ok)) return false;
-    /* The texts without values: wmbus_app.c (ELL), driver.c (hex dumps) and
-     * wmbus_compact.c (wmbus_compact_render_fail). */
-    static const char* const no_reading[] = {
-        "Bad ELL frame", "Status  proprietary", "Status  no decoder",
-        "Status  wait full frame", "Status  CRC mismatch", "Status  malformed"};
-    for(size_t i = 0; i < sizeof(no_reading) / sizeof(no_reading[0]); i++)
-        if(strstr(m->text, no_reading[i])) return false;
-    return true;
+uint32_t wmbus_meter_interval(const WmbusMeter* m) {
+    uint32_t s = m->interval_s[m->encrypted ? MeterKindEncrypted : MeterKindClear];
+    return s ? s : m->interval_s[m->encrypted ? MeterKindClear : MeterKindEncrypted];
 }
 
 const char* wmbus_meter_export_header(void) {
@@ -252,7 +254,8 @@ size_t wmbus_meter_export_row(const WmbusMeter* m, char* buf, size_t n) {
     puts_raw(&o, head);
     put_csv(&o, wmbus_medium_str(m->medium));
     char interval[12] = "";
-    if(m->interval_s) snprintf(interval, sizeof(interval), "%lu", (unsigned long)m->interval_s);
+    uint32_t iv = wmbus_meter_interval(m);
+    if(iv) snprintf(interval, sizeof(interval), "%lu", (unsigned long)iv);
     snprintf(head, sizeof(head), ",%u,%d,%lu,%s,%s,%s,", m->version, (int)m->rssi,
              (unsigned long)m->telegram_count, interval, m->encrypted ? "yes" : "no",
              m->decrypted_ok ? "yes" : "no");

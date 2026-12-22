@@ -2,16 +2,10 @@
  * (src/app/meters_store.c). IDs and readings are synthetic. */
 
 #include "../src/app/meters_store.h"
-#include "../src/drivers/engine/driver.h"
-#include "../src/protocol/wmbus_compact.h"
 #include "../src/protocol/wmbus_manuf.h"
 
 #include <stdio.h>
 #include <string.h>
-
-/* No drivers: the engine falls back to the walker and its hex dumps. */
-const WmbusDriver* const wmbus_engine_registry[] = {NULL};
-const size_t wmbus_engine_registry_len = 0;
 
 static int failures = 0;
 
@@ -37,11 +31,12 @@ static void sample(WmbusMeter* m) {
     strcpy(m->last_value, "1,234 m3");
     strcpy(m->text, "Water meter\nNow      1,234 m3\nPath     C:\\x\n");
     m->last_seen_tick = 999;
-    m->interval_s = 240;
+    m->enc.heard = true;
+    m->interval_s[MeterKindEncrypted] = 240;
     m->last_rtc = 1766236800u; /* 2025-12-20 13:20:00 UTC */
     rssi_hist_push(&m->rssi_hist, -73);
-    meter_gaps_push(&m->gaps, 1000);
-    meter_gaps_push(&m->gaps, 241000);
+    meter_gaps_push(&m->gaps[MeterKindEncrypted], 1000);
+    meter_gaps_push(&m->gaps[MeterKindEncrypted], 241000);
 }
 
 /* A version 1 line, as written up to 1.9.0. */
@@ -60,7 +55,7 @@ static void test_round_trip(void) {
     size_t n = wmbus_meter_format(&a, line, sizeof(line));
     check("format writes a line", n > 0 && line[n - 1] == '\n' && strlen(line) == n);
     check("format: fixed fields",
-          strncmp(line, "ABC,12345678,1A,07,-73,42,7A,07,240,1766236800,2F2F041300,", 58) == 0);
+          strncmp(line, "ABC,12345678,1A,07,-73,42,7A,0F,240,1766236800,2F2F041300,", 58) == 0);
     check("format: escapes", strstr(line, "1\\,234 m3,Water meter\\nNow") != NULL &&
                              strstr(line, "C:\\\\x\\n\n") != NULL);
     check("parse back", wmbus_meter_parse(line, n, WMBUS_METERS_VERSION, &b));
@@ -69,12 +64,12 @@ static void test_round_trip(void) {
           b.version == 0x1A && b.medium == 0x07 && b.rssi == -73 &&
           b.telegram_count == 42 && b.ci == 0x7A);
     check("same flags", b.encrypted && b.decrypted_ok && b.have_key);
-    check("same interval / last_rtc", b.interval_s == 240 && b.last_rtc == 1766236800u);
+    check("same interval / last_rtc", b.interval_s[MeterKindEncrypted] == 240 && b.last_rtc == 1766236800u);
     check("same apdu", b.apdu_len == 5 && memcmp(b.apdu, a.apdu, 5) == 0);
     check("same value", strcmp(b.last_value, a.last_value) == 0);
     check("same text", strcmp(b.text, a.text) == 0);
     check("marked restored", b.restored && b.last_seen_tick == 0 && b.rssi_hist.len == 0 &&
-                             b.gaps.len == 0 && !b.gaps.have_last);
+                             b.gaps[1].len == 0 && !b.gaps[1].have_last);
 }
 
 static void test_max_sizes(void) {
@@ -88,13 +83,13 @@ static void test_max_sizes(void) {
     a.text[sizeof(a.text) - 1] = 0;
     a.rssi = -128;
     a.telegram_count = 0xFFFFFFFFu >> 1;
-    a.interval_s = 0xFFFFFFFFu;
+    a.interval_s[MeterKindEncrypted] = 0xFFFFFFFFu;
     a.last_rtc = 0xFFFFFFFFu;
     char line[WMBUS_METER_LINE_MAX];
     size_t n = wmbus_meter_format(&a, line, sizeof(line));
     check("longest line fits WMBUS_METER_LINE_MAX", n > 0);
     check("longest line parses", wmbus_meter_parse(line, n, WMBUS_METERS_VERSION, &b));
-    check("max interval / last_rtc kept", b.interval_s == 0xFFFFFFFFu && b.last_rtc == 0xFFFFFFFFu);
+    check("max interval / last_rtc kept", b.interval_s[MeterKindEncrypted] == 0xFFFFFFFFu && b.last_rtc == 0xFFFFFFFFu);
     check("max apdu kept", b.apdu_len == sizeof(a.apdu) && memcmp(b.apdu, a.apdu, sizeof(a.apdu)) == 0);
     check("max text kept", strcmp(b.text, a.text) == 0 && strcmp(b.last_value, a.last_value) == 0);
     check("min rssi kept", b.rssi == -128);
@@ -128,10 +123,10 @@ static void test_malformed(void) {
 static void test_versions(void) {
     WmbusMeter m;
     check("v1 line: no interval", parse_str("ABC,1,0,0,0,0,0,0,,v,t", &m) &&
-                                  m.interval_s == 0 && m.last_rtc == 0 && strcmp(m.text, "t") == 0);
+                                  m.interval_s[0] == 0 && m.last_rtc == 0 && strcmp(m.text, "t") == 0);
     check("v1 line rejected as v2", !parse_v2("ABC,1,0,0,0,0,0,0,,v,t", &m));
     check("v2 line", parse_v2("ABC,1,0,0,0,0,0,0,30,1766236800,,v,t", &m) &&
-                     m.interval_s == 30 && m.last_rtc == 1766236800u && strcmp(m.text, "t") == 0);
+                     m.interval_s[MeterKindClear] == 30 && m.last_rtc == 1766236800u && strcmp(m.text, "t") == 0);
     check("v2 bad interval", !parse_v2("ABC,1,0,0,0,0,0,0,-5,0,,v,t", &m));
     check("v2 interval overflow", !parse_v2("ABC,1,0,0,0,0,0,0,4294967296,0,,v,t", &m));
     check("v2 empty last_rtc", !parse_v2("ABC,1,0,0,0,0,0,0,30,,,v,t", &m));
@@ -158,7 +153,7 @@ static void test_export(void) {
     strcpy(a.last_value, "3 u");
     a.encrypted = false;
     a.decrypted_ok = false;
-    a.interval_s = 0;
+    a.interval_s[MeterKindEncrypted] = 0;
     n = wmbus_meter_export_row(&a, row, sizeof(row));
     check("export row unquoted, no interval", n > 0 &&
           strcmp(row, "ABC,12345678,Water,26,-73,42,,no,no,3 u\n") == 0);
@@ -169,40 +164,30 @@ static void test_export(void) {
     check("export too small gives 0", wmbus_meter_export_row(&a, small, sizeof(small)) == 0);
 }
 
-/* The texts without values come from the code that writes them, so a change
- * of wording there fails here. */
-static void test_has_reading(void) {
-    WmbusMeter m;
-    sample(&m);
-    check("reading: decrypted", wmbus_meter_has_reading(&m));
-    m.encrypted = m.decrypted_ok = false;
-    check("reading: in clear", wmbus_meter_has_reading(&m));
-    m.encrypted = true;
-    check("no reading: locked", !wmbus_meter_has_reading(&m));
-    memset(&m, 0, sizeof(m));
-    check("no reading: new row", !wmbus_meter_has_reading(&m));
-
-    static const uint8_t vol[] = {0x04, 0x13, 0x39, 0x30, 0x00, 0x00};
-    WmbusDecodeCtx ctx = {.manuf = 0x0443, .medium = 0x07, .ci = 0x78,
-                          .apdu = vol, .apdu_len = sizeof(vol)};
-    wmbus_engine_decode_ctx(&ctx, m.text, sizeof(m.text));
-    check("reading: OMS records", wmbus_meter_has_reading(&m));
-    ctx.ci = 0xA2;
-    wmbus_engine_decode_ctx(&ctx, m.text, sizeof(m.text));
-    check("no reading: proprietary dump", !wmbus_meter_has_reading(&m));
-    ctx.ci = 0x78;
-    ctx.apdu_len = 0;
-    wmbus_engine_decode_ctx(&ctx, m.text, sizeof(m.text));
-    check("no reading: no decoder", !wmbus_meter_has_reading(&m));
-    for(int r = WmbusCompactUnknownFormat; r <= WmbusCompactMalformed; r++) {
-        wmbus_compact_render_fail((WmbusCompactResult)r, 0x0443, 0x07, 0x1234,
-                                  m.text, sizeof(m.text));
-        check("no reading: failed compact frame", !wmbus_meter_has_reading(&m));
-    }
+/* The interval of the kind shown is saved; the other one is the fallback. */
+static void test_kinds(void) {
+    WmbusMeter a, b;
+    char line[WMBUS_METER_LINE_MAX];
+    sample(&a);
+    a.encrypted = a.decrypted_ok = a.have_key = false;
+    a.enc.heard = true;
+    a.interval_s[MeterKindClear] = 236;
+    size_t n = wmbus_meter_format(&a, line, sizeof(line));
+    check("both kinds: flag 08", strstr(line, ",7A,08,236,") != NULL);
+    check("both kinds: parse", wmbus_meter_parse(line, n, WMBUS_METERS_VERSION, &b));
+    check("both kinds: kept", !b.encrypted && b.enc.heard && b.enc.mode == 0 &&
+                              b.interval_s[MeterKindClear] == 236 &&
+                              b.interval_s[MeterKindEncrypted] == 0);
+    a.interval_s[MeterKindClear] = 0;
+    check("interval falls back to the other kind", wmbus_meter_interval(&a) == 240);
+    check("old locked row: encrypted heard",
+          parse_v2("ABC,1,0,0,0,0,0,1,30,0,,v,t", &b) && b.enc.heard && b.encrypted &&
+              b.interval_s[MeterKindEncrypted] == 30);
+    check("old clear row: none heard", parse_v2("ABC,1,0,0,0,0,0,0,30,0,,v,t", &b) && !b.enc.heard);
 }
 
 int main(void) {
-    test_has_reading();
+    test_kinds();
     test_round_trip();
     test_max_sizes();
     test_too_small();

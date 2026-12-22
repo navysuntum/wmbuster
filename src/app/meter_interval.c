@@ -69,6 +69,11 @@ void meter_countdown_fmt(uint32_t sec, char* buf, size_t cap) {
     else  snprintf(buf, cap, "%lu:%02lu", m, s);
 }
 
+uint32_t meter_due_slack(uint32_t interval_s) {
+    uint32_t slack = interval_s / 10;
+    return slack < 3 ? 3 : slack;
+}
+
 bool meter_overdue(uint32_t interval_s, uint32_t silent_s) {
     if(interval_s == 0) return false;
     return (uint64_t)silent_s > (uint64_t)interval_s * INTERVAL_OVERDUE_X;

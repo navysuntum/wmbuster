@@ -52,6 +52,9 @@ void meter_duration_fmt(uint32_t sec, char* buf, size_t cap);
 /* Countdown "m:ss" (or "h:mm:ss" past an hour). */
 void meter_countdown_fmt(uint32_t sec, char* buf, size_t cap);
 
+/* Seconds past the expected time in which a packet is "due", not late. */
+uint32_t meter_due_slack(uint32_t interval_s);
+
 /* True when a meter with a known interval has been silent for more than
  * INTERVAL_OVERDUE_X intervals. */
 bool meter_overdue(uint32_t interval_s, uint32_t silent_s);

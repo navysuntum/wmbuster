@@ -10,6 +10,26 @@
 
 #define WMBUS_MAX_METERS         32
 
+/* A meter can send under one ID both in clear and encrypted (meter_kinds.h). */
+typedef enum {
+    MeterKindClear = 0,
+    MeterKindEncrypted,
+    MeterKind_Count,
+} MeterKind;
+
+/* The meter's latest encrypted telegram, kept whatever the row shows. */
+typedef struct {
+    bool    heard;           /* one was heard, now or in an earlier session */
+    bool    decrypted_ok;
+    bool    have_key;
+    bool    has_status;
+    uint8_t status;          /* TPL status byte, sent in clear */
+    uint8_t mode;            /* security mode, 0 = not heard this session */
+    uint8_t version;
+    uint8_t medium;
+    uint8_t ci;
+} MeterEncrypted;
+
 typedef struct {
     uint32_t id;            /* device id (binary or BCD as transmitted) */
     uint16_t manuf;         /* M field */
@@ -18,11 +38,14 @@ typedef struct {
     int8_t   rssi;
     RssiHist rssi_hist;     /* last RSSI_HIST_LEN rssi values, for the sparkline */
     uint32_t last_seen_tick;
-    MeterGaps gaps;          /* gaps between packets, this session only */
-    uint32_t interval_s;     /* learned transmit interval, 0 = unknown */
+    /* Per kind, as the two are sent seconds apart. */
+    MeterGaps gaps[MeterKind_Count];      /* gaps between packets, this session only */
+    uint32_t interval_s[MeterKind_Count]; /* learned transmit interval, 0 = unknown */
     uint32_t last_rtc;       /* RTC Unix time of the last packet, 0 = unknown */
     uint32_t telegram_count;
     char     last_value[32];/* short single-line summary for the meter list */
+    MeterEncrypted enc;
+    /* These three describe the telegram the row shows. */
     bool     encrypted;
     bool     decrypted_ok;
     bool     have_key;       /* a key for this meter is present in the store */

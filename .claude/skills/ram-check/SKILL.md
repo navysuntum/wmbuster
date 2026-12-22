@@ -7,7 +7,7 @@ description: Measure the app's RAM use from the build (scripts/ram static) and o
 
 The app runs close to the Flipper's heap limit. The loader puts the whole `.fap` image (code, rodata, data, bss) into the heap, and `WmbusApp` (mostly the 32-row meter table) comes on top. A change that adds a few KB can make a launch run out of memory and reboot the Flipper, as the first 1.10.0 build did.
 
-Last measured (after 1.12.0, 2026-12-21, Unleashed unlshd-098, no reboot): about 122 KB free with the app closed, the app uses about 98 KB, and 23–24 KB stay free while it scans. The firmware matters: 1.10.0 used 81–83 KB when it was released and 101 KB on this one, so always measure the old build again next to the new one.
+Last measured (after 1.12.0, 2026-12-21, Unleashed unlshd-098, no reboot): about 122 KB free with the app closed, the app uses about 98 KB, and 23–24 KB stay free while it scans. With separate timing for clear and encrypted telegrams (2026-12-22, same firmware): 20 KB free after 14 minutes of scanning, 16 meters in the list. The firmware matters: 1.10.0 used 81–83 KB when it was released and 101 KB on this one, so always measure the old build again next to the new one.
 
 ## 1. Static (no Flipper needed)
 

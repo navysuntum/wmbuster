@@ -57,6 +57,16 @@ typedef enum {
     WmbusView_Count,
 } WmbusView;
 
+/* Decrypted text of a meter whose row shows its readings in clear. Few
+ * meters have both and a key, so these are allocated when needed. */
+#define WMBUS_ENC_TEXTS 8
+typedef struct {
+    uint32_t id;
+    uint16_t manuf;
+    uint32_t tick;
+    char     text[sizeof(((WmbusMeter*)0)->text)];
+} WmbusEncText;
+
 typedef struct WmbusApp WmbusApp;
 typedef struct WmbusWorker WmbusWorker;
 
@@ -85,6 +95,7 @@ struct WmbusApp {
     WmbusFavourites    favourites;   /* pinned meters; guarded by `lock` */
     WmbusMeter         meters[WMBUS_MAX_METERS];
     size_t             meter_count;
+    WmbusEncText*      enc_texts[WMBUS_ENC_TEXTS]; /* guarded by `lock` */
     int                selected;     /* index into meters[] */
 
     /* Decoded text of the telegram being handled, copied into its meter

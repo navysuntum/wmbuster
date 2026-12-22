@@ -3,22 +3,23 @@
  *
  * Layout of the 128x64 monochrome screen:
  *
- *   y = 0..10   header bar:   "868.95 T1    47 meters"
- *   y = 11..51  list area:    4 rows × 10 px (3-px gap before the first)
- *   y = 53..63  footer bar:   "Top 3   Sort: Signal"
+ *   y = 0..10   header bar:   "868.95 T+C INT        15/154"
+ *   y = 12..51  list area:    4 rows × 10 px
+ *   y = 52..63  footer:       [< Config]  [Brand >] / [Type >]
  *
- * Each row is drawn as:
- *   [4 vertical signal bars, 11 px] [pin] [head text]   [...value at right]
+ * Every row has the same columns, at the same place whatever they hold:
+ *   signal bars | pin | type or manufacturer | ID | lock |   value
  * The pin column (a 3x6 mark at x = 14) exists only while some row in the
- * list is pinned; otherwise the head starts at x = 14. A meter restored
+ * list is pinned. A meter restored
  * from meters.csv and not heard yet this session shows a clock mark in
  * place of its signal bars, so a weak meter heard again (baseline dots)
  * never looks like one that is still waiting.
  *
  * The currently selected row is rendered inverted (filled rectangle with
  * white-on-black text) so the cursor is unmistakable even when many rows
- * are visible. Up/Down scroll the cursor through the row list, OK fires
- * the tap callback with the original meter index, Back leaves the view
+ * are visible. Up/Down move the cursor and wrap around at the ends (a held
+ * key stops there), OK fires the tap callback with the original meter
+ * index, Left and Right fire the footer callback, Back leaves the view
  * (handled by the scene manager via the standard navigation callback).
  */
 
@@ -35,19 +36,17 @@
 #define SCAN_VISIBLE_ROWS 4
 #define SCAN_ROW_HEIGHT   10
 #define SCAN_HEADER_H     11
-#define SCAN_FOOTER_H     11
+#define SCAN_FOOTER_H     12   /* elements_button_* */
 #define SCAN_LIST_TOP     (SCAN_HEADER_H + 1)
-#define SCAN_LIST_BOTTOM  (64 - SCAN_FOOTER_H - 1)
+#define SCAN_LIST_BOTTOM  (64 - SCAN_FOOTER_H)
 
 typedef struct {
     ScanRow rows[WMBUS_MAX_METERS];
     size_t  row_count;
     size_t  cursor;             /* selected row in `rows[]`               */
     size_t  scroll;             /* index of the topmost visible row       */
-    char    band[16];
-    char    filter[14];
-    char    sort[14];
-    char    stats_tail[24];   /* receiver diagnostics, e.g. "Sy 42 Dec 38" */
+    char    band[20];
+    bool    show_brand;       /* name column: manufacturer, not type      */
     char    empty_text[24];   /* shown when there are no rows           */
     uint32_t total_telegrams;
 } ScanModel;
@@ -56,6 +55,8 @@ struct ScanCanvas {
     View*           view;
     ScanCanvasTapCb cb;
     void*           cb_ctx;
+    ScanCanvasButtonCb button_cb;
+    void*           button_ctx;
 };
 
 /* ---------- Drawing helpers ---------- */
@@ -106,52 +107,15 @@ static void draw_header(Canvas* c, const ScanModel* m) {
 }
 
 static void draw_footer(Canvas* c, const ScanModel* m) {
-    /* Filter+sort left, optional stats trailer right-aligned. Drop sort
-     * label first if the trailer would clip. */
     canvas_set_font(c, FontSecondary);
-    int y0 = 64 - SCAN_FOOTER_H;
-    canvas_draw_line(c, 0, y0, 127, y0);
-
-    int tail_w = 0;
-    if(m->stats_tail[0]) tail_w = canvas_string_width(c, m->stats_tail);
-
-    char left[32];
-    if(tail_w > 0 && tail_w > 60)
-        snprintf(left, sizeof(left), "%s", m->filter);
-    else
-        snprintf(left, sizeof(left), "%s  %s", m->filter, m->sort);
-    canvas_draw_str(c, 2, 64 - 2, left);
-
-    if(m->stats_tail[0])
-        canvas_draw_str(c, 128 - tail_w - 2, 64 - 2, m->stats_tail);
+    elements_button_left(c, "Config");
+    if(m->row_count) elements_button_right(c, m->show_brand ? "Type" : "Brand");
 }
 
 static void fit_scan_text(Canvas* c, char* s, int max_w) {
     while(canvas_string_width(c, s) > max_w && s[0]) {
         s[strlen(s) - 1] = 0;
     }
-}
-
-/* Head forms, from fullest to most compact. The list picks one form for
- * all rows (scan_head_form), so neighbouring rows never mix "Heat" and
- * "H" just because one ID or value has wider digits. */
-enum { HeadFull = 0, HeadLetter, HeadCompact, HeadFormCount };
-
-/* Build `form` of a "MFR MEDIUM TAIL" head into `out`:
- *   HeadFull "TCH Heat 5614", HeadLetter "TCH H 5614", HeadCompact "TCH 5614".
- * A head that isn't three words is copied as is. */
-static void make_head(const char* head, int form, char* out, size_t cap) {
-    const char* first_space = strchr(head, ' ');
-    const char* last_space = strrchr(head, ' ');
-    if(form == HeadFull || !first_space || first_space == last_space) {
-        snprintf(out, cap, "%s", head);
-        return;
-    }
-    int mfr_len = (int)(first_space - head);
-    if(form == HeadLetter)
-        snprintf(out, cap, "%.*s %c %s", mfr_len, head, first_space[1], last_space + 1);
-    else
-        snprintf(out, cap, "%.*s %s", mfr_len, head, last_space + 1);
 }
 
 static int right_edge_for(bool has_scrollbar) {
@@ -161,9 +125,15 @@ static int right_edge_for(bool has_scrollbar) {
 #define SCAN_TEXT_X     14
 #define SCAN_PIN_X      SCAN_TEXT_X
 #define SCAN_TEXT_X_PIN (SCAN_TEXT_X + 5)
+/* Columns after the name's x: the ID and the lock. The name is at most 4
+ * letters wide ("HotW"), the ID 4 hex digits. */
+#define SCAN_ID_DX      27
+#define SCAN_LOCK_DX    52
+#define SCAN_LOCK_W     5
+#define SCAN_VALUE_GAP  2
 
-/* The head's x: shifted right to make room for the pin mark when any row
- * is pinned, so heads stay aligned across rows. */
+/* The name's x: shifted right to make room for the pin mark when any row
+ * is pinned, so the columns stay aligned across rows. */
 static int scan_text_x(const ScanModel* m) {
     for(size_t i = 0; i < m->row_count; i++)
         if(m->rows[i].pinned) return SCAN_TEXT_X_PIN;
@@ -177,42 +147,23 @@ static void draw_pin(Canvas* c, int x, int y) {
     canvas_draw_line(c, x + 1, y - 3, x + 1, y - 1);
 }
 
-/* The row's value, cut from the right so that the compact head always
- * keeps its room: the head ("MFR ID") is the only stable identifier. The
- * width is measured, not fixed, because wide digits make "TCH 5620" wider
- * than "TCH 5614". Returns the value's width. */
-static int fit_row_value(Canvas* c, const ScanRow* r, int right_edge, int text_x,
-                         char* val, size_t cap) {
-    char compact[28];
-    make_head(r->head, HeadCompact, compact, sizeof(compact));
-    snprintf(val, cap, "%s", r->value);
-    int max_val_w = right_edge - text_x - (int)canvas_string_width(c, compact) - 4;
-    if(max_val_w < 0) max_val_w = 0;
-    fit_scan_text(c, val, max_val_w);
-    return val[0] ? (int)canvas_string_width(c, val) : 0;
-}
-
-/* The fullest head form that fits in every row of the list. */
-static int scan_head_form(Canvas* c, const ScanModel* m, bool has_scrollbar, int text_x) {
-    canvas_set_font(c, FontSecondary);
-    int right_edge = right_edge_for(has_scrollbar);
-    int form = HeadFull;
-    for(size_t i = 0; i < m->row_count && form < HeadCompact; i++) {
-        const ScanRow* r = &m->rows[i];
-        char val[24];
-        int max_head_w = right_edge - text_x - fit_row_value(c, r, right_edge, text_x, val, sizeof(val)) - 4;
-        char head[28];
-        for(;;) {
-            make_head(r->head, form, head, sizeof(head));
-            if(form == HeadCompact || (int)canvas_string_width(c, head) <= max_head_w) break;
-            form++;
-        }
+/* Lock mark, 5x7, bottom at `y`, in the current pen colour: closed without
+ * a key, open once decrypted. A key that does not fit shows "!". */
+static void draw_lock(Canvas* c, int x, int y, MeterLock lock) {
+    if(lock == MeterLockNone) return;
+    if(lock == MeterLockBad) {
+        canvas_draw_box(c, x + 2, y - 7, 2, 4);
+        canvas_draw_box(c, x + 2, y - 2, 2, 2);
+        return;
     }
-    return form;
+    canvas_draw_box(c, x, y - 4, 5, 4);
+    canvas_draw_line(c, x + 1, y - 7, x + 3, y - 7);
+    canvas_draw_line(c, x + 1, y - 7, x + 1, y - 5);
+    if(lock == MeterLockClosed) canvas_draw_line(c, x + 3, y - 7, x + 3, y - 5);
 }
 
 static void draw_row(Canvas* c, int y_top, const ScanRow* r, bool selected,
-                     bool has_scrollbar, int head_form, int text_x) {
+                     bool has_scrollbar, bool show_brand, int text_x) {
     /* Selected rows paint inverted; the pen colour must remain set across
      * every draw call in the row. */
     if(selected) {
@@ -228,22 +179,19 @@ static void draw_row(Canvas* c, int y_top, const ScanRow* r, bool selected,
 
     canvas_set_font(c, FontSecondary);
     int text_y = y_top + SCAN_ROW_HEIGHT - 2;
-    const int right_edge = right_edge_for(has_scrollbar);
-
-    /* The caller fills `value` with the decoded reading or a status
-     * badge (ENC / BAD / DEC). */
-    char val[24];
-    int vw = fit_row_value(c, r, right_edge, text_x, val, sizeof(val));
-
-    char head[28];
-    make_head(r->head, head_form, head, sizeof(head));
-    int max_head_w = right_edge - text_x - vw - 4;
-    if(max_head_w < 0) max_head_w = 0;
-    fit_scan_text(c, head, max_head_w);   /* safety net, not reached normally */
 
     if(r->pinned) draw_pin(c, SCAN_PIN_X, text_y);
-    canvas_draw_str(c, text_x, text_y, head);
-    if(val[0]) canvas_draw_str(c, right_edge - vw, text_y, val);
+    canvas_draw_str(c, text_x, text_y, show_brand || !r->type[0] ? r->brand : r->type);
+    canvas_draw_str(c, text_x + SCAN_ID_DX, text_y, r->id);
+    draw_lock(c, text_x + SCAN_LOCK_DX, text_y, (MeterLock)r->lock);
+
+    /* The caller fills `value` with the short reading or ENC / BAD. A rare
+     * long one is cut instead of moving the columns. */
+    char val[sizeof(r->value)];
+    snprintf(val, sizeof(val), "%s", r->value);
+    int right_edge = right_edge_for(has_scrollbar);
+    fit_scan_text(c, val, right_edge - (text_x + SCAN_LOCK_DX + SCAN_LOCK_W + SCAN_VALUE_GAP));
+    if(val[0]) canvas_draw_str(c, right_edge - (int)canvas_string_width(c, val), text_y, val);
 
     canvas_set_color(c, ColorBlack);
 }
@@ -265,14 +213,13 @@ static void scan_view_draw(Canvas* c, void* m_) {
 
     bool has_scrollbar = m->row_count > SCAN_VISIBLE_ROWS;
     int text_x = scan_text_x(m);
-    int head_form = scan_head_form(c, m, has_scrollbar, text_x);
 
     /* Visible window: rows[scroll .. scroll+SCAN_VISIBLE_ROWS-1]. */
     for(size_t i = 0; i < SCAN_VISIBLE_ROWS; i++) {
         size_t idx = m->scroll + i;
         if(idx >= m->row_count) break;
         int y = SCAN_LIST_TOP + (int)i * SCAN_ROW_HEIGHT;
-        draw_row(c, y, &m->rows[idx], idx == m->cursor, has_scrollbar, head_form, text_x);
+        draw_row(c, y, &m->rows[idx], idx == m->cursor, has_scrollbar, m->show_brand, text_x);
     }
 
     /* Scrollbar — thin column on the right edge of the list area. */
@@ -282,6 +229,12 @@ static void scan_view_draw(Canvas* c, void* m_) {
     }
 
     draw_footer(c, m);
+}
+
+static void keep_cursor_visible(ScanModel* m) {
+    if(m->scroll > m->cursor) m->scroll = m->cursor;
+    if(m->cursor >= m->scroll + SCAN_VISIBLE_ROWS)
+        m->scroll = m->cursor - SCAN_VISIBLE_ROWS + 1;
 }
 
 static bool scan_view_input(InputEvent* ev, void* ctx) {
@@ -295,14 +248,19 @@ static bool scan_view_input(InputEvent* ev, void* ctx) {
             {
                 if(m->row_count == 0) {
                     /* nothing */
-                } else if(ev->key == InputKeyUp) {
-                    if(m->cursor > 0) m->cursor--;
-                    if(m->cursor < m->scroll) m->scroll = m->cursor;
-                    need_redraw = true;
                 } else {
-                    if(m->cursor + 1 < m->row_count) m->cursor++;
-                    if(m->cursor >= m->scroll + SCAN_VISIBLE_ROWS)
-                        m->scroll = m->cursor - SCAN_VISIBLE_ROWS + 1;
+                    /* A press at either end wraps around; a held key stops
+                     * there, or it would race past the row looked for. */
+                    bool wrap = ev->type == InputTypeShort;
+                    size_t last = m->row_count - 1;
+                    if(ev->key == InputKeyUp) {
+                        if(m->cursor > 0)  m->cursor--;
+                        else if(wrap)      m->cursor = last;
+                    } else {
+                        if(m->cursor < last) m->cursor++;
+                        else if(wrap)        m->cursor = 0;
+                    }
+                    keep_cursor_visible(m);
                     need_redraw = true;
                 }
             },
@@ -316,6 +274,10 @@ static bool scan_view_input(InputEvent* ev, void* ctx) {
             },
             false);
         if(mi != 0xFFFF && sc->cb) sc->cb(sc->cb_ctx, mi);
+        handled = true;
+    } else if(ev->key == InputKeyLeft || ev->key == InputKeyRight) {
+        if(ev->type == InputTypeShort && sc->button_cb)
+            sc->button_cb(sc->button_ctx, ev->key == InputKeyLeft ? ScanButtonConfig : ScanButtonName);
         handled = true;
     }
     return handled;
@@ -347,34 +309,29 @@ void scan_canvas_set_tap_callback(ScanCanvas* sc, ScanCanvasTapCb cb, void* ctx)
     sc->cb_ctx = ctx;
 }
 
+void scan_canvas_set_button_callback(ScanCanvas* sc, ScanCanvasButtonCb cb, void* ctx) {
+    sc->button_cb = cb;
+    sc->button_ctx = ctx;
+}
+
 void scan_canvas_fill_rows(ScanCanvas* sc, ScanCanvasFillCb fill, void* ctx) {
     with_view_model(sc->view, ScanModel * m,
         {
             size_t n = fill(m->rows, ctx);
             m->row_count = n;
             if(m->cursor >= n) m->cursor = n ? n - 1 : 0;
-            if(m->scroll > m->cursor) m->scroll = m->cursor;
-            if(m->cursor >= m->scroll + SCAN_VISIBLE_ROWS)
-                m->scroll = m->cursor - SCAN_VISIBLE_ROWS + 1;
+            keep_cursor_visible(m);
         },
         true);
 }
 
-void scan_canvas_set_meta(ScanCanvas* sc, const char* band,
-                          const char* filter, const char* sort,
-                          uint32_t total_telegrams,
-                          const char* stats_tail) {
+void scan_canvas_set_meta(ScanCanvas* sc, const char* band, bool show_brand,
+                          uint32_t total_telegrams) {
     with_view_model(sc->view, ScanModel * m,
         {
-            if(band)   { strncpy(m->band, band,     sizeof(m->band)   - 1); m->band[sizeof(m->band) - 1]     = 0; }
-            if(filter) { strncpy(m->filter, filter, sizeof(m->filter) - 1); m->filter[sizeof(m->filter) - 1] = 0; }
-            if(sort)   { strncpy(m->sort, sort,     sizeof(m->sort)   - 1); m->sort[sizeof(m->sort) - 1]     = 0; }
-            if(stats_tail) {
-                strncpy(m->stats_tail, stats_tail, sizeof(m->stats_tail) - 1);
-                m->stats_tail[sizeof(m->stats_tail) - 1] = 0;
-            } else {
-                m->stats_tail[0] = 0;
-            }
+            strncpy(m->band, band, sizeof(m->band) - 1);
+            m->band[sizeof(m->band) - 1] = 0;
+            m->show_brand = show_brand;
             m->total_telegrams = total_telegrams;
         },
         true);

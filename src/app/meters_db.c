@@ -41,3 +41,41 @@ WmbusMeter* meters_db_upsert(WmbusApp* app, uint16_t m, uint32_t id) {
     return &app->meters[lru];
 }
 
+
+static int enc_text_find(const WmbusApp* app, uint16_t m, uint32_t id) {
+    for(int i = 0; i < WMBUS_ENC_TEXTS; i++) {
+        const WmbusEncText* e = app->enc_texts[i];
+        if(e && e->manuf == m && e->id == id) return i;
+    }
+    return -1;
+}
+
+void meters_db_enc_text_put(WmbusApp* app, uint16_t m, uint32_t id, const char* text) {
+    int slot = enc_text_find(app, m, id);
+    for(int i = 0; slot < 0 && i < WMBUS_ENC_TEXTS; i++)
+        if(!app->enc_texts[i]) slot = i;
+    if(slot < 0) {
+        slot = 0;
+        for(int i = 1; i < WMBUS_ENC_TEXTS; i++)
+            if(app->enc_texts[i]->tick < app->enc_texts[slot]->tick) slot = i;
+    }
+    WmbusEncText* e = app->enc_texts[slot];
+    if(!e) e = app->enc_texts[slot] = malloc(sizeof(*e));
+    e->manuf = m;
+    e->id = id;
+    e->tick = furi_get_tick();
+    strncpy(e->text, text, sizeof(e->text) - 1);
+    e->text[sizeof(e->text) - 1] = 0;
+}
+
+const char* meters_db_enc_text_get(const WmbusApp* app, uint16_t m, uint32_t id) {
+    int i = enc_text_find(app, m, id);
+    return i < 0 ? NULL : app->enc_texts[i]->text;
+}
+
+void meters_db_enc_text_free(WmbusApp* app) {
+    for(int i = 0; i < WMBUS_ENC_TEXTS; i++) {
+        free(app->enc_texts[i]);
+        app->enc_texts[i] = NULL;
+    }
+}

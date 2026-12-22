@@ -12,6 +12,8 @@ static const char* const k_filter[WmbusFilter_Count] = { "All", "Top10", "Top5",
 static const char* const k_sort[WmbusSort_Count]     = { "Signal", "Recent", "ID", "Packets" };
 static const char* const k_module[WmbusModule_Count] = { "Auto", "Internal", "External" };
 
+static const char* const k_column[2] = { "Type", "Brand" };
+
 void wmbus_settings_defaults(WmbusSettings* s) {
     memset(s, 0, sizeof(*s));
     /* Combined T+C is the broadest single-config receiver in the EU. */
@@ -21,6 +23,7 @@ void wmbus_settings_defaults(WmbusSettings* s) {
     s->auto_decrypt = true;
     s->filter       = WmbusFilterAll;
     s->sort         = WmbusSortRssi;
+    s->show_brand   = false;
     s->module       = WmbusModuleAuto;
 }
 
@@ -40,9 +43,9 @@ size_t wmbus_settings_format(const WmbusSettings* s, char* buf, size_t n) {
      * auto_decrypt has no UI and is not stored either. */
     int w = snprintf(buf, n,
                      "# wM-Buster settings\n"
-                     "mode=%s\nfilter=%s\nsort=%s\nmodule=%s\n",
+                     "mode=%s\nfilter=%s\nsort=%s\nmodule=%s\ncolumn=%s\n",
                      k_mode[s->mode], k_filter[s->filter],
-                     k_sort[s->sort], k_module[s->module]);
+                     k_sort[s->sort], k_module[s->module], k_column[s->show_brand ? 1 : 0]);
     if(w < 0 || (size_t)w >= n) {
         buf[0] = 0;
         return 0;
@@ -85,6 +88,8 @@ static void apply(const char* k, size_t klen, const char* v, size_t vlen, WmbusS
     } else if(eq(k, klen, "module")) {
         if((i = lookup(v, vlen, k_module, WmbusModule_Count)) >= 0)
             s->module = (WmbusModuleSetting)i;
+    } else if(eq(k, klen, "column")) {
+        if((i = lookup(v, vlen, k_column, 2)) >= 0) s->show_brand = i == 1;
     }
 }
 
