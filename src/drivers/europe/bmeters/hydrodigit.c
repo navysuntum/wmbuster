@@ -31,7 +31,7 @@
  * available via the OK→raw toggle. */
 
 #include "../../engine/driver.h"
-#include "../../../protocol/wmbus_app_layer.h"
+#include "../../engine/oms_split.h"
 
 #include <stdio.h>
 #include <stdint.h>
@@ -41,36 +41,13 @@
         if(pos < cap) pos += (size_t)snprintf(o + pos, cap - pos, __VA_ARGS__); \
     } while(0)
 
-/* Index of the DIF 0x0F / 0x1F that opens the trailer, `len` if none.
- * Record by record: 0x0F and 0x1F also occur as data (minute 15, day 31),
- * so the first such byte is not the marker. `vol_vif` gets the VIF of the
- * BCD total (0x13..0x16), 0 if there is none. */
-static size_t find_mfct(const uint8_t* a, size_t len, uint8_t* vol_vif) {
-    /* Data bytes per DIF data field; 0x0D (LVAR) and 0x0F handled apart. */
-    static const uint8_t k_len[16] = {0, 1, 2, 3, 4, 4, 6, 8, 0, 1, 2, 3, 4, 0, 6, 0};
-    size_t i = 0;
-    *vol_vif = 0;
-    while(i < len) {
-        uint8_t dif = a[i];
-        if(dif == 0x2F) { i++; continue; }
-        if(dif == 0x0F || dif == 0x1F) return i;
-        if((dif & 0x0F) == 0x0F) break;
-        uint8_t ext = a[i++] & 0x80;
-        while(ext && i < len) ext = a[i++] & 0x80;
-        if(i >= len) break;
-        uint8_t vif = a[i++];
-        if((vif & 0x7F) == 0x7C) break;      /* plain-text VIF: not used here */
-        ext = vif & 0x80;
-        while(ext && i < len) ext = a[i++] & 0x80;
-        if(dif == 0x0C && vif >= 0x13 && vif <= 0x16) *vol_vif = vif;
-        if((dif & 0x0F) == 0x0D) {
-            if(i >= len || a[i] >= 0xC0) break;
-            i += 1u + a[i];
-        } else {
-            i += k_len[dif & 0x0F];
-        }
+/* VIF of the BCD total (0x13..0x16) among the records, 0 if none. */
+static uint8_t find_vol_vif(const uint8_t* a, size_t len) {
+    uint8_t vif = 0;
+    for(size_t i = 0; i + 1 < len; i = oms_split_next(a, len, i)) {
+        if(a[i] == 0x0C && a[i + 1] >= 0x13 && a[i + 1] <= 0x16) vif = a[i + 1];
     }
-    return len;
+    return vif;
 }
 
 static uint32_t le(const uint8_t* p, size_t n) {
@@ -206,18 +183,13 @@ static size_t trailer_s1(const uint8_t* m, size_t mlen, uint8_t vol_vif,
 
 static size_t decode_hydrodigit(const WmbusDecodeCtx* ctx, char* o, size_t cap) {
     if(!o || cap == 0) return 0;
-    uint8_t vol_vif = 0;
-    size_t cut = find_mfct(ctx->apdu, ctx->apdu_len, &vol_vif);
-
-    size_t pos = 0;
-    ADD("BMeters Hydrodigit\n");
-    if(pos < cap) pos += wmbus_app_render(ctx->apdu, cut, o + pos, cap - pos);
-
-    if(cut + 1 < ctx->apdu_len) {
-        const uint8_t* m = ctx->apdu + cut + 1;
-        size_t mlen = ctx->apdu_len - cut - 1;
+    const uint8_t* m = NULL; size_t mlen = 0; size_t off = 0;
+    size_t pos = oms_split_emit("BMeters Hydrodigit",
+                                ctx->apdu, ctx->apdu_len, o, cap,
+                                &m, &mlen, &off);
+    if(m) {
         if(ctx->version == 0x17 || ctx->version == 0x1E)
-            pos = trailer_s1(m, mlen, vol_vif, o, cap, pos);
+            pos = trailer_s1(m, mlen, find_vol_vif(ctx->apdu, off), o, cap, pos);
         else
             pos = trailer_classic(m, mlen, o, cap, pos);
     }

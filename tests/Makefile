@@ -46,6 +46,7 @@ PORTS_SRC = test_ports.c \
             ../src/drivers/europe/sensors/sensors.c \
             ../src/drivers/europe/qundis/hca_compact.c \
             ../src/drivers/engine/driver.c \
+            ../src/drivers/engine/oms_split.c \
             ../src/protocol/wmbus_link.c \
             ../src/protocol/wmbus_manuf.c \
             ../src/protocol/wmbus_medium.c \
@@ -189,6 +190,7 @@ test_key_line: $(KEY_LINE_SRC)
 
 REGISTRY_SRC = test_registry.c \
                ../src/drivers/engine/driver.c \
+               ../src/drivers/engine/oms_split.c \
                ../src/drivers/engine/registry.c \
                $(wildcard ../src/drivers/europe/*/*.c) \
                ../src/protocol/wmbus_link.c \
@@ -222,6 +224,7 @@ TELEGRAM_SRC = test_telegram.c \
                ../src/app/text_rows.c \
                ../src/app/value_short.c \
                ../src/drivers/engine/driver.c \
+               ../src/drivers/engine/oms_split.c \
                ../src/drivers/engine/registry.c \
                $(wildcard ../src/drivers/europe/*/*.c) \
                $(wildcard ../src/protocol/*.c)

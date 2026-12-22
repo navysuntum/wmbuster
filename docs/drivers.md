@@ -12,7 +12,7 @@ src/drivers/
 │   ├── driver.h        public WmbusDriver descriptor + dispatch API
 │   ├── driver.c        registry walker, OMS-walker fallback
 │   ├── registry.c      the list of every supported driver
-│   └── oms_split.h     helper for "OMS prefix + manufacturer trailer" frames
+│   └── oms_split.c     helper for "OMS prefix + manufacturer trailer" frames
 └── europe/
     ├── techem/         FHKV HCA, MK-Radio water, Compact V / Vario heat, smoke
     ├── qundis/         Qundis Q-Caloric / ista / Brunata HCA, Q-Water/Heat

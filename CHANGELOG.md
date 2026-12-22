@@ -47,6 +47,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   longer shown as `2000-00-00`.
 - Hydrodigit: a 15 or 31 in the meter's date or time no longer breaks the
   values after the total.
+- GWF water, BMeters Hydroclima (versions 0x53 and 0x85) and Zenner B.One: a
+  15 or 31 in a date, time or counter no longer cuts off the values after it
+  or shows wrong ones.
 - Techem FM radio 4 water meters (warm and cold) are decoded: total, value at
   the target date, target date and date of the last update. They were shown
   as a hex dump. The total is target + since then, as on MK-Radio 3/4; it is

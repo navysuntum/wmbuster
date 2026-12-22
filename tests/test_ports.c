@@ -5,6 +5,8 @@
  * appears in the rendered output. */
 
 #include "../src/drivers/engine/driver.h"
+#include "../src/drivers/engine/oms_split.h"
+#include "../src/protocol/wmbus_app_layer.h"
 #include "../src/protocol/wmbus_link.h"
 
 #include <stdio.h>
@@ -114,8 +116,73 @@ static int run_engine(const char* name, const char* hex,
     return fail;
 }
 
-int main(void) {
+/* The marker search has to agree with the walker that renders the records:
+ * compare it with where `wmbus_app_parse` reports the trailer. */
+static void on_record(const WmbusRecord* r, void* ctx) {
+    if(r->hdr_len == 1 && (r->hdr[0] == 0x0F || r->hdr[0] == 0x1F))
+        *(const uint8_t**)ctx = r->raw - 1;
+}
+
+static int check_marker(const char* name, const uint8_t* a, size_t len) {
+    const uint8_t* mark = NULL;
+    wmbus_app_parse(a, len, on_record, &mark);
+    size_t want = mark ? (size_t)(mark - a) : len;
+    size_t got = oms_split_find_mfct(a, len);
+    if(got == want) return 0;
+    fprintf(stderr, "%s: marker at %zu, the walker has it at %zu:", name, got, want);
+    for(size_t i = 0; i < len; i++) fprintf(stderr, " %02X", a[i]);
+    fprintf(stderr, "\n");
+    return 1;
+}
+
+static int test_marker(void) {
+    static const struct { const char* name; const char* hex; size_t want; } k[] = {
+        {"empty", "", 0},
+        {"marker first", "0F01", 0},
+        {"filler, 1F marker", "2F2F1F01", 2},
+        {"no marker", "04130F000000", 6},
+        {"truncated data", "04130F1F", 4},
+        {"truncated header", "04", 1},
+        {"truncated VIFE", "04FD", 2},
+        {"DIFE and VIFE 0F", "848F0F938F0F010203040F", 10},
+        {"FD 0F", "02FD0F1F0F0F", 5},
+        {"plain-text VIF", "01FC020F1F000F0F", 7},
+        {"variable length", "0D780F000102030405060708090A0B0C0D0E0F", 18},
+        {"binary variable length", "0D78E20F1F0F", 5},
+        {"reserved length", "0D78F00F", 4},
+        {"no data", "00130F", 2},
+        {"special function", "8F0F0F", 3},
+    };
     int fails = 0;
+    for(size_t n = 0; n < sizeof(k) / sizeof(k[0]); n++) {
+        uint8_t a[40];
+        size_t len = hex2bin(k[n].hex, a, sizeof(a));
+        size_t got = oms_split_find_mfct(a, len);
+        if(got != k[n].want) {
+            fprintf(stderr, "marker, %s: at %zu, expected %zu\n", k[n].name, got, k[n].want);
+            fails++;
+        }
+        fails += check_marker(k[n].name, a, len);
+    }
+    /* Pseudo-random streams, half of the bytes from those that steer the
+     * framing. */
+    static const uint8_t k_steer[16] = {0x0F, 0x1F, 0x2F, 0x04, 0x0D, 0x8C, 0xFD, 0x7B,
+                                        0x7C, 0xFC, 0x02, 0x13, 0x00, 0x01, 0xE2, 0x6D};
+    uint32_t x = 1;
+    for(int n = 0; n < 200000 && fails < 5; n++) {
+        uint8_t a[24];
+        for(size_t i = 0; i < sizeof(a); i++) {
+            x = x * 1664525u + 1013904223u;
+            uint8_t b = (uint8_t)(x >> 24);
+            a[i] = (x >> 23) & 1 ? k_steer[b & 0x0F] : b;
+        }
+        fails += check_marker("random", a, (size_t)n % (sizeof(a) + 1));
+    }
+    return fails;
+}
+
+int main(void) {
+    int fails = test_marker();
 
     /* Zenner B.One: bytes 8..11 LE = 0x001BBF80 = 1,818,496; /256000 = 7.1035
      * (target). Bytes after that = 0x0042A600 = 4,367,360; /256000 ≈ 17.060.
@@ -271,6 +338,96 @@ int main(void) {
         "036E0000000F100043106A7D2C4A078F12202CB1242A06D3062100210000",
         "BMeters Hydroclima\n");
 
+
+    /* Synthetic frames for the trailer split: 0F and 1F inside a value are
+     * data (total 0x0F1F = 3.871 m3, minute 15, day 15 or 31), and the
+     * trailer rows come only from what follows the real marker. */
+    /* GWF: 0F and 1F in the total, the target date (31) and the target. */
+    {
+        static const char* const want[] = {"3.871", "2024-12-31", "0.015", "Alarms batt\n", "Mode  normal\n", "Batt  3.5 y\n", NULL};
+        fails += run_engine("gwfwater 0F/1F in values",
+            "2244E61E78563412010E7A2A00000004131F0F0000426C1F3C44130F0000000F012038",
+            want, NULL);
+    }
+    /* A record cut short: its 0F is no marker, so no trailer rows. */
+    {
+        static const char* const want[] = {"GWF water\n", "3.871", NULL};
+        fails += run_engine("gwfwater truncated",
+            "1944E61E78563412010E7A2A00000004131F0F000044130F0120",
+            want, "Mode");
+    }
+    /* No marker at all: the records only. */
+    {
+        static const char* const want[] = {"3.871", "2024-12-31", NULL};
+        fails += run_engine("gwfwater no marker",
+            "1844E61E78563412010E7A2A00000004131F0F0000426C1F3C",
+            want, "Mode");
+    }
+    /* Hydroclima, RKN0 trailer of the reference telegram. */
+    {
+        static const char* const want[] = {"7951", "2024-12-31", "FrId  10\n", "AvgAmb  18.66 C\n", "MaxAmb  47.51 C\n", NULL};
+        fails += run_engine("hydroclima RKN0 0F/1F in values",
+            "3044B0097856341253087A2A000000036E0F1F00426C1F3C0F100043106A7D2C4A078F12202CB1242A06D3062100210000",
+            want, "M-1");
+    }
+    /* RKN9 (no 036E record). */
+    {
+        static const char* const want[] = {"2024-12-15", "M-1  100 u\n", "M-2  200 u\n", NULL};
+        fails += run_engine("hydroclima RKN9 0F in a date",
+            "1944B0097856341253087A2A000000426C0F3C0F6400C8002C01",
+            want, "FrId");
+    }
+    {
+        static const char* const want[] = {"BMeters Hydroclima\n", NULL};
+        fails += run_engine("hydroclima truncated",
+            "1644B0097856341253087A2A000000426C1F3C036E0F1F",
+            want, "M-1");
+    }
+    {
+        static const char* const want[] = {"7951", NULL};
+        fails += run_engine("hydroclima no marker",
+            "1344B0097856341253087A2A000000036E0F1F00",
+            want, "FrId");
+    }
+    /* Zenner B.One: known frames have no records, a date and time is synthetic. */
+    {
+        static const char* const want[] = {"2024-12-31 19:15", "Total  4.368 m3\n", "Target  7.104 m3\n", "Status OK\n", NULL};
+        fails += run_engine("zenner0b 0F/1F in a date",
+            "2144496A785634120B167A2A000000046D0F331F3C0F0000000080BF1B0000101100",
+            want, NULL);
+    }
+    {
+        static const char* const want[] = {"2024-12-31 19:15", NULL};
+        fails += run_engine("zenner0b no marker",
+            "1444496A785634120B167A2A000000046D0F331F3C",
+            want, "Total");
+    }
+    {
+        static const char* const want[] = {"Zenner B.One water\n", NULL};
+        fails += run_engine("zenner0b truncated",
+            "1644496A785634120B167A2A000000076D0F0000000000",
+            want, "Total");
+    }
+    /* Hydrodigit, minute 15 and day 31. */
+    {
+        static const char* const want[] = {"491.274", "2024-12-31 19:15", "Battery  100%\n", "Backflow  0.548 m3\n", NULL};
+        fails += run_engine("hydrodigit 0F/1F in a date",
+            "2144B409785634121E077A2A0000000C1374124900046D0F331F3C0F036424020000",
+            want, NULL);
+    }
+    {
+        static const char* const want[] = {"491.274", NULL};
+        fails += run_engine("hydrodigit truncated",
+            "1944B409785634121E077A2A0000000C1374124900046D0F0364",
+            want, "Backflow");
+    }
+    /* RFM-TX1 leaves its records to the OMS walker, no split. */
+    {
+        static const char* const want[] = {"3.871", "2024-12-31 19:15", NULL};
+        fails += run_engine("rfmtx1 0F/1F in values",
+            "1A44B4097856341205077A2A00000004131F0F0000046D0F331F3C",
+            want, NULL);
+    }
 
     /* The TPL header after CI 0x7A (AccessNo, Status, CW) is not part of
      * the record stream. Read as records, the cma12w header F9 00 00 20

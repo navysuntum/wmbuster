@@ -49,6 +49,7 @@ App(
         # walkthrough on how to add a new meter without touching
         # any of the engine files.
         "src/drivers/engine/driver.c",
+        "src/drivers/engine/oms_split.c",
         "src/drivers/engine/registry.c",
         # Techem compact frames (custom decoders).
         "src/drivers/europe/techem/_compact.c",
