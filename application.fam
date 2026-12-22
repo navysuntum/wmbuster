@@ -16,6 +16,7 @@ App(
         "src/app/telegram.c",
         "src/app/text_rows.c",
         "src/app/logger.c",
+        "src/app/log_buf.c",
         "src/app/meters_db.c",
         "src/app/key_store.c",
         "src/app/key_line.c",

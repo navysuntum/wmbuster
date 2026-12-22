@@ -109,7 +109,7 @@ static size_t fill_rows(ScanRow* rows, void* ctx) {
         rows[i].lock = meter_lock(m);
         rows[i].pinned = keys[order[i]].pinned;
         rows[i].restored = m->restored;
-        snprintf(rows[i].type, sizeof(rows[i].type), "%s", medium_short(m->medium));
+        snprintf(rows[i].type, sizeof(rows[i].type), "%s", medium_short(meter_shown_medium(m)));
         wmbus_manuf_decode(m->manuf, rows[i].brand);
         snprintf(rows[i].id, sizeof(rows[i].id), "%04X", (unsigned)(m->id & 0xFFFFu));
         /* Distinguish ENC (no key) vs BAD (key wrong/decrypt failed)

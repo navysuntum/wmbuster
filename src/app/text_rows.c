@@ -16,7 +16,8 @@ void wmbus_text_copy(char* dst, size_t cap, const char* src) {
 void wmbus_text_summary(const char* text, char* out, size_t cap) {
     static const char* const no_reading[] = {
         "ErrFlags", "ErrMask", "Model", "HWVer", "FWVer", "SWVer",
-        "ParamSet", "DigitalOut", "DigitalIn", "SupplierInfo", "SinceRead", "TariffDur"};
+        "ParamSet", "DigitalOut", "DigitalIn", "SupplierInfo", "SinceRead", "TariffDur",
+        "TariffStart", "Meter "};
     if(cap == 0) return;
     out[0] = 0;
     const char* nl = strchr(text, '\n');

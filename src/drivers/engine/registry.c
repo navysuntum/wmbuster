@@ -99,6 +99,7 @@ extern const WmbusDriver wmbus_drv_elster;
 extern const WmbusDriver wmbus_drv_sontex_868;
 extern const WmbusDriver wmbus_drv_sontex_supercal;
 extern const WmbusDriver wmbus_drv_sontex_supercom;
+extern const WmbusDriver wmbus_drv_sontex_water;
 
 extern const WmbusDriver wmbus_drv_aquametro_topas;
 extern const WmbusDriver wmbus_drv_aquametro_calec;
@@ -161,6 +162,8 @@ extern const WmbusDriver wmbus_drv_hydrometer;
 extern const WmbusDriver wmbus_drv_bfw_radio;
 extern const WmbusDriver wmbus_drv_padpulsm2;
 extern const WmbusDriver wmbus_drv_kadenwater;
+extern const WmbusDriver wmbus_drv_kayonwater;
+extern const WmbusDriver wmbus_drv_ornwater;
 extern const WmbusDriver wmbus_drv_actislink;
 extern const WmbusDriver wmbus_drv_baylanheat;
 extern const WmbusDriver wmbus_drv_janzeregister;
@@ -267,6 +270,7 @@ const WmbusDriver* const wmbus_engine_registry[] = {
     &wmbus_drv_sontex_868,
     &wmbus_drv_sontex_supercal,
     &wmbus_drv_sontex_supercom,
+    &wmbus_drv_sontex_water,
     &wmbus_drv_aquametro_topas,
     &wmbus_drv_aquametro_calec,
     &wmbus_drv_topaseskr2,
@@ -336,6 +340,8 @@ const WmbusDriver* const wmbus_engine_registry[] = {
     &wmbus_drv_joyh100,
     &wmbus_drv_metrona_hca,
     &wmbus_drv_trinnityheat,
+    &wmbus_drv_kayonwater,
+    &wmbus_drv_ornwater,
 
     /* Brand-wide fallback for legacy Landis+Gyr codes that no
      * specific driver claims. Place last so specialised drivers

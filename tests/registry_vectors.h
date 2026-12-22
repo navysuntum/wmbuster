@@ -66,6 +66,7 @@ extern const WmbusDriver wmbus_drv_kamstrup_kampress;
 extern const WmbusDriver wmbus_drv_kamstrup_multical;
 extern const WmbusDriver wmbus_drv_kamstrup_multical21;
 extern const WmbusDriver wmbus_drv_kamstrup_omnipower;
+extern const WmbusDriver wmbus_drv_kayonwater;
 extern const WmbusDriver wmbus_drv_lansendw;
 extern const WmbusDriver wmbus_drv_lansenpu;
 extern const WmbusDriver wmbus_drv_lansenrp;
@@ -93,6 +94,7 @@ extern const WmbusDriver wmbus_drv_sontex_868;
 extern const WmbusDriver wmbus_drv_sontex_rfmtx1;
 extern const WmbusDriver wmbus_drv_sontex_supercal;
 extern const WmbusDriver wmbus_drv_sontex_supercom;
+extern const WmbusDriver wmbus_drv_sontex_water;
 extern const WmbusDriver wmbus_drv_techem_compact5;
 extern const WmbusDriver wmbus_drv_techem_fhkv;
 extern const WmbusDriver wmbus_drv_techem_fmradio4;
@@ -715,6 +717,16 @@ static const RegistryVector k_registry_vectors[] = {
      "00523B000006FF1B08900008F0FF426CC12B61670A51671B023B000004131F0F"
      "00008101E7FF0F13"
      , &wmbus_drv_kamstrup_multical21, NULL},
+    /* KYN,01,07 */
+    {"kayonwater/Water1",
+     "CA442E2F2222222201077AB60000A004130300000004933C00000000046DA52F"
+     "553801FD174041FD17028101FD1702C101FD17008102FD1700C102FD17008103"
+     "FD170044130000000084011300000000C401130000000084021300000000C402"
+     "130000000084031300000000C403130000000084041300000000C40413000000"
+     "0084051300000000C40513000000008406130000000044933C00000000840193"
+     "3C00000000C401933C000000008402933C00000000C402933C00000000840393"
+     "3C0000000003FF00004A00"
+     , &wmbus_drv_kayonwater, NULL},
     /* LAS,07,1D */
     {"lansendw/Dooro",
      "2E44333005020100071D7AB54800002F2F02FD1B110002FD971D01000EFD3A22"
@@ -1072,6 +1084,14 @@ static const RegistryVector k_registry_vectors[] = {
      "AD0A0265D8041259AD0A8310FD3100000082106C01018110FD610082206C9F2A"
      "0BFD0F01030102FF2C000002FD66AC08"
      , &wmbus_drv_sontex_868, NULL},
+    /* SON,48,06 */
+    {"sontexwater/WarmWater",
+     "8344EE4D1759943448067A840070252F2F0C1339150000426C3F3C4C13791300"
+     "0082046C1F3A8C0413000000008D04931E3A3CFE000000000000000000000000"
+     "0000000000000000000000000000000000000000000000000000000000000000"
+     "0000000092020000791300000BFD0F000202046D0F09483182206C323B2F2F02"
+     "FD170000"
+     , &wmbus_drv_sontex_water, NULL},
     /* SON,1B,04 */
     {"supercal/sonsupercal",
      "4444EE4D198050891B047AFB000000046D3612E423820A6CE1F1040628010000"

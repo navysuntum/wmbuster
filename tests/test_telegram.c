@@ -4,6 +4,9 @@
 
 #include "../src/app/telegram.h"
 #include "../src/app/text_rows.h"
+#include "../src/drivers/engine/driver.h"
+#include "../src/protocol/wmbus_aes.h"
+#include "../src/protocol/wmbus_crc.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -93,6 +96,161 @@ static void test_ell(void) {
           tg.encrypted && !tg.dec_ok && locked("mode 10") && !strstr(text, "key"), text);
 }
 
+/* Synthetic frames with an ELL of any kind around "04 13 value 1000". The
+ * second address of 8E / 8F (99999999) is nobody's meter. `ctr` encrypts
+ * with k_bad; `key` is the one on file. */
+static WmbusTelegram decode_ell(uint8_t ci, bool ctr, char* key) {
+    static const uint8_t head[] = {0x44, 0x2D, 0x2C, 0x78, 0x56, 0x34, 0x12, 0x7F, 0x07};
+    static const uint8_t addr2[] = {0x68, 0x50, 0x99, 0x99, 0x99, 0x99, 0x01, 0x07};
+    static const uint8_t inner[] = {0x78, 0x04, 0x13, 0xE8, 0x03, 0x00, 0x00};
+    uint8_t fr[64], pl[16];
+    uint8_t sn[4] = {0x11, 0x22, 0x33, ctr ? 0x24 : 0x04};
+    size_t n = 1, k = 0;
+    memcpy(fr + n, head, sizeof(head)); n += sizeof(head);
+    fr[n++] = ci;
+    fr[n++] = 0x20;
+    fr[n++] = 0x2A;
+    if(ci >= 0x8E) { memcpy(fr + n, addr2, sizeof(addr2)); n += sizeof(addr2); }
+    if(ci & 1) {
+        memcpy(fr + n, sn, 4); n += 4;
+        uint16_t crc = wmbus_crc(inner, sizeof(inner));
+        pl[k++] = (uint8_t)crc;
+        pl[k++] = (uint8_t)(crc >> 8);
+    }
+    memcpy(pl + k, inner, sizeof(inner)); k += sizeof(inner);
+    if(ctr) {
+        uint8_t iv[16], kb[16];
+        hex2bin(k_bad, kb, 16);
+        wmbus_ell_build_iv(0x2C2D, head + 3, 0x20, sn, iv);
+        wmbus_aes_ctr_xor(kb, iv, pl, k, fr + n);
+    } else {
+        memcpy(fr + n, pl, k);
+    }
+    n += k;
+    fr[0] = (uint8_t)(n - 1);
+    char hex[130];
+    for(size_t i = 0; i < n; i++) snprintf(hex + 2 * i, 3, "%02X", fr[i]);
+    return decode(hex, key);
+}
+
+static void test_ell_kinds(void) {
+    for(int ci = 0x8C; ci <= 0x8F; ci++) {
+        char name[48];
+        WmbusTelegram tg = decode_ell((uint8_t)ci, false, NULL);
+        snprintf(name, sizeof(name), "ELL %02X in clear", ci);
+        check(name, !tg.encrypted && tg.ci == 0x78 && lf.id == 0x12345678 &&
+                        strstr(text, "Volume  1 m^3\n") && !strstr(text, "Meter"), text);
+    }
+    WmbusTelegram tg = decode_ell(0x8F, true, k_bad);
+    check("ELL 8F decrypts with the link address", tg.dec_ok && strstr(text, "Volume  1 m^3\n"),
+          text);
+    tg = decode_ell(0x8F, true, NULL);
+    check("ELL 8F without a key is locked", tg.encrypted && !tg.dec_ok && locked("ELL CTR"), text);
+    /* Too short for the header: no ELL, no values. */
+    decode("0D442D2C785634127F078F202A68", NULL);
+    check("short ELL 8F", !lf.is_ell && !strstr(text, "Volume"), text);
+}
+
+/* Holds the key of one meter only. */
+typedef struct {
+    uint16_t m;
+    uint32_t id;
+    char* key;
+} OneKey;
+static bool lookup_one(void* ctx, uint16_t m, uint32_t id, uint8_t key[16]) {
+    const OneKey* k = ctx;
+    return m == k->m && id == k->id && hex2bin(k->key, key, 16) == 16;
+}
+
+/* A long TPL header (CI 72) that names another meter than the link header:
+ * wmbusmeters iperl.xmq SensusWater, a Sensus radio module (type 37). */
+#define IPERL72  "2044AE4C0621050038377216711119AE4C0B076C0000000413B1F30200023B0000"
+
+/* Mode 5 of one block for TPL address SEN 22222222 0B 07, access number 2A:
+ * AES of plain ^ IV, taken from the CTR keystream over zeros. */
+static void encrypt_block(const uint8_t plain[16], uint8_t* out) {
+    uint8_t iv[16] = {0xAE, 0x4C, 0x22, 0x22, 0x22, 0x22, 0x0B, 0x07}, kb[16];
+    static const uint8_t zero[16] = {0};
+    memset(iv + 8, 0x2A, 8);
+    hex2bin(k_ebeco, kb, 16);
+    for(int i = 0; i < 16; i++) iv[i] ^= plain[i];
+    wmbus_aes_ctr_xor(kb, iv, zero, 16, out);
+}
+
+static void test_inner_address(void) {
+    WmbusTelegram t = decode(IPERL72, NULL);
+    check("identity stays the link address", lf.id == 0x00052106 && lf.medium == 0x37, NULL);
+    check("driver and Meter row of the inner meter",
+          !strcmp(text, "Sensus iPERL water\nVolume  193.457 m^3\nMeter  SEN 19117116\n"), text);
+    char v[32];
+    wmbus_text_summary(text, v, sizeof(v));
+    check("the reading stays the summary", !strcmp(v, "193.457 m^3"), v);
+    wmbus_text_summary("T\nErrFlags  40\nMeter  SEN 19117116\nVolume  7 m^3\n", v, sizeof(v));
+    check("the inner ID is no reading", !strcmp(v, "7 m^3"), v);
+
+    check("inner address", t.has_inner && t.inner.M == lf.M && t.inner.id == 0x19117116 &&
+                               t.inner.version == 0x0B && t.inner.medium == 0x07, NULL);
+    /* The same with the inner ID and maker of the link header. */
+    decode("2044AE4C0621050038377206210500AE4C0B076C0000000413B1F30200023B0000", NULL);
+    check("no Meter row for the sender itself", !strstr(text, "Meter"), text);
+    t = decode("1044AE4C0621050038377A6C000000010101", NULL);
+    check("no inner address in a short header", !t.has_inner && !strstr(text, "Meter"), text);
+
+    /* The same behind an ELL. */
+    t = decode("2344AE4C0621050038378C202A7216711119AE4C0B076C0000000413B1F30200023B0000", NULL);
+    check("inner address behind an ELL", t.has_inner && t.inner.id == 0x19117116 &&
+                                             strstr(text, "Meter  SEN 19117116\n"), text);
+
+    /* Synthetic FM radio 4 telegram, mode 5, for a WEH,FE,06 meter: the
+     * driver is that of the sender. */
+    t = decode("264468501111111152377222222222A8"
+               "5CFE062A00100500112233445566778899AABBCCDDEEFF", NULL);
+    const char* model = wmbus_engine_model_name(lf.M, lf.version, lf.medium);
+    check("fm radio 4 encrypted is named", model && !strcmp(model, "Techem FM radio 4 water"), model);
+    check("fm radio 4 encrypted names the meter", t.encrypted && !t.dec_ok &&
+          strstr(text, "Meter  WEH 22222222\n"), text);
+
+    /* Synthetic, mode 5: link ID 11111111, TPL ID 22222222. */
+    uint8_t fr[42] = {38, 0x44, 0xAE, 0x4C, 0x11, 0x11, 0x11, 0x11, 0x38, 0x37, 0x72,
+                      0x22, 0x22, 0x22, 0x22, 0xAE, 0x4C, 0x0B, 0x07, 0x2A, 0x00, 0x10, 0x05};
+    static const uint8_t plain[16] = {0x2F, 0x2F, 0x04, 0x13, 0xE8, 0x03, 0x00, 0x00,
+                                      0x2F, 0x2F, 0x2F, 0x2F, 0x2F, 0x2F, 0x2F, 0x2F};
+    encrypt_block(plain, fr + 23);
+
+    OneKey keys[] = {{0x4CAE, 0x22222222, k_ebeco}, {0x4CAE, 0x11111111, k_ebeco},
+                     {0x4CAE, 0x33333333, k_ebeco}};
+    WmbusTelegram tg[3];
+    char last[3][512];
+    for(int i = 0; i < 3; i++) {
+        wmbus_link_parse(fr, 39, &lf);
+        wmbus_telegram_decode(&lf, lookup_one, &keys[i], &compact, last[i], 512, &tg[i]);
+    }
+    const char* want = "Decrypted OK\nVolume  1 m^3\nMeter  SEN 22222222\n";
+    check("key on file under the inner meter", tg[0].dec_ok && !strcmp(last[0], want), last[0]);
+    check("key on file under the sender", tg[1].dec_ok && !strcmp(last[1], want), last[1]);
+    check("locked: says whose key is needed",
+          !tg[2].key_found && !strcmp(last[2], "Locked (mode 5)\nNo key on file\nOK: enter key\n"
+                                               "Meter  SEN 22222222\n"), last[2]);
+
+    /* The full frame above taught the format 04 13. A compact one (CI 73)
+     * inside an ELL uses both buffers, and the inner address must survive. */
+    static const uint8_t full[] = {0x04, 0x13, 0xE8, 0x03, 0x00, 0x00};
+    uint16_t sig = wmbus_crc(full, 2), crc = wmbus_crc(full, sizeof(full));
+    uint8_t cp[16] = {0x2F, 0x2F, (uint8_t)sig, (uint8_t)(sig >> 8), (uint8_t)crc,
+                      (uint8_t)(crc >> 8), 0xE8, 0x03, 0x00, 0x00,
+                      0x2F, 0x2F, 0x2F, 0x2F, 0x2F, 0x2F};
+    fr[0] = 41;
+    memmove(fr + 13, fr + 10, 13);
+    fr[10] = 0x8C;
+    fr[11] = 0x20;
+    fr[12] = 0x2A;
+    fr[13] = 0x73;
+    encrypt_block(cp, fr + 26);
+    wmbus_link_parse(fr, sizeof(fr), &lf);
+    wmbus_telegram_decode(&lf, lookup_one, &keys[0], &compact, text, sizeof(text), &t);
+    check("inner address survives a compact frame in an ELL", t.dec_ok && !strcmp(text, want), text);
+}
+
 static void test_rows(void) {
     decode(QUALCO, NULL);
     check("cooling energy is not crowded out", strstr(text, "EnergyRev  220"), text);
@@ -125,6 +283,8 @@ static void test_rows(void) {
 
 int main(void) {
     test_ell();
+    test_ell_kinds();
+    test_inner_address();
     test_rows();
     if(failures) printf("%d failure(s)\n", failures);
     else printf("all telegram tests passed\n");

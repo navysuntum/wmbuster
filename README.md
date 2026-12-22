@@ -67,6 +67,9 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   MULTICAL 21 / flowIQ). Type a meter's key on the Flipper or drop a
   `keys.csv` on the SD card, and encrypted meters decrypt to readable
   rows.
+- **Meters behind a radio module** — when a module sends for a meter, a
+  `Meter` row gives the maker and ID of the meter itself. The list and the
+  key file go by the ID of the module.
 - **Compact frames** (CI 0x79 / 0x7B / 0x73) — meters that send only data
   between full frames decode from wmbusmeters' built-in formats (Kamstrup,
   Engelmann SensoStar / FAW, EM24…) or from the format learned from the
@@ -222,6 +225,9 @@ TCH,27404216,0123456789ABCDEF0123456789ABCDEF
 KAM,12345678,FEDCBA9876543210FEDCBA9876543210
 ```
 
+For a meter behind a radio module (a `Meter` row on the Data page) the line
+may have the ID of the module or of the meter; the module's wins.
+
 Restart the app after editing the file. Up to 32 keys are loaded. Open **Keys** from the root menu to
 confirm the loaded entries (only a fingerprint of each key is shown). When
 a matching key is on file the lock in the meter list opens and the decoded
@@ -303,7 +309,7 @@ rtl_433 -f 868.95M -s 1.6M -Y minmax -R 104 -R 105 -F json > capture.jsonl
 - **EN 13757-4** — wM-Bus PHY / link layer.
 - **EN 13757-3** — application layer (DIF/VIF).
 - **OMS Specification Vol. 2** — profile + encryption.
-- **TI SWRA522** — CC1101 wM-Bus implementation note.
+- **TI AN067 (SWRA234)** — CC1101 wM-Bus implementation note.
 
 The decoders were cross-checked against:
 

@@ -46,7 +46,8 @@ version byte and medium byte.
   open `/ext/apps_data/wmbuster/log/session_YYYY-MM-DD_HH-MM-SS.log`
   (`session_noclock_<tick>.log` when the Flipper clock is not set). Every telegram is a
   `RAW` line (hex), a `JSON` line with `manuf`, `ver` and `med`, and the
-  decoded `TXT` lines. Pick a frame that decoded cleanly.
+  decoded `TXT` lines. The last ones reach the card within about 10 seconds, or
+  when you switch the log off or leave the app. Pick a frame that decoded cleanly.
 - **From wmbusmeters:** the `mvt =` lines in
   [`drivers/src/<name>.xmq`](https://github.com/wmbusmeters/wmbusmeters/tree/master/drivers/src)
   use the same `manufacturer, version, medium` order.

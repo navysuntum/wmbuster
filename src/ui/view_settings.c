@@ -1,6 +1,7 @@
 /* Settings view. Frequency is implied by mode: T1/C1/CT use 868.95 MHz,
  * S1 uses 868.30 MHz — there is no separate frequency picker. */
 
+#include "../app/logger.h"
 #include "../app/wmbus_app_i.h"
 #include <stdio.h>
 #include <string.h>
@@ -48,6 +49,7 @@ static void on_sort_change(VariableItem* it) {
 static void on_log_change(VariableItem* it) {
     WmbusApp* app = variable_item_get_context(it);
     app->settings.logging = variable_item_get_current_value_index(it) ? true : false;
+    wmbus_log_set(app->storage, app->settings.logging);
     variable_item_set_current_value_text(it, app->settings.logging ? "On" : "Off");
 }
 
@@ -130,6 +132,7 @@ bool wmbus_view_settings_event(void* ctx, SceneManagerEvent ev) {
     if(ev.type != SceneManagerEventTypeCustom) return false;
     if(ev.event == SETTINGS_EVENT_RESET) {
         wmbus_settings_defaults(&app->settings);
+        wmbus_log_set(app->storage, app->settings.logging);
         settings_build(app);
         variable_item_list_set_selected_item(app->var_list, SETTINGS_RESET_INDEX);
         return true;

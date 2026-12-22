@@ -54,11 +54,13 @@ void wmbus_view_key_entry_exit(void*);
 /* GUI tick: refreshes the meter list, or the detail header and RSSI
  * sparkline, when new telegrams have arrived (the detail screen on every
  * tick, for its countdown). Pull-based to avoid
- * dispatcher-queue contention from the worker. */
+ * dispatcher-queue contention from the worker. Also writes SD log lines that
+ * have waited long enough, on every screen. */
 extern void wmbus_view_meters_refresh(WmbusApp* app);
 extern void wmbus_view_detail_refresh(WmbusApp* app);
 static void on_tick_event(void* ctx) {
     WmbusApp* app = ctx;
+    wmbus_log_tick();
     if(!app->on_meters_view && !app->on_detail_view) return;
     /* The detail screen refreshes on every tick: the finder countdown and
      * the Info page's "late" move on without a packet. */
@@ -274,6 +276,7 @@ void wmbus_app_free(WmbusApp* app) {
      * anything — leaving the cyan blink on after exit was a visible bug. */
     wmbus_scanning_stop(app);
     wmbus_worker_free(app->worker);
+    wmbus_log_free();
     /* The worker is gone, so the table is ours without the lock. */
     wmbus_meters_save(app->storage, app->meters, app->meter_count);
     meters_db_enc_text_free(app);
@@ -413,6 +416,7 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
 
     mt->version = link.version;
     mt->medium  = link.medium;
+    mt->inner_medium = tg.has_inner ? tg.inner.medium : 0;
     mt->encrypted = (kind == MeterKindEncrypted);
     mt->have_key = tg.key_found;
     mt->decrypted_ok = tg.dec_ok;
@@ -431,7 +435,7 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
 row_done:
     furi_mutex_release(app->lock);
 
-    if(log_request) wmbus_log_telegram(app->storage, fr, len, rssi, &link, app->last_text);
+    if(log_request) wmbus_log_telegram(fr, len, rssi, &link, app->last_text);
 
     /* Bump the GUI sequence counter so the tick handler redraws. */
     app->telegram_seq++;

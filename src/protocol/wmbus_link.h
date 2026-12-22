@@ -50,16 +50,19 @@ typedef struct {
     bool     afl_has_counter;
     uint8_t  afl_counter[4];   /* message counter MCR, wire order */
 
-    /* Extended Link Layer (CI 0x8C / 0x8D), EN 13757-4 §13.2.11.
+    /* Extended Link Layer (CI 0x8C..0x8F), EN 13757-4 §13.2.11.
      * `apdu` still starts right after the CI byte; the ELL payload
-     * (inner CI + data, after the payload CRC for 0x8D) starts at
-     * `apdu + ell_hdr_len`. 0x8E / 0x8F are not handled.
+     * (inner CI + data, after the payload CRC for 0x8D / 0x8F) starts at
+     * `apdu + ell_hdr_len`. 0x8E / 0x8F are 0x8C / 0x8D with a second
+     * address, M(2) A(6), after ACC: whom the frame is for, not which
+     * meter sent it, so it is skipped. 0x86 (variable length) is not
+     * handled.
      * wmbus_link_enter_ell moves on to the payload. */
     bool     is_ell;
-    uint8_t  ell_hdr_len;  /* 2 for 0x8C (CC ACC), 6 for 0x8D (+ SN) */
+    uint8_t  ell_hdr_len;  /* CC ACC, M2 A2 (8E, 8F), SN (8D, 8F) */
     uint8_t  ell_cc;
     uint8_t  ell_acc;
-    uint8_t  ell_sn[4];    /* wire order, 0x8D only */
+    uint8_t  ell_sn[4];    /* wire order, 0x8D / 0x8F only */
     uint8_t  ell_sec;      /* SN bits 29..31: 0 none, 1 AES-128-CTR */
 
     /* The A field as received: ID (4, wire order), Ver, Type. `id`,
@@ -95,6 +98,20 @@ bool wmbus_link_parse(const uint8_t* frame, size_t len, WmbusLinkFrame* out);
  * they do for a frame without an ELL; `enc_mode` stays WMBUS_ENC_ELL_CTR
  * unless the TPL has a mode of its own. */
 void wmbus_link_enter_ell(WmbusLinkFrame* link, const uint8_t* inner, size_t len);
+
+/* The meter a long TPL header (CI 0x72 / 0x73, ...) names. It differs from
+ * the link header when a radio module, adapter or repeater sends for the
+ * meter. */
+typedef struct {
+    uint16_t M;
+    uint32_t id;
+    uint8_t  version;
+    uint8_t  medium;
+} WmbusTplAddr;
+
+/* False when `link` has no long TPL header. An ELL is seen through only
+ * after wmbus_link_enter_ell. */
+bool wmbus_link_tpl_addr(const WmbusLinkFrame* link, WmbusTplAddr* out);
 
 /* Length of the TPL header that follows `ci` at the start of `p` (n
  * bytes): AccessNo, Status and the configuration word (4), after the

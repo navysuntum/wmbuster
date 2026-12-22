@@ -24,6 +24,9 @@ extern const WmbusDriver wmbus_drv_bfw_radio;
 extern const WmbusDriver wmbus_drv_cma10w;
 extern const WmbusDriver wmbus_drv_cma12w;
 extern const WmbusDriver wmbus_drv_qundis_hca;
+extern const WmbusDriver wmbus_drv_sontex_water;
+extern const WmbusDriver wmbus_drv_kayonwater;
+extern const WmbusDriver wmbus_drv_ornwater;
 
 const WmbusDriver* const wmbus_engine_registry[] = {
     &wmbus_drv_bmeters_hydrodigit,
@@ -37,6 +40,9 @@ const WmbusDriver* const wmbus_engine_registry[] = {
     &wmbus_drv_cma10w,
     &wmbus_drv_cma12w,
     &wmbus_drv_qundis_hca,
+    &wmbus_drv_sontex_water,
+    &wmbus_drv_kayonwater,
+    &wmbus_drv_ornwater,
 };
 const size_t wmbus_engine_registry_len =
     sizeof(wmbus_engine_registry) / sizeof(wmbus_engine_registry[0]);
@@ -485,6 +491,72 @@ int main(void) {
         fails += run_engine("qcaloric HCA1",
             "284465323251839134087a4f0000000b6e0403004b6e660300426c9e29326cffff"
             "046d1416b921dd2f",
+            want, NULL);
+    }
+    /* sontexwater.xmq: total 1.539, 1.379 at the set date 2025-12-31, device
+     * date-time 2026-01-08 09:15. The frame is as decrypted. The walker
+     * leaves out the software version (020200, sent as BCD). */
+    {
+        static const char* const want[] = {
+            "Sontex warm water\n",
+            "Volume  1.539 m^3\n",
+            "Volume#1  1.379 m^3\n",
+            "Date#1  2025-12-31\n",
+            "Date#8  2024-10-31\n",
+            "DateTime  2026-01-08 09:15\n",
+            NULL};
+        fails += run_engine("sontexwater WarmWater",
+            "8344EE4D1759943448067A840070252F2F0C1339150000426C3F3C4C13791300"
+            "0082046C1F3A8C0413000000008D04931E3A3CFE000000000000000000000000"
+            "0000000000000000000000000000000000000000000000000000000000000000"
+            "0000000092020000791300000BFD0F000202046D0F09483182206C323B2F2F02"
+            "FD170000",
+            want, NULL);
+    }
+    /* kayonwater.xmq Water1: total 0.003, status 0x40, 0x02 at the last two
+     * billing dates. The meter flags its clock as invalid (bit 7 of the
+     * minutes), so there is no date row. */
+    {
+        static const char* const want[] = {
+            "Kayon water\n",
+            "Volume  0.003 m^3\n",
+            "ErrFlags  40\n",
+            "ErrFlags#1  02\n",
+            "ErrFlags#2  02\n",
+            NULL};
+        fails += run_engine("kayonwater Water1",
+            "CA442E2F2222222201077AB60000A004130300000004933C00000000046DA52F"
+            "553801FD174041FD17028101FD1702C101FD17008102FD1700C102FD17008103"
+            "FD170044130000000084011300000000C401130000000084021300000000C402"
+            "130000000084031300000000C403130000000084041300000000C40413000000"
+            "0084051300000000C40513000000008406130000000044933C00000000840193"
+            "3C00000000C401933C000000008402933C00000000C402933C00000000840393"
+            "3C0000000003FF00004A00",
+            want, "DateTime");
+    }
+    /* Synthetic: Kayon with volumes in the backward and stored records. */
+    {
+        static const char* const want[] = {
+            "Volume  1.234 m^3\n",
+            "VolumeRev  0.007 m^3\n",
+            "Volume#1  1.001 m^3\n",
+            "VolumeRev#1  0.005 m^3\n",
+            NULL};
+        fails += run_engine("kayonwater backward",
+            "32442E2F7856341201077A2A0000000413D204000004933C0700000001FD1700"
+            "4413E903000044933C0500000003FF00004A00",
+            want, NULL);
+    }
+    /* Synthetic, with the records of the fork's ornwater.xmq test: total
+     * 4.321, and 1.234 at the billing date (tariff 1). */
+    {
+        static const char* const want[] = {
+            "Orno water\n",
+            "Volume  4.321 m^3\n",
+            "VolumeT1  1.234 m^3\n",
+            NULL};
+        fails += run_engine("ornwater",
+            "1B444E3E7856341201077A2A0000000A1321438A101334122F2F2F2F",
             want, NULL);
     }
     if(fails == 0) printf("\nAll port tests passed.\n");

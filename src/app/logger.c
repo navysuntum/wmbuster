@@ -1,47 +1,103 @@
 #include "logger.h"
+#include "log_buf.h"
 #include "wmbus_app_i.h"
 #include "../protocol/wmbus_manuf.h"
 #include <furi.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
-static void write_str(File* f, const char* s) {
-    storage_file_write(f, s, strlen(s));
+/* `lock` guards the rest. It is made when the log is first switched on and
+ * stays until exit, so the worker can always take it to look at `buf`. */
+static FuriMutex* s_lock;
+static LogBuf*    s_buf; /* NULL = log off */
+static Storage*   s_storage;
+static char       s_path[80]; /* empty until the first telegram */
+static bool       s_dirs_ok;
+
+/* The file is closed after each chunk: a crash loses only the buffer. */
+static size_t write_chunk(void* ctx, const char* data, size_t len) {
+    (void)ctx;
+    if(!s_dirs_ok) {
+        s_dirs_ok = storage_simply_mkdir(s_storage, WMBUS_APP_DATA_DIR) &&
+                    storage_simply_mkdir(s_storage, WMBUS_APP_LOG_DIR);
+    }
+    size_t n = 0;
+    File* f = storage_file_alloc(s_storage);
+    if(storage_file_open(f, s_path, FSAM_WRITE, FSOM_OPEN_APPEND))
+        n = storage_file_write(f, data, len);
+    /* A failed close may have lost the data: better twice than never. */
+    if(!storage_file_close(f)) n = 0;
+    storage_file_free(f);
+    if(n < len) {
+        s_dirs_ok = false; /* maybe another card next time */
+        FURI_LOG_W("wmbuster", "SD log: wrote %u of %u bytes", (unsigned)n, (unsigned)len);
+    }
+    return n;
 }
 
-bool wmbus_log_telegram(
-    Storage* storage,
+void wmbus_log_set(Storage* storage, bool on) {
+    if(!s_lock) {
+        if(!on) return;
+        s_lock = furi_mutex_alloc(FuriMutexTypeNormal);
+    }
+    furi_mutex_acquire(s_lock, FuriWaitForever);
+    if(on && !s_buf) {
+        s_storage = storage;
+        s_buf = malloc(sizeof(LogBuf));
+        log_buf_init(s_buf, write_chunk, NULL);
+    } else if(!on && s_buf) {
+        log_buf_flush(s_buf, furi_get_tick());
+        free(s_buf);
+        s_buf = NULL;
+    }
+    furi_mutex_release(s_lock);
+}
+
+void wmbus_log_tick(void) {
+    if(!s_lock || furi_mutex_acquire(s_lock, 0) != FuriStatusOk) return;
+    if(s_buf) log_buf_tick(s_buf, furi_get_tick());
+    furi_mutex_release(s_lock);
+}
+
+void wmbus_log_free(void) {
+    if(!s_lock) return;
+    wmbus_log_set(NULL, false);
+    furi_mutex_free(s_lock);
+    s_lock = NULL;
+}
+
+/* One file per power-on session, named by the RTC date and time. */
+static void make_path(const DateTime* dt, bool clock_ok) {
+    if(clock_ok) {
+        snprintf(s_path, sizeof(s_path),
+                 "%s/session_%04u-%02u-%02u_%02u-%02u-%02u.log",
+                 WMBUS_APP_LOG_DIR, dt->year, dt->month, dt->day,
+                 dt->hour, dt->minute, dt->second);
+        /* Same second as an earlier session: add _001, _002, ... */
+        size_t base = strlen(s_path) - 4; /* before ".log" */
+        for(unsigned k = 1; k < 1000 && storage_common_exists(s_storage, s_path); k++) {
+            snprintf(s_path + base, sizeof(s_path) - base, "_%03u.log", k);
+        }
+    } else {
+        snprintf(s_path, sizeof(s_path), "%s/session_noclock_%lu.log",
+                 WMBUS_APP_LOG_DIR, (unsigned long)furi_get_tick());
+    }
+}
+
+static void put_str(const char* s, uint32_t now) {
+    log_buf_put(s_buf, s, strlen(s), now);
+}
+
+static void put_telegram(
     const uint8_t* frame, size_t len,
     int8_t rssi,
     const WmbusLinkFrame* link,
     const char* parsed_text) {
-    storage_simply_mkdir(storage, WMBUS_APP_DATA_DIR);
-    storage_simply_mkdir(storage, WMBUS_APP_LOG_DIR);
-
     DateTime dt;
     furi_hal_rtc_get_datetime(&dt);
     bool clock_ok = datetime_validate_datetime(&dt);
-
-    /* One file per power-on session, named by the RTC date and time. */
-    static char path[160];
-    static bool init;
-    if(!init) {
-        if(clock_ok) {
-            snprintf(path, sizeof(path),
-                     "%s/session_%04u-%02u-%02u_%02u-%02u-%02u.log",
-                     WMBUS_APP_LOG_DIR, dt.year, dt.month, dt.day,
-                     dt.hour, dt.minute, dt.second);
-            /* Same second as an earlier session: add _001, _002, ... */
-            size_t base = strlen(path) - 4; /* before ".log" */
-            for(unsigned k = 1; k < 1000 && storage_common_exists(storage, path); k++) {
-                snprintf(path + base, sizeof(path) - base, "_%03u.log", k);
-            }
-        } else {
-            snprintf(path, sizeof(path), "%s/session_noclock_%lu.log",
-                     WMBUS_APP_LOG_DIR, (unsigned long)furi_get_tick());
-        }
-        init = true;
-    }
+    if(!s_path[0]) make_path(&dt, clock_ok);
 
     char stamp[48] = "";
     if(clock_ok) {
@@ -49,22 +105,19 @@ bool wmbus_log_telegram(
                  dt.year, dt.month, dt.day, dt.hour, dt.minute, dt.second);
     }
 
-    File* f = storage_file_alloc(storage);
-    if(!storage_file_open(f, path, FSAM_WRITE, FSOM_OPEN_APPEND)) {
-        storage_file_free(f); return false;
-    }
+    uint32_t now = furi_get_tick();
+    log_buf_begin(s_buf);
 
     /* Line 1: raw hex */
     char hdr[64];
-    snprintf(hdr, sizeof(hdr), "RAW %lu %d ",
-             (unsigned long)furi_get_tick(), (int)rssi);
-    write_str(f, hdr);
+    snprintf(hdr, sizeof(hdr), "RAW %lu %d ", (unsigned long)now, (int)rssi);
+    put_str(hdr, now);
     char hx[3];
     for(size_t i = 0; i < len; i++) {
         snprintf(hx, sizeof(hx), "%02X", frame[i]);
-        storage_file_write(f, hx, 2);
+        log_buf_put(s_buf, hx, 2, now);
     }
-    write_str(f, "\n");
+    put_str("\n", now);
 
     /* Line 2: JSON header */
     char m[4]; wmbus_manuf_decode(link->M, m);
@@ -76,15 +129,23 @@ bool wmbus_log_telegram(
         link->C, link->ci, link->enc_mode, (int)rssi, stamp);
     if(n < 0) n = 0;
     if(n >= (int)sizeof(json)) n = sizeof(json) - 1; /* truncated */
-    storage_file_write(f, json, (uint16_t)n);
+    log_buf_put(s_buf, json, (size_t)n, now);
 
     /* Line 3+: human readable */
     if(parsed_text && *parsed_text) {
-        write_str(f, "TXT ");
-        write_str(f, parsed_text);
-        if(parsed_text[strlen(parsed_text) - 1] != '\n') write_str(f, "\n");
+        put_str("TXT ", now);
+        put_str(parsed_text, now);
+        if(parsed_text[strlen(parsed_text) - 1] != '\n') put_str("\n", now);
     }
+}
 
-    storage_file_close(f); storage_file_free(f);
-    return true;
+void wmbus_log_telegram(
+    const uint8_t* frame, size_t len,
+    int8_t rssi,
+    const WmbusLinkFrame* link,
+    const char* parsed_text) {
+    if(!s_lock) return;
+    furi_mutex_acquire(s_lock, FuriWaitForever);
+    if(s_buf) put_telegram(frame, len, rssi, link, parsed_text);
+    furi_mutex_release(s_lock);
 }

@@ -14,14 +14,14 @@ bool wmbus_ell_unwrap(
     size_t plen = link->apdu_len - link->ell_hdr_len;
     if(plen > cap) return false;
 
-    if(link->ci == 0x8C) {
+    if(link->ci == 0x8C || link->ci == 0x8E) {
         memcpy(out, payload, plen);
         *inner = out;
         *inner_len = plen;
         return true;
     }
 
-    /* 0x8D: PayloadCRC(2) + at least the inner CI. */
+    /* 0x8D, 0x8F: PayloadCRC(2) + at least the inner CI. */
     if(plen < 3) return false;
     if(link->ell_sec == 1) {
         if(!key) return false;

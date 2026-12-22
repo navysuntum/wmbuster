@@ -176,14 +176,18 @@ bool wmbus_link_parse(const uint8_t* fr, size_t len, WmbusLinkFrame* out) {
         out->medium  = 0x07;
     }
 
-    if(out->ci == 0x8C || out->ci == 0x8D) {
-        out->ell_hdr_len = (out->ci == 0x8C) ? 2 : 6;
+    if(out->ci >= 0x8C && out->ci <= 0x8F) {
+        /* wmbusmeters `parseELL` (src/wmbus.cc): CC ACC, then M2 A2 for
+         * 8E / 8F, then SN for 8D / 8F. */
+        bool has_sn = out->ci & 1;
+        size_t sn = (out->ci >= 0x8E) ? 10 : 2;
+        out->ell_hdr_len = (uint8_t)(sn + (has_sn ? 4 : 0));
         if(out->apdu_len >= out->ell_hdr_len) {
             out->is_ell = true;
             out->ell_cc = out->apdu[0];
             out->ell_acc = out->apdu[1];
-            if(out->ci == 0x8D) {
-                memcpy(out->ell_sn, &out->apdu[2], 4);
+            if(has_sn) {
+                memcpy(out->ell_sn, &out->apdu[sn], 4);
                 out->ell_sec = (uint8_t)(out->ell_sn[3] >> 5);
                 if(out->ell_sec == 1) out->enc_mode = WMBUS_ENC_ELL_CTR;
             }
@@ -208,6 +212,16 @@ void wmbus_link_enter_ell(WmbusLinkFrame* link, const uint8_t* inner, size_t len
     if(link->ci == 0x90) parse_afl(link);
     parse_encryption(link, link);
     if(link->enc_mode == 0) link->enc_mode = outer;
+}
+
+bool wmbus_link_tpl_addr(const WmbusLinkFrame* link, WmbusTplAddr* out) {
+    if(!link->tpl_long || link->apdu_len < 8) return false;
+    const uint8_t* p = link->apdu;
+    out->id = (uint32_t)(p[0] | (p[1] << 8) | (p[2] << 16) | ((uint32_t)p[3] << 24));
+    out->M = (uint16_t)(p[4] | (p[5] << 8));
+    out->version = p[6];
+    out->medium = p[7];
+    return true;
 }
 
 void wmbus_tpl_status_str(uint8_t sts, char* out, size_t cap) {

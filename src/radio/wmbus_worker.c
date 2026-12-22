@@ -1,4 +1,5 @@
 #include "wmbus_worker.h"
+#include "wmbus_presets.h"
 #include "wmbus_radio.h"
 #include "wmbus_slicer.h"
 
@@ -9,56 +10,6 @@
 #include <furi_hal_resources.h>
 #include <lib/subghz/devices/devices.h>
 #include <lib/subghz/devices/preset.h>
-
-/* CC1101 register presets.
- *
- * Two configs are sufficient: one for the 100 kbps band where T1, C1
- * and combined T+C all share the chip-level sync word 0x543D, and one
- * for the 32.768 kbps Manchester S-mode at 868.3 MHz. Values derived
- * from TI SWRA522 cross-checked against rtl-wmbus / wmbusmeters.
- *
- * Infinite-length RX is used so the slicer (wmbus_slicer.c) can run in
- * software. In this mode the chip never goes back to sync search by
- * itself, so the worker restarts RX after every frame and every stream
- * the slicer gives up on. */
-static const uint8_t k_preset_ct[] = {
-    0x06, 0x00,                 /* PKTLEN  = 0    (infinite, slicer handles)   */
-    0x07, 0x00,                 /* PKTCTRL1: no addr check                     */
-    0x08, 0x02,                 /* PKTCTRL0: infinite, no whitening            */
-    0x0B, 0x06, 0x0C, 0x00,     /* FSCTRL                                       */
-    0x10, 0x5B, 0x11, 0xF8,     /* MDMCFG4/3 — 99.97 kBaud                     */
-    0x12, 0x06,                 /* MDMCFG2: 2-FSK, 16/16 sync, no Manchester   */
-    0x13, 0x22, 0x14, 0xF8,     /* MDMCFG1/0                                    */
-    0x15, 0x44,                 /* DEVIATN: ±50 kHz                            */
-    0x17, 0x00,                 /* MCSM1: stay in RX after packet              */
-    0x18, 0x18,                 /* MCSM0: PO_TIMEOUT, auto-cal idle->rx        */
-    0x19, 0x16, 0x1A, 0x6C,     /* FOCCFG / BSCFG                              */
-    0x1B, 0x43, 0x1C, 0x40, 0x1D, 0x91,
-    0x21, 0x56, 0x22, 0x10,
-    0x23, 0xE9, 0x24, 0x2A, 0x25, 0x00, 0x26, 0x1F,
-    0x2C, 0x81, 0x2D, 0x35, 0x2E, 0x09,
-    0x04, 0x54, 0x05, 0x3D,     /* SYNC1:SYNC0 = 0x543D                        */
-    0x00, 0x00,
-    0xC0, 0,0,0,0,0,0,0,
-};
-
-/* S1 — Manchester encoded, 32.768 kchip/s (16.384 kbit/s of data). */
-static const uint8_t k_preset_s1[] = {
-    0x06, 0x00, 0x07, 0x00, 0x08, 0x02,
-    0x0B, 0x06, 0x0C, 0x00,
-    0x10, 0x6A, 0x11, 0x4A,     /* MDMCFG4/3 — 32.73 kBaud                     */
-    0x12, 0x06, 0x13, 0x22, 0x14, 0xF8,
-    0x15, 0x50,
-    0x17, 0x00, 0x18, 0x18,
-    0x19, 0x16, 0x1A, 0x6C,
-    0x1B, 0x43, 0x1C, 0x40, 0x1D, 0x91,
-    0x21, 0x56, 0x22, 0x10,
-    0x23, 0xE9, 0x24, 0x2A, 0x25, 0x00, 0x26, 0x1F,
-    0x2C, 0x81, 0x2D, 0x35, 0x2E, 0x09,
-    0x04, 0x76, 0x05, 0x96,
-    0x00, 0x00,
-    0xC0, 0,0,0,0,0,0,0,
-};
 
 /* RX-FIFO hooks. Weak defaults for host builds; wmbus_hal_rx.c overrides
  * them on-device. `external` picks the SPI handle. drain sets *restarted
@@ -89,14 +40,6 @@ bool wmbus_worker_is_external(const WmbusWorker* w) {
 }
 
 static int32_t worker_thread(void* ctx);
-
-static const uint8_t* preset_for(WmbusMode m) {
-    return (m == WmbusModeS1) ? k_preset_s1 : k_preset_ct;
-}
-
-static uint32_t freq_for_mode(WmbusMode m) {
-    return (m == WmbusModeS1) ? 868300000 : 868950000;
-}
 
 WmbusWorker* wmbus_worker_alloc(WmbusApp* app) {
     WmbusWorker* w = malloc(sizeof(WmbusWorker));
@@ -145,20 +88,20 @@ static int32_t worker_thread(void* ctx) {
     w->is_external = is_external;
 
     uint32_t f = w->app->settings.freq_hz;
-    if(f < 868000000 || f > 869500000) f = freq_for_mode(w->mode);
+    if(f < 868000000 || f > 869500000) f = wmbus_freq_for(w->mode);
 
     if(is_external) {
         subghz_devices_reset(dev);
         subghz_devices_idle(dev);
         subghz_devices_load_preset(
-            dev, FuriHalSubGhzPresetCustom, (uint8_t*)preset_for(w->mode));
+            dev, FuriHalSubGhzPresetCustom, (uint8_t*)wmbus_preset_for(w->mode));
         subghz_devices_set_frequency(dev, f);
         subghz_devices_flush_rx(dev);
         subghz_devices_set_rx(dev);
     } else {
         if(dev && !is_external) { wmbus_radio_release(dev); dev = NULL; }
         furi_hal_subghz_reset();
-        furi_hal_subghz_load_custom_preset((uint8_t*)preset_for(w->mode));
+        furi_hal_subghz_load_custom_preset((uint8_t*)wmbus_preset_for(w->mode));
         furi_hal_subghz_set_frequency_and_path(f);
         furi_hal_subghz_flush_rx();
         furi_hal_subghz_rx();

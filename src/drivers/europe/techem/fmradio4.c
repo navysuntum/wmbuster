@@ -9,7 +9,11 @@
  * meters with target 0, where both give the same number. On real meters the
  * target is mostly greater than the current value, and a running total
  * cannot be below its own target value. Not checked against the display of
- * a meter with a target above 0. */
+ * a meter with a target above 0.
+ *
+ * New meters have target 0, a recent target date and 0x04 after the current
+ * value, both in the upstream telegrams that match the display and in a
+ * later one on air. */
 
 #include "../../engine/driver.h"
 #include "_compact.h"
@@ -17,6 +21,9 @@
 static const WmbusMVT k_mvt[] = {
     {"TCH", 0x52, 0x62},
     {"TCH", 0x52, 0x72},
+    /* The same meters also send an encrypted OMS telegram (CI 0x72) as a
+     * radio module, like TCH,95,37 of MK-Radio 4a; seen on air. */
+    {"TCH", 0x52, 0x37},
     { {0}, 0, 0 }
 };
 

@@ -79,6 +79,7 @@ typedef enum {
     VifKindAuto = 0,   /* honour DIF data field (BCD/int/real/etc.)   */
     VifKindAscii,      /* render bytes as ASCII reversed (FW versions)*/
     VifKindHex,        /* render bytes as hex (error flags, raw IDs)  */
+    VifKindDate,       /* date (2 bytes, type G) or date + time (4, F) */
 } VifKindHint;
 
 typedef struct {
@@ -207,8 +208,12 @@ static const VifEntry k_vif_fd[] = {
     {0x7F, 0x1C,  0, "BaudRate",    "Bd",    VifKindAuto},
     /* Duration since last readout (4 codes, sub-bits encode unit) */
     {0x7C, 0x2C,  0, "SinceRead",   "tick",  VifKindAuto},
-    /* Duration of tariff (3 codes) */
-    {0x7C, 0x30,  0, "TariffDur",   "tick",  VifKindAuto},
+    /* Tariff: start (date type by length: m-bus.com, 08-appendix, note 2
+     * to section 8.4.4 a) and duration (min, h, d). */
+    {0x7F, 0x30,  0, "TariffStart", "",      VifKindDate},
+    {0x7F, 0x31,  0, "TariffDur",   "min",   VifKindAuto},
+    {0x7F, 0x32,  0, "TariffDur",   "h",     VifKindAuto},
+    {0x7F, 0x33,  0, "TariffDur",   "d",     VifKindAuto},
     /* Dimensionless / counter */
     {0x7F, 0x3A,  0, "Counter",     "",      VifKindAuto},
     /* Voltage  0100_xxxx → 10^(x-9)  V  (16 codes) */
@@ -398,7 +403,7 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
                 r.exponent = (int8_t)(ve->exp_base + (vife & ~ve->mask & 0x7F));
                 kind_hint  = ve->kind;
             }
-            read_vifes(a, len, &i, vife, false, &r);
+            read_vifes(a, len, &i, vife, kind_hint == VifKindDate, &r);
         } else if(vif_low == 0x7C) {
             /* Plain-text VIF: next byte is the length (LVAR), followed
              * by ASCII characters in reverse byte order, optionally
@@ -524,6 +529,8 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
                                "%02X", d[k]);
             }
             r.s[wp] = 0; r.s_len = (size_t)wp;
+        } else if(kind_hint == VifKindDate && (dif & 0x0F) != 2 && (dif & 0x0F) != 4) {
+            r.kind = WmbusValueNone; /* no date type of that length */
         } else if(dif_is_bcd(dif)) {
             int64_t v;
             if(read_bcd(d, dlen, true, &v)) {
@@ -532,7 +539,7 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
             } else {
                 r.kind = WmbusValueNone; /* A-E nibbles: no value */
             }
-        } else if((vif & 0x7F) == 0x6C) {
+        } else if((vif & 0x7F) == 0x6C || (kind_hint == VifKindDate && dlen == 2)) {
             /* 16-bit "type G" date */
             if(dlen >= 2) {
                 uint16_t w = (uint16_t)(d[0] | (d[1] << 8));
@@ -546,14 +553,17 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
                     snprintf(r.s, sizeof(r.s), "%04d-%02d-%02d", 2000 + yr, mon, day);
                 r.kind = WmbusValueDate; r.s_len = strlen(r.s);
             }
-        } else if((vif & 0x7F) == 0x6D) {
+        } else if((vif & 0x7F) == 0x6D || kind_hint == VifKindDate) {
             /* EN 13757-3 Annex A. The DIF length picks the type:
              *   3 bytes "type J": sec, min, hour (exmbus data_type.ex)
              *   4 bytes "type F": min, hour, day|yr_lo, mon|yr_hi
              *   6 bytes "type I": sec, min, hour|wday, day|yr_lo,
              *                     mon|yr_hi, week
              * Year = bits 5-7 of the day byte (low 3) and bits 4-7 of
-             * the month byte (high 4). Bit 7 of the minute byte in F and
+             * the month byte (high 4). F also has the century, bits 5-6 of
+             * the hour byte: 1900 + 100 x n, where 0 with a year up to 80
+             * is an old meter's 20xx (exmbus data_type.ex decode_type_f,
+             * libmbus mbus_data_tm_decode). Bit 7 of the minute byte in F and
              * I says the time is invalid (libmbus mbus_data_tm_decode).
              * The summer-time flags (F: bit 7 of the hour byte) and the
              * other spare bits are masked off: the fields already hold
@@ -572,10 +582,12 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
                 int day = t[2] & 0x1F;
                 int mon = t[3] & 0x0F;
                 int yr  = ((t[2] >> 5) & 0x07) | (((t[3] >> 4) & 0x0F) << 3);
+                int century = (dlen == 4) ? (t[1] >> 5) & 0x03 : 1;
+                if(century == 0 && yr <= 80) century = 1;
                 if(!(t[0] & 0x80) && sec <= 59 && min <= 59 && hr <= 23 && day &&
                    mon && mon <= 12 && yr <= 99)
                     snprintf(r.s, sizeof(r.s), "%04d-%02d-%02d %02d:%02d",
-                             2000 + yr, mon, day, hr, min);
+                             1900 + 100 * century + yr, mon, day, hr, min);
                 /* Seconds only if they fit the detail canvas's
                  * 19-character value column. */
                 size_t n = strlen(r.s);
@@ -724,7 +736,7 @@ static bool record_label(const WmbusRecord* r, char* out, size_t cap) {
         {"Pressure", "Press"}, {"Energy", "En"},     {"Volume", "Vol"},
         {"DateTime", "Time"},  {"Frequency", "Freq"},
         {"Humidity", "Hum"},   {"Operating", "OpTime"}, {"EnhancedID", "EnhID"},
-        {"TariffDur", "TDur"}};
+        {"TariffDur", "TDur"}, {"TariffStart", "TStart"}};
     char mark[32];
     int n = snprintf(mark, sizeof(mark), "%s%s%s%s", func[r->func & 3],
                      (r->flags & WMBUS_REC_BACKWARD) ? "Rev" : "",

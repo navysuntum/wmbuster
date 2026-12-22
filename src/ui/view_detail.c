@@ -67,7 +67,7 @@ static size_t parse_rows(const char* text, DetailRow* rows, size_t cap) {
 static void push_header(WmbusApp* app, const WmbusMeter* mt, bool pinned) {
     char m[4]; wmbus_manuf_decode(mt->manuf, m);
     const char* model = wmbus_engine_model_name(mt->manuf, mt->version, mt->medium);
-    const char* med   = wmbus_medium_str(mt->medium);
+    const char* med   = wmbus_medium_str(meter_shown_medium(mt));
 
     char id_line[24];
     snprintf(id_line, sizeof(id_line), "%s %08lX", m, (unsigned long)mt->id);

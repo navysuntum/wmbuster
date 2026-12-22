@@ -25,7 +25,7 @@ src/drivers/
     ├── zenner/         Minomess, IUWS, C5-ISF, CalToSe HCA, B.One
     ├── bmeters/        HYDRODIGIT, IWM-TX5, Hydrocal, Hydroclima (incl. version 0x34), RFM-AMB
     ├── elster/         gas / water / heat
-    ├── sontex/         868 HCA, Supercal, Supercom 587, RFM-TX1
+    ├── sontex/         868 HCA, Supercal, Supercom 587, warm water 0x48, RFM-TX1
     ├── aquametro/      Topas ESKR, CALEC heat, Integra Topas ESKR 2
     ├── maddalena/      water, Microclima, EVO868
     ├── landis_gyr/     Ultraheat, L+S water, Q-Heat 5
@@ -34,7 +34,7 @@ src/drivers/
     ├── sensors/        Lansen, Weptech Munia, ELV/eQ-3, Elvaco CMa10w/12w,
     │                   pikkerton, EI and Hager smoke
     └── misc/           long-tail vendors (GWF water, BFW 240-Radio, Kaden water,
-                        Relay PadPuls M2, Metrona HCA, …)
+                        Kayon modules, Orno water, Relay PadPuls M2, Metrona HCA, …)
 ```
 
 The engine has no geographic assumptions; drivers for other regions would go
@@ -73,12 +73,24 @@ look transposed. `--mvt` prints those missing rows as C to paste into the
 driver they belong to, flags rows that an earlier registry entry claims
 (`ORDER`) and lists rows for drivers with their own decoder apart
 (`CHECK LAYOUT`): those need the byte layout checked first. `--unmapped`
-lists the upstream drivers we don't port yet. Frames whose CI 0x72 header names another (M,V,T) than the
-link header are left out: the registry matches on the link header only.
-A driver whose upstream detection uses that inner header needs the link-header
-row added by hand, as `padpulsm2` (REL,50,37) does; where the link header names
-a different vendor's radio module (`pipersberggas`: ELS or ITU), there is no
-row to add, so the driver stays unported.
+lists the upstream drivers we don't port yet. Frames whose CI 0x72 header
+names another (M,V,T) than the link header are left out of the vectors: that
+test matches on the link header only.
+
+## Meters behind a radio module (CI 0x72)
+
+A long TPL header can name another meter than the link header does, when a
+radio module or adapter sends for it. `src/app/telegram.c` handles it:
+
+- The link header stays the meter's identity: rows, pins, `meters.csv` and
+  keys are stored under its manufacturer and ID, and changing that would
+  orphan what is saved. wmbusmeters goes by the inner address.
+- A `Meter` row gives the inner manufacturer and ID when they differ.
+- The driver is the one of the link header's (M,V,T); if there is none, the
+  one of the inner (M,V,T), which then also fills `WmbusDecodeCtx`. So a
+  driver needs no row for the radio modules that may carry it.
+- A key is looked up under the link header first, then under the inner one.
+- The type shown for a radio module (0x37) is that of the inner meter.
 
 ## Walker rows
 
@@ -138,8 +150,8 @@ target date, as mkradio3/4 and FHEM's TechemWZ do; upstream shows the second
 alone and calls it an open question (its display readings are from meters with
 target 0, where both agree). On real meters the target is mostly greater than
 the current value, which a running total could not be. Not checked against the
-display of a meter with a target above 0. The encrypted telegram of the same meters (`TCH,52,37`) has no
-driver row.
+display of a meter with a target above 0. The same meters also send an encrypted OMS
+telegram as `TCH,52,37`.
 
 A Techem frame with a proprietary CI (0xA0..0xA2) that no driver claims is
 shown as a labelled hex dump, never through the OMS walker: the engine

@@ -43,6 +43,8 @@ PORTS_SRC = test_ports.c \
             ../src/drivers/europe/techem/mkradio3a.c \
             ../src/drivers/europe/misc/gwfwater.c \
             ../src/drivers/europe/misc/bfw240radio.c \
+            ../src/drivers/europe/misc/misc.c \
+            ../src/drivers/europe/sontex/sontex.c \
             ../src/drivers/europe/sensors/sensors.c \
             ../src/drivers/europe/qundis/hca_compact.c \
             ../src/drivers/engine/driver.c \
@@ -219,6 +221,17 @@ SLICER_SRC = test_slicer.c \
 test_slicer: $(SLICER_SRC) ../src/radio/wmbus_slicer.h
 	$(CC) $(CFLAGS) $(SLICER_SRC) -o $@
 
+PRESETS_SRC = test_presets.c
+
+test_presets: $(PRESETS_SRC) ../src/radio/wmbus_presets.h
+	$(CC) $(CFLAGS) $(PRESETS_SRC) -lm -o $@
+
+LOG_BUF_SRC = test_log_buf.c \
+              ../src/app/log_buf.c
+
+test_log_buf: $(LOG_BUF_SRC)
+	$(CC) $(CFLAGS) $(LOG_BUF_SRC) -o $@
+
 TELEGRAM_SRC = test_telegram.c \
                ../src/app/telegram.c \
                ../src/app/text_rows.c \
@@ -232,7 +245,7 @@ TELEGRAM_SRC = test_telegram.c \
 test_telegram: $(TELEGRAM_SRC)
 	$(CC) $(CFLAGS) $(TELEGRAM_SRC) -o $@
 
-check: test_telegram test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer
+check: test_telegram test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer test_presets test_log_buf
 	./test_link
 	./test_izar
 	./test_apator_hca
@@ -254,9 +267,11 @@ check: test_telegram test_crc test_link test_izar test_apator_hca test_ports tes
 	./test_registry
 	./test_app_layer
 	./test_slicer
+	./test_presets
 	./test_telegram
+	./test_log_buf
 
 clean:
-	rm -f test_telegram test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer
+	rm -f test_telegram test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer test_presets test_log_buf
 
 .PHONY: check clean

@@ -23,10 +23,13 @@ typedef struct {
     bool           encrypted; /* some layer is encrypted                     */
     bool           key_found;
     bool           dec_ok;    /* encrypted, and every layer was opened       */
+    bool           has_inner; /* a long TPL header names the meter:          */
+    WmbusTplAddr   inner;
 } WmbusTelegram;
 
 /* Decode `link` into `text`: a title line, then "Label  Value" rows, or the
- * reason why there are no values. `link` is updated to describe the TPL
+ * reason why there are no values. A "Meter" row names the meter of a long
+ * TPL header when another device sends for it. `link` is updated to describe the TPL
  * found inside an ELL (wmbus_link_enter_ell). `lookup` may be NULL. Not
  * reentrant: the decrypted payload is in static buffers. */
 void wmbus_telegram_decode(WmbusLinkFrame* link, WmbusKeyLookup lookup, void* lookup_ctx,

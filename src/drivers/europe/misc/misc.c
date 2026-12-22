@@ -220,6 +220,31 @@ const WmbusDriver wmbus_drv_kadenwater = {
     .mvt = k_mvt_kadenwater, .decode = NULL,
 };
 
+/* Kayon add-on radio module for water meters of other brands
+ * (kayonwater.xmq): total, backward volume, status and up to 15 months of
+ * each. The alarm bits are not published, so the flags show as hex. The
+ * last record (03 FF 00) is manufacturer data, undecoded upstream too. */
+static const WmbusMVT k_mvt_kayonwater[] = {
+    {"KYN", 0x01, 0x07},
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_kayonwater = {
+    .id = "kayonwater", .title = "Kayon water",
+    .mvt = k_mvt_kayonwater, .decode = NULL,
+};
+
+/* Orno water: total, and the volume at the billing date sent as tariff 1
+ * (row `VolumeT1`). Not in wmbusmeters master; ornwater.xmq of the fork
+ * mcrTechLab/wmbusmeters, commit 75f24a1. */
+static const WmbusMVT k_mvt_ornwater[] = {
+    {"ORN", 0x01, 0x07},
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_ornwater = {
+    .id = "ornwater", .title = "Orno water",
+    .mvt = k_mvt_ornwater, .decode = NULL,
+};
+
 /* Sensus iPERL sold as Actis Link, DES-encrypted (actislink.xmq) */
 static const WmbusMVT k_mvt_actislink[] = {
     {"ALK", 0x04, 0x07},

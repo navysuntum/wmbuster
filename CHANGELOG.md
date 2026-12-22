@@ -16,16 +16,30 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - BMeters Hydroclima heat cost allocator version 0x34: current and previous
   consumption and average ambient temperatures. Its short history frames
   show no readings.
+- Sontex warm water meter (version 0x48), Kayon radio module for water meters
+  and Orno water meter are named; their values were already read as plain OMS.
 - Meters that send an encrypted OMS telegram inside an extended link layer
   (e.g. Ebeco 500, XEEny, Hager smoke detector, Techem Vario 451 MID) are
   shown as locked and decrypt with their key.
+- Meters behind a radio module (CI 0x72 naming another meter than the sender):
+  a `Meter` row gives the ID of the meter itself, on a locked one too, and the
+  list shows its type. It is decoded by its own driver when there is none for
+  the module, and a key in `keys.csv` may be under either ID.
+- Extended link layers with a second address (CI 0x8E, 0x8F).
+- Start of a tariff is shown as a date (`TariffStart`).
 
 ### Changed
 - Meter values: current readings come first. Stored, tariff, sub-unit,
   maximum and minimum, backward-flow and per-phase values are marked in
   their label (`Volume#1`, `EnergyT2`, `PowerMax`, `EnergyRev`).
+- **Log to SD** collects telegrams in memory and writes them in 512-byte
+  chunks: when one is full, after 10 seconds, when the log is switched off
+  and on exit. It used to open the file and write it in small pieces for
+  every telegram. After a card error it tries again every 10 seconds.
 
 ### Fixed
+- Duration of a tariff was too large by a factor of 10 to 1000 and had no unit.
+- The century a meter sends with a date and time is used.
 - Encrypted data inside an extended link layer was read as records and could
   show made-up values.
 - A long list of values no longer ends in a number cut in the middle: a row
@@ -52,7 +66,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   or shows wrong ones.
 - Techem FM radio 4 water meters (warm and cold) are decoded: total, value at
   the target date, target date and date of the last update. They were shown
-  as a hex dump. The total is target + since then, as on MK-Radio 3/4; it is
+  as a hex dump. Their encrypted OMS telegram is named too. The total is target + since then, as on MK-Radio 3/4; it is
   not checked against the display of a meter with a target above 0.
 - Techem heat cost allocators of version 0x6A are named and decoded in their
   OMS telegram.

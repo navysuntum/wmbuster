@@ -62,4 +62,13 @@ typedef struct {
     uint8_t  apdu_len;
     uint8_t  apdu[80];
     char     text[200];
+    /* Type of the meter a radio module (type 0x37) sends for, from the long
+     * TPL header; 0 = none. Not saved to meters.csv. */
+    uint8_t  inner_medium;
 } WmbusMeter;
+
+/* The type to show for the meter. `medium` stays what the link header says:
+ * it is part of what picks the driver. */
+static inline uint8_t meter_shown_medium(const WmbusMeter* m) {
+    return (m->medium == 0x37 && m->inner_medium) ? m->inner_medium : m->medium;
+}

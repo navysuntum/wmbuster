@@ -1,5 +1,5 @@
-/* Sontex — 868 HCA, Supercal heat, Supercom 587 water.
- * wmbusmeters: drivers/src/{sontex868,supercal,supercom587}.xmq. */
+/* Sontex — 868 HCA, Supercal heat, Supercom 587 water, warm water 0x48.
+ * wmbusmeters: drivers/src/{sontex868,supercal,supercom587,sontexwater}.xmq. */
 
 #include "../../engine/driver.h"
 
@@ -31,4 +31,15 @@ static const WmbusMVT k_mvt_supercom[] = {
 const WmbusDriver wmbus_drv_sontex_supercom = {
     .id = "sontex-supercom", .title = "Sontex Supercom 587",
     .mvt = k_mvt_supercom, .decode = NULL,
+};
+
+/* Plain OMS records. The compact profile with the monthly history (VIFE
+ * 0x1E) stays undecoded, as upstream. */
+static const WmbusMVT k_mvt_sontexwater[] = {
+    {"SON", 0x48, 0x06},
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_sontex_water = {
+    .id = "sontexwater", .title = "Sontex warm water",
+    .mvt = k_mvt_sontexwater, .decode = NULL,
 };
