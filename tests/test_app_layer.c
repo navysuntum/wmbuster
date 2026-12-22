@@ -209,9 +209,43 @@ static void test_time_types(void) {
        0x0C, 0xFD, 0x30, 0x24, 0x34, 0x45, 0x35);
     IS("tariff duration units", "TariffDur  15 min\nTariffDur  15 h\nTariffDur  15 d\n",
        0x01, 0xFD, 0x31, 0x0F, 0x01, 0xFD, 0x32, 0x0F, 0x01, 0xFD, 0x33, 0x0F);
+    IS("time since readout units",
+       "SinceRead  15 s\nSinceRead  15 min\nSinceRead  15 h\nSinceRead  15 d\n",
+       0x01, 0xFD, 0x2C, 0x0F, 0x01, 0xFD, 0x2D, 0x0F,
+       0x01, 0xFD, 0x2E, 0x0F, 0x01, 0xFD, 0x2F, 0x0F);
     IS("type F all zero gives no row", "", 0x04, 0x6D, 0x00, 0x00, 0x00, 0x00);
     IS("type I invalid bit gives no row", "",
        0x06, 0x6D, 0x28, 0x9B, 0x0F, 0x29, 0x3B, 0x00);
+}
+
+static void test_versions(void) {
+    /* sontexwater.xmq and sontex868.xmq: BCD, software_version 020200. */
+    IS("BCD version keeps its leading zeros", "SWVer  020200\n",
+       0x0B, 0xFD, 0x0F, 0x00, 0x02, 0x02);
+    IS("BCD version, no zero bytes", "SWVer  010301\n",
+       0x0B, 0xFD, 0x0F, 0x01, 0x03, 0x01);
+    /* cma12w.xmq: variable-length text. */
+    IS("ASCII version, variable length", "SWVer  4.0.0\n",
+       0x0D, 0xFD, 0x0F, 0x05, 0x30, 0x2E, 0x30, 0x2E, 0x34);
+    /* Synthetic: text in an integer field, and in a BCD field whose bytes
+     * are no BCD; then a BCD field with no value. */
+    IS("ASCII version in an integer field", "SWVer  1.07\n",
+       0x04, 0xFD, 0x0F, 0x37, 0x30, 0x2E, 0x31);
+    IS("ASCII version in a BCD field", "SWVer  1.07\n",
+       0x0C, 0xFD, 0x0F, 0x37, 0x30, 0x2E, 0x31);
+    IS("BCD version without a value gives no row", "",
+       0x0B, 0xFD, 0x0F, 0xFF, 0xFF, 0xFF);
+    /* lse_08.xmq: model_version "01". The rest is synthetic. */
+    IS("binary model in an integer field", "Model  01\n", 0x01, 0xFD, 0x0C, 0x01);
+    IS("binary version, most significant byte first", "SWVer  0095\n",
+       0x02, 0xFD, 0x0F, 0x95, 0x00);
+    IS("one unprintable byte makes it binary", "SWVer  0141\n",
+       0x02, 0xFD, 0x0F, 0x41, 0x01);
+    IS("zero padding leaves it text", "SWVer  1.0.\n",
+       0x04, 0xFD, 0x0F, 0x00, 0x30, 0x2E, 0x31);
+    /* The other texts with the same rule. */
+    IS("BCD model, hardware and firmware", "Model  12\nHWVer  03\nFWVer  0104\n",
+       0x09, 0xFD, 0x0C, 0x12, 0x09, 0xFD, 0x0D, 0x03, 0x0A, 0xFD, 0x0E, 0x04, 0x01);
 }
 
 static void test_history_labels(void) {
@@ -369,6 +403,7 @@ int main(void) {
     test_real32();
     test_vif_gateway();
     test_time_types();
+    test_versions();
     test_history_labels();
     test_vife();
     test_extension_tables();

@@ -38,6 +38,13 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   every telegram. After a card error it tries again every 10 seconds.
 
 ### Fixed
+- Model and version numbers sent as BCD digits or as a binary number (e.g.
+  Sontex meters, EI6500 smoke detector) are shown; they were left out or
+  came out as dots.
+- The meter list no longer shows the start or duration of a stored tariff as
+  the reading.
+- Time since the last readout (`SinceRead`) was too large by a factor of 10 to
+  1000 for minutes, hours and days, and had no unit.
 - Duration of a tariff was too large by a factor of 10 to 1000 and had no unit.
 - The century a meter sends with a date and time is used.
 - Encrypted data inside an extended link layer was read as records and could

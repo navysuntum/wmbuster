@@ -61,6 +61,22 @@ static bool read_bcd(const uint8_t* p, int n, bool signed_msb, int64_t* out) {
     return true;
 }
 
+/* A version or model whose field holds a number, not text: valid BCD, or an
+ * integer with unprintable bytes other than zero padding at the ends. After
+ * wmbusmeters extractReadableString. */
+static bool text_is_number(uint8_t dif, const uint8_t* d, int n) {
+    int64_t v;
+    if(dif_is_bcd(dif)) return read_bcd(d, n, false, &v);
+    if((dif & 0x0F) == 0x5 || (dif & 0x0F) == 0xD) return false;
+    while(n > 0 && d[n - 1] == 0) n--;
+    int i = 0;
+    while(i < n && d[i] == 0) i++;
+    if(i == n) return true; /* all zero */
+    for(; i < n; i++)
+        if(d[i] < 0x20 || d[i] >= 0x7F) return true;
+    return false;
+}
+
 /* VIF lookup tables — three of them, mirroring EN 13757-3 Annex C and
  * cross-checked against wmbusmeters' canonical table at
  * `wmbusmeters/src/dvparser.h:30-78`:
@@ -73,11 +89,11 @@ static bool read_bcd(const uint8_t* p, int n, bool signed_msb, int64_t* out) {
  * the run encode the decimal exponent offset relative to exp_base. The
  * `kind_hint` lets the parser route bytes through string/integer/raw
  * decoders without re-checking the VIF code (e.g. ModelVersion is
- * always rendered as ASCII even though the data field is integer). */
+ * rendered as ASCII when an integer data field holds text). */
 
 typedef enum {
     VifKindAuto = 0,   /* honour DIF data field (BCD/int/real/etc.)   */
-    VifKindAscii,      /* render bytes as ASCII reversed (FW versions)*/
+    VifKindAscii,      /* ASCII reversed, or hex: text_is_number() */
     VifKindHex,        /* render bytes as hex (error flags, raw IDs)  */
     VifKindDate,       /* date (2 bytes, type G) or date + time (4, F) */
 } VifKindHint;
@@ -206,8 +222,11 @@ static const VifEntry k_vif_fd[] = {
     {0x7F, 0x1A,  0, "DigitalOut",  "",      VifKindHex},
     {0x7F, 0x1B,  0, "DigitalIn",   "",      VifKindHex},
     {0x7F, 0x1C,  0, "BaudRate",    "Bd",    VifKindAuto},
-    /* Duration since last readout (4 codes, sub-bits encode unit) */
-    {0x7C, 0x2C,  0, "SinceRead",   "tick",  VifKindAuto},
+    /* Duration since last readout: the low two bits pick the unit. */
+    {0x7F, 0x2C,  0, "SinceRead",   "s",     VifKindAuto},
+    {0x7F, 0x2D,  0, "SinceRead",   "min",   VifKindAuto},
+    {0x7F, 0x2E,  0, "SinceRead",   "h",     VifKindAuto},
+    {0x7F, 0x2F,  0, "SinceRead",   "d",     VifKindAuto},
     /* Tariff: start (date type by length: m-bus.com, 08-appendix, note 2
      * to section 8.4.4 a) and duration (min, h, d). */
     {0x7F, 0x30,  0, "TariffStart", "",      VifKindDate},
@@ -483,7 +502,10 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
         /* VIF-driven overrides for non-numeric metadata. The hint
          * forces the data to be rendered as ASCII (firmware/model
          * strings) or hex (error flags / supplier blobs) regardless
-         * of the DIF's numeric data field. */
+         * of the DIF's numeric data field. A version that is a
+         * number is hex too: that keeps the leading zeros of BCD. */
+        if(kind_hint == VifKindAscii && text_is_number(dif, d, dlen))
+            kind_hint = VifKindHex;
         if(lvar == 1 || lvar == 2) {
             int64_t v;
             if(read_bcd(d, dlen, false, &v)) {

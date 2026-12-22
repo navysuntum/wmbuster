@@ -494,8 +494,8 @@ int main(void) {
             want, NULL);
     }
     /* sontexwater.xmq: total 1.539, 1.379 at the set date 2025-12-31, device
-     * date-time 2026-01-08 09:15. The frame is as decrypted. The walker
-     * leaves out the software version (020200, sent as BCD). */
+     * date-time 2026-01-08 09:15. The frame is as decrypted. Software
+     * version 020200, sent as BCD. */
     {
         static const char* const want[] = {
             "Sontex warm water\n",
@@ -504,6 +504,7 @@ int main(void) {
             "Date#1  2025-12-31\n",
             "Date#8  2024-10-31\n",
             "DateTime  2026-01-08 09:15\n",
+            "SWVer  020200\n",
             NULL};
         fails += run_engine("sontexwater WarmWater",
             "8344EE4D1759943448067A840070252F2F0C1339150000426C3F3C4C13791300"

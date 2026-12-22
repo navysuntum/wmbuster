@@ -275,8 +275,12 @@ static void test_rows(void) {
     check("summary passes over flags", !strcmp(v, "7 m^3"), v);
     wmbus_text_summary("T\nErrFlags  40\nModel  11\n", v, sizeof(v));
     check("summary is empty when there is no reading", v[0] == 0, v);
-    wmbus_text_summary("T\nSinceRead*  11931 tick\nDateTime  2021-12-01 00:24\n", v, sizeof(v));
+    wmbus_text_summary("T\nSinceRead*  11931 s\nDateTime  2021-12-01 00:24\n", v, sizeof(v));
     check("summary passes over durations", !strcmp(v, "2021-12-01 00:24"), v);
+    wmbus_text_summary("T\nSinceRead  15 d\nSinceRead#1  3 h\nSWVer  020200\n", v, sizeof(v));
+    check("summary passes over readout age and version", v[0] == 0, v);
+    wmbus_text_summary("T\nTDur#1  15 min\nTStart#1T1  2026-05-05 20:36\n", v, sizeof(v));
+    check("summary passes over shortened tariff labels", v[0] == 0, v);
     wmbus_text_summary("T\nNow      3 u\n", v, sizeof(v));
     check("summary of a driver row", !strcmp(v, "3 u"), v);
 }
