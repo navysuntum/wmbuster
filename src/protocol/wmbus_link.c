@@ -151,7 +151,7 @@ bool wmbus_link_parse(const uint8_t* fr, size_t len, WmbusLinkFrame* out) {
     out->L = fr[0];
     out->C = fr[1];
     out->M = (uint16_t)(fr[2] | (fr[3] << 8));
-    out->id = (uint32_t)(fr[4] | (fr[5] << 8) | (fr[6] << 16) | (fr[7] << 24));
+    out->id = (uint32_t)(fr[4] | (fr[5] << 8) | (fr[6] << 16) | ((uint32_t)fr[7] << 24));
     out->version = fr[8];
     out->medium = fr[9];
     memcpy(out->a_raw, &fr[4], 6);
@@ -170,7 +170,7 @@ bool wmbus_link_parse(const uint8_t* fr, size_t len, WmbusLinkFrame* out) {
     if(out->diehl_transform == WmbusDiehlSwap) {
         out->version = fr[4];
         out->medium  = fr[5];
-        out->id = (uint32_t)(fr[6] | (fr[7] << 8) | (fr[8] << 16) | (fr[9] << 24));
+        out->id = (uint32_t)(fr[6] | (fr[7] << 8) | (fr[8] << 16) | ((uint32_t)fr[9] << 24));
     } else if(out->diehl_transform == WmbusDiehlSapPrios) {
         out->version = 0x00;
         out->medium  = 0x07;
@@ -199,6 +199,16 @@ bool wmbus_link_parse(const uint8_t* fr, size_t len, WmbusLinkFrame* out) {
     return true;
 }
 
+void wmbus_link_enter_ell(WmbusLinkFrame* link, const uint8_t* inner, size_t len) {
+    if(len == 0) return;
+    uint8_t outer = link->enc_mode;
+    link->ci = inner[0];
+    link->apdu = inner + 1;
+    link->apdu_len = len - 1;
+    if(link->ci == 0x90) parse_afl(link);
+    parse_encryption(link, link);
+    if(link->enc_mode == 0) link->enc_mode = outer;
+}
 
 void wmbus_tpl_status_str(uint8_t sts, char* out, size_t cap) {
     if(!out || cap == 0) return;
@@ -226,4 +236,13 @@ void wmbus_tpl_status_str(uint8_t sts, char* out, size_t cap) {
         pos += (size_t)w;
         if(pos >= cap) pos = cap - 1;
     }
+}
+
+size_t wmbus_tpl_status_parts(uint8_t sts, uint8_t parts[WMBUS_TPL_STATUS_PARTS]) {
+    static const uint8_t masks[WMBUS_TPL_STATUS_PARTS] = {0x03, 0x04, 0x08, 0x10, 0xE0};
+    size_t n = 0;
+    for(size_t i = 0; i < WMBUS_TPL_STATUS_PARTS; i++)
+        if(sts & masks[i]) parts[n++] = sts & masks[i];
+    if(!n) parts[n++] = 0;
+    return n;
 }

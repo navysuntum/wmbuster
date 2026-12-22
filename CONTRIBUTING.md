@@ -86,7 +86,7 @@ custom decoder only when it is not. Existing examples:
   into the table in `protocol/wmbus_compact.c`; see `docs/drivers.md`.)
 - OMS prefix followed by a manufacturer-specific trailer (`DIF 0x0F/0x1F`):
   use `oms_split_emit()` from `engine/oms_split.h`, as in
-  `bmeters/hydrodigit.c`.
+  `engelmann/hydroclima.c`.
 - Diehl IZAR (`diehl/izar.c`): needs the meter ID and CI byte, so it uses
   `decode_ex`, which receives a `WmbusDecodeCtx`.
 

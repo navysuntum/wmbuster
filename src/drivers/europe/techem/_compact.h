@@ -26,11 +26,16 @@ size_t techem_decode_fhkv(uint8_t version,
                           const uint8_t* a, size_t l,
                           char* o, size_t cap);
 
-/* Decode an MK-Radio water frame. `with_dates` enables the
- * billing-period date fields (mkradio3 has them, mkradio4 ships
- * zero-filled date bytes that aren't worth showing). The heading
+/* What the two date words of a water frame are. */
+typedef enum {
+    TECHEM_WATER_NO_DATES, /* mkradio4: not worth showing */
+    TECHEM_WATER_MKRADIO3, /* billing period dates */
+    TECHEM_WATER_FMRADIO4, /* target date and last daily update */
+} TechemWaterDates;
+
+/* Decode an MK-Radio 3 / 4 or FM radio 4 water frame. The heading
  * names the medium: 0x62 warm water, 0x72 cold water, else "water". */
-size_t techem_decode_water(bool with_dates, uint8_t medium,
+size_t techem_decode_water(TechemWaterDates dates, uint8_t medium,
                            const uint8_t* a, size_t l,
                            char* o, size_t cap);
 

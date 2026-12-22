@@ -22,6 +22,7 @@ extern const WmbusDriver wmbus_drv_techem_vario;
 extern const WmbusDriver wmbus_drv_techem_smoke;
 extern const WmbusDriver wmbus_drv_techem_tsd2;
 extern const WmbusDriver wmbus_drv_techem_mkradio4a;
+extern const WmbusDriver wmbus_drv_techem_fmradio4;
 
 /* === HCA drivers with custom 12-byte preamble === */
 extern const WmbusDriver wmbus_drv_qundis_hca;
@@ -39,6 +40,7 @@ extern const WmbusDriver wmbus_drv_diehl_izar;        /* PRIOS LFSR  */
 /* === Reverse-engineered drivers ported from wmbusmeters .cc === */
 extern const WmbusDriver wmbus_drv_bmeters_hydrodigit;
 extern const WmbusDriver wmbus_drv_engelmann_hydroclima;
+extern const WmbusDriver wmbus_drv_bm_hydroclima_v34;
 extern const WmbusDriver wmbus_drv_sontex_rfmtx1;
 extern const WmbusDriver wmbus_drv_zenner0b;
 extern const WmbusDriver wmbus_drv_apator_na1;
@@ -172,6 +174,7 @@ const WmbusDriver* const wmbus_engine_registry[] = {
     &wmbus_drv_techem_mkradio3,
     &wmbus_drv_techem_mkradio4,
     &wmbus_drv_techem_mkradio4a,
+    &wmbus_drv_techem_fmradio4,
     &wmbus_drv_techem_compact5,
     &wmbus_drv_techem_vario,
     &wmbus_drv_techem_tsd2,
@@ -187,6 +190,7 @@ const WmbusDriver* const wmbus_engine_registry[] = {
      * below to win on (M,V,T) ties. */
     &wmbus_drv_bmeters_hydrodigit,
     &wmbus_drv_engelmann_hydroclima,
+    &wmbus_drv_bm_hydroclima_v34,
     &wmbus_drv_sontex_rfmtx1,
     &wmbus_drv_zenner0b,
     &wmbus_drv_apator_na1,

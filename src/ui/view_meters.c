@@ -9,6 +9,7 @@
 #include "../drivers/engine/driver.h"
 #include "../radio/wmbus_worker.h"
 #include "scan_canvas.h"
+#include "../app/text_rows.h"
 #include "../app/value_short.h"
 #include <furi_hal_light.h>
 #include <furi_hal_resources.h>
@@ -116,8 +117,11 @@ static size_t fill_rows(ScanRow* rows, void* ctx) {
          * fixes vs which ones are not yet keyed at all. */
         if(m->encrypted && !m->decrypted_ok)
             snprintf(rows[i].value, sizeof(rows[i].value), "%s", m->have_key ? "BAD" : "ENC");
-        else
-            wmbus_value_short(m->last_value, rows[i].value, sizeof(rows[i].value));
+        else {
+            char value[WMBUS_VALUE_LEN];
+            wmbus_text_summary(m->text, value, sizeof(value));
+            wmbus_value_short(value, rows[i].value, sizeof(rows[i].value));
+        }
     }
     return n;
 }

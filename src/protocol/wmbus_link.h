@@ -53,7 +53,8 @@ typedef struct {
     /* Extended Link Layer (CI 0x8C / 0x8D), EN 13757-4 §13.2.11.
      * `apdu` still starts right after the CI byte; the ELL payload
      * (inner CI + data, after the payload CRC for 0x8D) starts at
-     * `apdu + ell_hdr_len`. 0x8E / 0x8F are not handled. */
+     * `apdu + ell_hdr_len`. 0x8E / 0x8F are not handled.
+     * wmbus_link_enter_ell moves on to the payload. */
     bool     is_ell;
     uint8_t  ell_hdr_len;  /* 2 for 0x8C (CC ACC), 6 for 0x8D (+ SN) */
     uint8_t  ell_cc;
@@ -89,6 +90,12 @@ typedef enum {
  * imply payload is decryptable). */
 bool wmbus_link_parse(const uint8_t* frame, size_t len, WmbusLinkFrame* out);
 
+/* Go on with what an ELL carries: `inner` (from wmbus_ell_unwrap) starts at
+ * the inner CI. `ci`, `apdu`, the AFL and the TPL fields then describe it as
+ * they do for a frame without an ELL; `enc_mode` stays WMBUS_ENC_ELL_CTR
+ * unless the TPL has a mode of its own. */
+void wmbus_link_enter_ell(WmbusLinkFrame* link, const uint8_t* inner, size_t len);
+
 /* Length of the TPL header that follows `ci` at the start of `p` (n
  * bytes): AccessNo, Status and the configuration word (4), after the
  * 8-byte TPL address for a long header (12), plus the configuration
@@ -104,3 +111,12 @@ size_t wmbus_tpl_header_len(uint8_t ci, const uint8_t* p, size_t n);
  * "PERM ERR" (bit 3), "TEMP ERR" (bit 4), and "MFCT xx" (hex) for the
  * manufacturer bits 7..5, joined by spaces. Cut to fit `cap`. */
 void wmbus_tpl_status_str(uint8_t sts, char* out, size_t cap);
+
+/* The flags of a TPL status byte, one mask each, so the detail screen can
+ * give each its own row: the joined words of a byte with several flags are
+ * wider than a row (0x2B is "ALARM PERM ERR MFCT 20"). Writes the masked
+ * values of `sts` to `parts`, each of which wmbus_tpl_status_str renders as
+ * one short word, and returns their number; for 0 it is the single {0},
+ * "OK". */
+#define WMBUS_TPL_STATUS_PARTS 5
+size_t wmbus_tpl_status_parts(uint8_t sts, uint8_t parts[WMBUS_TPL_STATUS_PARTS]);

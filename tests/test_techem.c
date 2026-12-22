@@ -5,7 +5,7 @@
  * fails here, unlike tests that call a driver's decode directly.
  *
  * Telegrams are the public wmbusmeters reference telegrams from
- * `drivers/src/{mkradio3,mkradio4,mkradio3a,compact5,vario451,
+ * `drivers/src/{mkradio3,mkradio4,mkradio3a,fmradio4,compact5,vario451,
  * fhkvdataiii,tsd2}.xmq` (upstream `mvt = MFCT,VER,TYPE`), plus
  * synthetic frames with zeroed IDs. */
 
@@ -26,6 +26,7 @@ extern const WmbusDriver wmbus_drv_techem_smoke;
 extern const WmbusDriver wmbus_drv_techem_tsd2;
 extern const WmbusDriver wmbus_drv_techem_mkradio4a;
 extern const WmbusDriver wmbus_drv_techem_mkradio3a;
+extern const WmbusDriver wmbus_drv_techem_fmradio4;
 
 /* Same relative order as src/drivers/engine/registry.c. */
 const WmbusDriver* const wmbus_engine_registry[] = {
@@ -33,6 +34,7 @@ const WmbusDriver* const wmbus_engine_registry[] = {
     &wmbus_drv_techem_mkradio3,
     &wmbus_drv_techem_mkradio4,
     &wmbus_drv_techem_mkradio4a,
+    &wmbus_drv_techem_fmradio4,
     &wmbus_drv_techem_compact5,
     &wmbus_drv_techem_vario,
     &wmbus_drv_techem_tsd2,
@@ -84,6 +86,35 @@ static int run(const char* name, const char* hex,
     if(forbid && strstr(out, forbid)) {
         printf("FAIL %s: unexpected '%s'\n", name, forbid);
         fail = 1;
+    }
+    printf("%s %s\n", fail ? "FAIL" : "ok  ", name);
+    if(fail) printf("%s\n", out);
+    return fail;
+}
+
+/* A frame with an ELL and an AFL in front of the CI that names the
+ * payload: skip both, as the app does, and decode what follows. */
+static int run_ell_afl(const char* name, const char* hex, const char* const* want) {
+    uint8_t fr[300];
+    size_t flen = hex2bin(hex, fr, sizeof(fr));
+    WmbusLinkFrame link;
+    if(!wmbus_link_parse(fr, flen, &link) || link.ci != 0x8C || link.apdu_len < 5 ||
+       link.apdu[2] != 0x90 || link.apdu_len < 5u + link.apdu[3]) {
+        printf("FAIL %s: not an ELL + AFL frame\n", name);
+        return 1;
+    }
+    size_t off = 4u + link.apdu[3]; /* ELL (2), AFL CI, AFL.L, AFL fields */
+    WmbusDecodeCtx ctx;
+    wmbus_engine_ctx_init(
+        &ctx, &link, link.apdu[off], link.apdu + off + 1, link.apdu_len - off - 1);
+    char out[1024] = {0};
+    wmbus_engine_decode_ctx(&ctx, out, sizeof(out));
+    int fail = 0;
+    for(; *want; want++) {
+        if(!strstr(out, *want)) {
+            printf("FAIL %s: missing '%s'\n", name, *want);
+            fail = 1;
+        }
     }
     printf("%s %s\n", fail ? "FAIL" : "ok  ", name);
     if(fail) printf("%s\n", out);
@@ -160,6 +191,25 @@ int main(void) {
         (const char* const[]){ "Techem FHKV HCA\n", "Now    131 u", "Prev   1026 u", NULL },
         NULL);
 
+    /* fhkvdataiv.xmq: TCH,6A,08, ELL + AFL + mode 7, already decrypted.
+     * current 619, at set date 487 on 2025-12-31. */
+    fails += run_ell_afl("fhkvdataiv 6A",
+        "3E446850655527266A088C2000900F002C25DC4A0500FDD3B109719CA3717A3C001007102F2F_036E6B0200436EE70100426C3F3C0F0F15380EC8D8592B0E14",
+        (const char* const[]){ "Techem FHKV HCA\n", "HCA  619 u\n", "HCA#1  487 u\n",
+                               "Date#1  2025-12-31\n", NULL });
+    /* fhkvdataiii.xmq: the OMS telegram of a TCH,94,08 meter, current 152,
+     * at set date 1092. The fixed offsets read it as 28227. */
+    fails += run("fhkv 94 OMS",
+        "294468508287121294087A538810252F2F_036E980000436E440400426C3F3C0F0F0AE388E05EADCD9772",
+        (const char* const[]){ "Techem FHKV HCA\n", "HCA  152 u\n", "HCA#1  1092 u\n",
+                               "Date#1  2025-12-31\n", NULL },
+        "Now ");
+    /* Synthetic: version 0x6A with a proprietary CI is not decoded. */
+    fails += run("fhkv 6A proprietary CI",
+        "34446850000000006A08A0119F27020480048300C408F709143C00",
+        (const char* const[]){ "Techem FHKV HCA\n", "Hex00", NULL },
+        "Now ");
+
     /* tsd2.xmq: TCH,76,F0. */
     fails += run("tsd2 smoke",
         "294468506935639176F0A0_009F2782290060822900000401D6311AF93E1BF93E008DC3009ED4000FE500",
@@ -192,7 +242,7 @@ int main(void) {
     }
     fails += run("mkradio4a walker",
         "4B44685036494600953772253895662423FE064E0030052F2F_4315A10000426CBF2C0F542CF2DD8BEC869511B2DB8301C3ABA390FB4FDB6F1144DA1F3897DD55F2AD0D194F68510FF8FADFB9",
-        (const char* const[]){ "Volume  16.1 m^3\n", "Date  2021-12-31\n", NULL },
+        (const char* const[]){ "Volume#1  16.1 m^3\n", "Date#1  2021-12-31\n", NULL },
         "Techem MK-Radio4 water");
 
     /* Synthetic: the vario451.xmq payload under TCH,17,43 with a zeroed
@@ -219,12 +269,49 @@ int main(void) {
         (const char* const[]){ "Techem Vario heat\n", "Hex00", NULL },
         "kWh");
 
+    /* fmradio4.xmq: TCH,52,72 and TCH,52,62. */
+    fails += run("fmradio4 cold water",
+        "2F446850440107215272A2_066A3500003017040004000103030000000000000000000000000000000000000000000000",
+        (const char* const[]){ "Techem cold water\n", "Now    0.4 m3\n",
+                               "Period 0.4 m3\n", "Target 0.0 m3\n",
+                               "TargetDate 2026-11-10\n", "Date   2026-11-19\n", NULL },
+        NULL);
+    fails += run("fmradio4 warm water",
+        "2F446850644619215262A2_066A3500001017000004000000000000000000000000000000000000000000000000000000",
+        (const char* const[]){ "Techem warm water\n", "Now    0.0 m3\n",
+                               "TargetDate 2026-11-10\n", "Date   2026-11-17\n", NULL },
+        NULL);
+    fails += run("fmradio4 older target date",
+        "2F446850648533025262A2_06213300005035000004000000000000000000000000000000000000000000000000000000",
+        (const char* const[]){ "TargetDate 2025-09-01\n", "Date   2025-10-21\n", NULL },
+        NULL);
+    /* Target and current are both 0.1 m3. Upstream shows a total of 0.1;
+     * we add them (see fmradio4.c). */
+    fails += run("fmradio4 target above 0",
+        "2F446850088279035262A2_06893301000039010004000001010000000000000000000000000000000000000000000000",
+        (const char* const[]){ "Now    0.2 m3\n", "Period 0.1 m3\n", "Target 0.1 m3\n",
+                               "TargetDate 2025-12-09\n", "Date   2025-12-16\n", NULL },
+        NULL);
+    /* Synthetic: target 123.4 m3 above current 5.6 m3, and a meter date on
+     * the target day itself, which is still the target's year. */
+    fails += run("fmradio4 target above current",
+        "13446850000000005262A2_066A35D204A016380000",
+        (const char* const[]){ "Now    129.0 m3\n", "Period 5.6 m3\n",
+                               "Target 123.4 m3\n", "TargetDate 2026-11-10\n",
+                               "Date   2026-11-10\n", NULL },
+        NULL);
+    /* Synthetic: the day before the target day is in the next year. */
+    fails += run("fmradio4 next year",
+        "13446850000000005272A2_066A35D2049016380000",
+        (const char* const[]){ "Date   2027-11-09\n", NULL },
+        NULL);
+
     /* Synthetic: a Techem warm-water frame with a version no driver
-     * knows (0x52) and proprietary CI 0xA2. The payload starts with
+     * knows (0x53) and proprietary CI 0xA2. The payload starts with
      * 06 3B, which the OMS walker would read as a 6-byte VolFlow. It
      * must come out as a labelled hex dump instead. */
     fails += run("unknown TCH proprietary CI",
-        "1644685000000000" "5262" "A2" "063B9F255900102931000000",
+        "1644685000000000" "5362" "A2" "063B9F255900102931000000",
         (const char* const[]){ "TCH Warm water CI=A2\n", "Status  proprietary",
                                "Hex00 063B9F255900", NULL },
         "VolFlow");

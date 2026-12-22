@@ -95,6 +95,9 @@ typedef struct {
     char value[20];
 } DetailRow;
 
+/* The Data page: 15 decoded rows and the five TPL status flags. */
+#define DETAIL_MAX_ROWS 20
+
 void detail_canvas_set_rows(DetailCanvas* dc, const DetailRow* rows, size_t n);
 
 /* Replace the Data page rows and the APDU of the meter already shown, for
@@ -118,6 +121,6 @@ void detail_canvas_set_raw(DetailCanvas* dc,
  * readings in clear and also an encrypted telegram. `present` false takes
  * the page away; `locked` gives it the [OK Key] button. Up to
  * DETAIL_ENC_ROWS rows are copied. Pushed live; keeps the scroll. */
-#define DETAIL_ENC_ROWS 10
+#define DETAIL_ENC_ROWS 15
 void detail_canvas_set_encrypted(DetailCanvas* dc, bool present, bool locked,
                                  const DetailRow* rows, size_t n);

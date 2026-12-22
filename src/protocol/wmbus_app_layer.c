@@ -147,42 +147,35 @@ static const VifEntry k_vif[] = {
     {0xFF, 0x7A, 0, "BusAddr",    "",       VifKindAuto},
 };
 
-/* Extension VIF table after primary 0xFB. EN 13757-3 Table 14a. */
+/* Extension VIF table after primary 0xFB. EN 13757-3:2018 Table 14, as
+ * implemented by github.com/tudborg/exmbus vif_table_fb.ex; the US and
+ * Fahrenheit codes it lists as withdrawn in 2004 follow the older table
+ * at m-bus.com/documentation-wired/08-appendix, section 8.4.4 b. Codes
+ * in neither stay Unknown: a guessed unit is worse than no row. */
 static const VifEntry k_vif_fb[] = {
-    /* Energy MWh: 0000_000n → 10^(n-1) MWh, run of 2 codes */
     {0x7E, 0x00, -1, "Energy",      "MWh",   VifKindAuto},
-    /* Energy GJ:  0000_100n → 10^(n-1) GJ */
+    {0x7E, 0x02,  0, "Q-energy",    "kvarh", VifKindAuto},
+    {0x7E, 0x04,  0, "S-energy",    "kVAh",  VifKindAuto},
     {0x7E, 0x08, -1, "Energy",      "GJ",    VifKindAuto},
-    /* Volume m^3 nominal: 0001_000n → 10^(n-1) m^3 (after the
-     * standard run of 8 already covered by the primary VIF) */
-    {0x7E, 0x10, -1, "Volume",      "m^3",   VifKindAuto},
-    /* Mass tonne: 0001_100n → 10^(n-1) t */
-    {0x7E, 0x18, -1, "Mass",        "t",     VifKindAuto},
-    /* Volume cubic feet: 0010_000n */
-    {0x7E, 0x20,  0, "Volume",      "ft^3",  VifKindAuto},
-    /* Volume gallon US: 0010_001n */
-    {0x7E, 0x22,  0, "Volume",      "USgal", VifKindAuto},
-    /* Volume flow gallon/{minute,hour}: 0010_010n / 0010_011n */
-    {0x7E, 0x24,  0, "VolFlow",  "gal/h", VifKindAuto},
-    {0x7E, 0x26,  0, "VolFlow",  "gal/m", VifKindAuto},
-    /* Power MW: 0010_100n → 10^(n-1) MW */
-    {0x7E, 0x28, -1, "Power",       "MW",    VifKindAuto},
-    /* Power GJ/h: 0011_000n → 10^(n-1) GJ/h */
-    {0x7E, 0x30, -1, "Power",       "GJ/h",  VifKindAuto},
-    /* Flow temperature in F: 0101_10nn */
-    {0x7C, 0x58, -3, "FlowTemp", "F",     VifKindAuto},
-    {0x7C, 0x5C, -3, "RetTemp",  "F",     VifKindAuto},
-    {0x7C, 0x60, -3, "TempDiff", "F",     VifKindAuto},
-    {0x7C, 0x64, -3, "ExtTemp",  "F",     VifKindAuto},
-    /* Cold/Warm-water-side flow temp (Kamstrup uses these). */
-    {0x7C, 0x68, -3, "ColdTemp", "C",     VifKindAuto},
-    /* Relative humidity 0001_101n → 10^(n-1) %RH */
+    {0x7E, 0x10,  2, "Volume",      "m^3",   VifKindAuto},
+    {0x7C, 0x14, -3, "Q-power",     "kvar",  VifKindAuto},
+    {0x7E, 0x18,  2, "Mass",        "t",     VifKindAuto},
     {0x7E, 0x1A, -1, "Humidity",    "%RH",   VifKindAuto},
-    /* Volume @ 0°C and other reference conditions (compressed-gas) */
-    {0x7E, 0x6E,  0, "VolRef",   "m^3",   VifKindAuto},
-    /* Phase angle, frequency — used by smart electricity meters. */
-    {0x7E, 0x70, -1, "Phase",       "deg",   VifKindAuto},
-    {0x7E, 0x72, -3, "Frequency",   "Hz",    VifKindAuto},
+    {0x7F, 0x20,  0, "Volume",      "ft^3",  VifKindAuto},
+    {0x7F, 0x21, -1, "Volume",      "ft^3",  VifKindAuto},
+    {0x7E, 0x22, -1, "Volume",      "USgal", VifKindAuto},
+    {0x7F, 0x24, -3, "VolFlow",     "gal/m", VifKindAuto},
+    {0x7F, 0x25,  0, "VolFlow",     "gal/m", VifKindAuto},
+    {0x7F, 0x26,  0, "VolFlow",     "gal/h", VifKindAuto},
+    {0x7E, 0x28, -1, "Power",       "MW",    VifKindAuto},
+    /* wmbusmeters drivers/src/gransystems.xmq 02FB2D, em24.xmq 02FB2E. */
+    {0x7C, 0x2C, -3, "Frequency",   "Hz",    VifKindAuto},
+    {0x7E, 0x30, -1, "Power",       "GJ/h",  VifKindAuto},
+    {0x7C, 0x34, -3, "S-power",     "kVA",   VifKindAuto},
+    {0x7C, 0x58, -3, "FlowTemp",    "F",     VifKindAuto},
+    {0x7C, 0x5C, -3, "RetTemp",     "F",     VifKindAuto},
+    {0x7C, 0x60, -3, "TempDiff",    "F",     VifKindAuto},
+    {0x7C, 0x64, -3, "ExtTemp",     "F",     VifKindAuto},
 };
 
 /* Extension VIF table after primary 0xFD. EN 13757-3 Table 14b/c.
@@ -227,17 +220,23 @@ static const VifEntry k_vif_fd[] = {
     {0x7F, 0x61,  0, "Cumul",       "",      VifKindAuto},
     /* Special supplier info (manufacturer-specific blob) */
     {0x7F, 0x67,  0, "SupplierInfo","",      VifKindHex},
-    /* Reactive / apparent energy & power (smart-meter trio) */
-    {0x7C, 0x68, -1, "Q-energy",    "kvarh", VifKindAuto},
-    {0x7C, 0x6C, -1, "S-energy",    "kVAh",  VifKindAuto},
+    /* FD 68-6F are durations, the low two bits pick the unit (h, d,
+     * months, years): m-bus.com/documentation-wired/08-appendix section
+     * 8.4.4 a, and libmbus mbus_vib_unit_lookup_fd. Reactive and
+     * apparent energy are FB codes, not these. */
+    {0x7F, 0x68,  0, "SinceCumul",  "h",     VifKindAuto},
+    {0x7F, 0x69,  0, "SinceCumul",  "d",     VifKindAuto},
+    {0x7F, 0x6A,  0, "SinceCumul",  "mo",    VifKindAuto},
+    {0x7F, 0x6B,  0, "SinceCumul",  "y",     VifKindAuto},
+    {0x7F, 0x6C,  0, "BattTime",    "h",     VifKindAuto},
+    {0x7F, 0x6D,  0, "BattTime",    "d",     VifKindAuto},
+    {0x7F, 0x6E,  0, "BattTime",    "mo",    VifKindAuto},
+    {0x7F, 0x6F,  0, "BattTime",    "y",     VifKindAuto},
+    /* RF level (EN 13757-3 FD 71, signed dBm); gateways append it. FD 70
+     * and up is not phase or frequency: those are FB codes. */
+    {0x7F, 0x71,  0, "RfLevel",     "dBm",   VifKindAuto},
     /* Remaining battery (days) */
     {0x7F, 0x74,  0, "BatteryDays", "d",     VifKindAuto},
-    /* RF level (EN 13757-3 FD 71, signed dBm); gateways append it.
-     * Must precede the Phase run below, which also spans 0x71. */
-    {0x7F, 0x71,  0, "RfLevel",     "dBm",   VifKindAuto},
-    /* Phase difference / frequency for grid meters */
-    {0x7C, 0x70, -1, "Phase",       "deg",   VifKindAuto},
-    {0x7C, 0x74, -3, "Frequency",   "Hz",    VifKindAuto},
 };
 
 static const VifEntry* vif_table_lookup(const VifEntry* tbl, size_t n,
@@ -262,6 +261,59 @@ static const VifEntry* vif_lookup_fd(uint8_t vife) {
 }
 
 /* DIF/VIF walker. */
+
+static void hdr_push(WmbusRecord* r, uint8_t b) {
+    if(r->hdr_len < sizeof(r->hdr)) r->hdr[r->hdr_len++] = b;
+}
+
+/* Consume the combinable VIFEs that follow `prev` and note what they do to
+ * the record. Codes: EN 13757-3 combinable VIFE and record error tables
+ * (m-bus.com/documentation-wired/08-appendix 8.4.5 and 6.6;
+ * github.com/tudborg/exmbus vife.ex follows the 2018 edition). `date_vif`:
+ * the VIF is a date, so a "date of ..." qualifier keeps its meaning. */
+static void read_vifes(const uint8_t* a, size_t len, size_t* i, uint8_t prev,
+                       bool date_vif, WmbusRecord* r) {
+    bool table_fc = false, mfct = false;
+    while((prev & 0x80) && *i < len) {
+        prev = a[(*i)++];
+        hdr_push(r, prev);
+        uint8_t e = prev & 0x7F;
+        if(mfct) continue; /* manufacturer VIFEs: no standard meaning */
+        if(table_fc) {
+            table_fc = false;
+            if(e >= 0x01 && e <= 0x03)
+                r->flags |= (uint8_t)(e << WMBUS_REC_PHASE_SHIFT);
+            else
+                r->flags |= WMBUS_REC_QUALIFIED;
+        } else if((e >= 0x01 && e <= 0x11) || (e >= 0x15 && e <= 0x1C)) {
+            r->flags |= WMBUS_REC_ERROR;
+        } else if(e == 0x00 || e == 0x1D || e == 0x3B || e == 0x3E) {
+            /* no error, standard data, forward flow, at base conditions */
+        } else if(e == 0x3C) {
+            r->flags |= WMBUS_REC_BACKWARD;
+        } else if(e == 0x13 || e == 0x1E || e == 0x1F || (e >= 0x20 && e <= 0x39) ||
+                  (e >= 0x78 && e <= 0x7B)) {
+            /* compact profile, per-unit or pulse weight, start date,
+             * additive constant: the data is not a value in the VIF unit */
+            r->flags |= WMBUS_REC_NOT_VALUE;
+        } else if(e == 0x41 || e == 0x42 || e == 0x43 || e == 0x46 || e == 0x47 ||
+                  e == 0x49 || e == 0x4A || e == 0x4B || e == 0x4E || e == 0x4F ||
+                  (e >= 0x50 && e <= 0x67) || e == 0x6A || e == 0x6B || e == 0x6E ||
+                  e == 0x6F) {
+            /* a count, date or duration about the quantity */
+            r->flags |= date_vif ? WMBUS_REC_QUALIFIED : WMBUS_REC_NOT_VALUE;
+        } else if(e >= 0x70 && e <= 0x77) {
+            r->exponent = (int8_t)(r->exponent + (e & 0x07) - 6);
+        } else if(e == 0x7D) {
+            r->exponent = (int8_t)(r->exponent + 3);
+        } else if(e == 0x7C) {
+            table_fc = true;
+        } else {
+            r->flags |= WMBUS_REC_QUALIFIED;
+            mfct = (e == 0x7F);
+        }
+    }
+}
 
 size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx) {
     size_t i = 0;
@@ -289,20 +341,22 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
         uint8_t dif = a[i++];
         r.hdr[r.hdr_len++] = dif;
         r.storage_no = (dif >> 6) & 0x01;            /* LSB of storage */
-        r.tariff = 0;
-        r.subunit = 0;
-        uint8_t func_field = (dif >> 4) & 0x03;
-        (void)func_field;
+        r.func = (dif >> 4) & 0x03;
+        unsigned k = 0;
         while(i < len && (a[i - 1] & 0x80)) {
             uint8_t dife = a[i++];
             if(r.hdr_len < sizeof(r.hdr)) r.hdr[r.hdr_len++] = dife;
-            /* The fields are 8 bits wide: DIFEs past what they hold (and
-             * past hdr[]) add nothing, and the shift count stays below
-             * the width of int. */
-            unsigned k = (unsigned)r.hdr_len - 2u;
-            if(k < 2) r.storage_no |= (uint8_t)((dife & 0x0F) << (1 + 4 * k));
-            if(k < 4) r.tariff   |= (uint8_t)(((dife >> 4) & 0x03) << (2 * k));
-            if(k < 8) r.subunit  |= (uint8_t)(((dife >> 6) & 0x01) << k);
+            /* A number too large for its field saturates, so it can never
+             * wrap round to 0 and pass for the current value. The shift
+             * counts stay below the width of int. */
+            uint8_t st = dife & 0x0F, ta = (dife >> 4) & 0x03, su = (dife >> 6) & 0x01;
+            if(k < 3) r.storage_no |= (uint16_t)(st << (1 + 4 * k));
+            else if(st) r.storage_no = UINT16_MAX;
+            if(k < 4) r.tariff |= (uint8_t)(ta << (2 * k));
+            else if(ta) r.tariff = UINT8_MAX;
+            if(k < 8) r.subunit |= (uint8_t)(su << k);
+            else if(su) r.subunit = UINT8_MAX;
+            k++;
         }
 
         /* VIF + VIFE chain.
@@ -315,9 +369,8 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
          *     and that many ASCII bytes follow before any further VIFE
          *
          * Additional VIFE bytes after the "real" VIF carry semantic
-         * modifiers (per-storage, per-tariff, error states, …). We
-         * walk past them but only consume the high-bit-extension
-         * convention; their flag meanings are not yet rendered.
+         * modifiers (error states, backward flow, correction factors,
+         * ...): read_vifes().
          *
          * The two extension markers are matched by their LOW bits
          * (0x7B = 0xFB & 0x7F, 0x7D = 0xFD & 0x7F) so the high bit
@@ -345,13 +398,7 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
                 r.exponent = (int8_t)(ve->exp_base + (vife & ~ve->mask & 0x7F));
                 kind_hint  = ve->kind;
             }
-            /* Skip further VIFE flag bytes; their semantics are not
-             * yet rendered but they must be consumed. */
-            uint8_t prev = vife;
-            while((prev & 0x80) && i < len) {
-                prev = a[i++];
-                if(r.hdr_len < sizeof(r.hdr)) r.hdr[r.hdr_len++] = prev;
-            }
+            read_vifes(a, len, &i, vife, false, &r);
         } else if(vif_low == 0x7C) {
             /* Plain-text VIF: next byte is the length (LVAR), followed
              * by ASCII characters in reverse byte order, optionally
@@ -365,7 +412,8 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
             uint8_t keep = tlen;
             if(keep > sizeof(plain_text_buf) - 1) keep = sizeof(plain_text_buf) - 1;
             for(uint8_t k = 0; k < keep; k++) {
-                plain_text_buf[k] = (char)a[i + tlen - 1 - k];
+                char ch = (char)a[i + tlen - 1 - k];
+                plain_text_buf[k] = ch == ' ' ? '_' : ch; /* one-word label */
                 if(r.hdr_len < sizeof(r.hdr)) r.hdr[r.hdr_len++] = a[i + k];
             }
             plain_text_buf[keep] = 0;
@@ -374,16 +422,7 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
             plain_text_vif = true;
             r.quantity = plain_text_buf;
             r.unit     = "";
-            r.exponent = 0;
-            /* Skip trailing VIFE flag bytes if the original VIF had
-             * the high bit set. */
-            if(vif & 0x80) {
-                uint8_t prev = vif;
-                while((prev & 0x80) && i < len) {
-                    prev = a[i++];
-                    if(r.hdr_len < sizeof(r.hdr)) r.hdr[r.hdr_len++] = prev;
-                }
-            }
+            read_vifes(a, len, &i, vif, false, &r);
         } else {
             /* Standard primary VIF + optional VIFE chain. */
             ve = vif_lookup(vif);
@@ -393,16 +432,11 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
                 r.exponent = (int8_t)(ve->exp_base + (vif & ~ve->mask & 0x7F));
                 kind_hint  = ve->kind;
             }
-            uint8_t prev = vif;
-            while((prev & 0x80) && i < len) {
-                prev = a[i++];
-                if(r.hdr_len < sizeof(r.hdr)) r.hdr[r.hdr_len++] = prev;
-            }
+            read_vifes(a, len, &i, vif, vif_low == 0x6C || vif_low == 0x6D, &r);
         }
         if(!ve && !plain_text_vif) {
             r.quantity = "Unknown";
             r.unit     = "";
-            r.exponent = 0;
         }
         (void)plain_text_len;
 
@@ -433,6 +467,8 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
             r.raw = &a[i]; r.raw_len = 0;
             if(cb) cb(&r, ctx);
             produced++;
+            /* "No data" and "selection for readout" have no bytes to skip. */
+            if((dif & 0x07) == 0) continue;
             break;
         }
 
@@ -504,20 +540,31 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
                 int mon = (w >> 8) & 0x0F;
                 int yr  = ((w >> 5) & 0x07) | (((w >> 12) & 0x0F) << 3);
                 /* FFFF (month 15) is "not set": left empty, so the
-                 * record is skipped, as wmbusmeters prints "". */
-                if(day && mon && mon <= 12)
+                 * record is skipped, as wmbusmeters prints "". Year 127
+                 * means "every year". */
+                if(day && mon && mon <= 12 && yr <= 99)
                     snprintf(r.s, sizeof(r.s), "%04d-%02d-%02d", 2000 + yr, mon, day);
                 r.kind = WmbusValueDate; r.s_len = strlen(r.s);
             }
         } else if((vif & 0x7F) == 0x6D) {
-            /* EN 13757-3 Annex A; wmbusmeters src/dvparser.cc
-             * extractDVdate. The DIF length picks the type:
+            /* EN 13757-3 Annex A. The DIF length picks the type:
+             *   3 bytes "type J": sec, min, hour (exmbus data_type.ex)
              *   4 bytes "type F": min, hour, day|yr_lo, mon|yr_hi
              *   6 bytes "type I": sec, min, hour|wday, day|yr_lo,
              *                     mon|yr_hi, week
              * Year = bits 5-7 of the day byte (low 3) and bits 4-7 of
-             * the month byte (high 4). */
-            if(dlen == 4 || dlen == 6) {
+             * the month byte (high 4). Bit 7 of the minute byte in F and
+             * I says the time is invalid (libmbus mbus_data_tm_decode).
+             * The summer-time flags (F: bit 7 of the hour byte) and the
+             * other spare bits are masked off: the fields already hold
+             * local time, so there is nothing to add. */
+            if(dlen == 3) {
+                int sec = d[0] & 0x3F, min = d[1] & 0x3F, hr = d[2] & 0x1F;
+                if(sec <= 59 && min <= 59 && hr <= 23)
+                    snprintf(r.s, sizeof(r.s), "%02d:%02d:%02d", hr, min, sec);
+                r.quantity = "Time";
+                r.kind = WmbusValueDate; r.s_len = strlen(r.s);
+            } else if(dlen == 4 || dlen == 6) {
                 const uint8_t* t = (dlen == 6) ? d + 1 : d;
                 int sec = (dlen == 6) ? (d[0] & 0x3F) : -1;
                 int min = t[0] & 0x3F;
@@ -525,12 +572,14 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
                 int day = t[2] & 0x1F;
                 int mon = t[3] & 0x0F;
                 int yr  = ((t[2] >> 5) & 0x07) | (((t[3] >> 4) & 0x0F) << 3);
-                snprintf(r.s, sizeof(r.s), "%04d-%02d-%02d %02d:%02d",
-                         2000 + yr, mon, day, hr, min);
+                if(!(t[0] & 0x80) && sec <= 59 && min <= 59 && hr <= 23 && day &&
+                   mon && mon <= 12 && yr <= 99)
+                    snprintf(r.s, sizeof(r.s), "%04d-%02d-%02d %02d:%02d",
+                             2000 + yr, mon, day, hr, min);
                 /* Seconds only if they fit the detail canvas's
                  * 19-character value column. */
                 size_t n = strlen(r.s);
-                if(sec >= 0 && n + 3 <= 19)
+                if(n && sec >= 0 && n + 3 <= 19)
                     snprintf(r.s + n, sizeof(r.s) - n, ":%02d", sec);
                 r.kind = WmbusValueDate; r.s_len = strlen(r.s);
             } /* other lengths: skipped, as before */
@@ -539,10 +588,10 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
             union { uint32_t u; float f; } u = { 0 };
             u.u = (uint32_t)(d[0] | (d[1] << 8) | (d[2] << 16) | ((uint32_t)d[3] << 24));
             r.kind = WmbusValueReal;
-            r.r = (double)u.f;
+            r.r = u.f;
             /* Like integers, the VIF exponent scales the value. */
-            for(int e = r.exponent; e > 0; e--) r.r *= (double)10;
-            for(int e = r.exponent; e < 0; e++) r.r /= (double)10;
+            for(int e = r.exponent; e > 0; e--) r.r *= 10.0f;
+            for(int e = r.exponent; e < 0; e++) r.r /= 10.0f;
         } else if((dif & 0x0F) == 0xD) {
             /* Variable-length string */
             r.kind = WmbusValueString;
@@ -555,6 +604,9 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
             r.i = read_int_le(d, dlen);
         }
 
+        /* Flagged by the meter, or not a value at all: hand on no value. */
+        if(r.flags & (WMBUS_REC_ERROR | WMBUS_REC_NOT_VALUE)) r.kind = WmbusValueNone;
+
         if(cb) cb(&r, ctx);
         produced++;
     }
@@ -564,9 +616,31 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
 /* Renderer: short labels + real units, no scientific notation, drops
  * uninformative records. Lines are "Label  Value" (two spaces, no
  * colon) so the detail canvas splits them like driver output (Unknown, zero fillers, empty dates). */
-typedef struct { char* out; size_t cap; size_t pos; uint8_t emitted; } RenderCtx;
+typedef struct {
+    char* out;
+    size_t cap;
+    size_t pos;
+    uint8_t emitted;
+    uint8_t pass; /* RenderPass */
+} RenderCtx;
 
-#define RENDER_MAX_LINES 10
+/* Rows come out in passes over the records, each in telegram order: the
+ * meter list shows the first row, so current readings lead, and stored ones
+ * must not crowd the others out of the row limit. */
+typedef enum {
+    RenderReadings, /* current numbers and errors */
+    RenderPartial,  /* current too, but per tariff, sub-unit, phase or VIFE */
+    RenderDates,    /* and the backward-flow registers */
+    RenderInfo,     /* texts and the meter's housekeeping */
+    RenderHistory,  /* stored, maximum, minimum */
+    RenderPassCount,
+} RenderPass;
+
+/* The detail canvas holds 16 rows; current values take some of these, and
+ * a year of stored ones must still reach back a while. */
+#define RENDER_MAX_LINES 12
+/* The detail canvas's label column. */
+#define LABEL_LEN 11
 
 static void format_scaled_int(int64_t i, int e, const char* unit,
                               char* o, size_t cap) {
@@ -574,10 +648,12 @@ static void format_scaled_int(int64_t i, int e, const char* unit,
     int64_t scaled = i;
     int frac_digits = 0;
     if(e >= 0) {
-        while(e > 0 && scaled <  (int64_t)1000000000000LL) { scaled *= 10; e--; }
+        while(e > 0 && scaled < (int64_t)1000000000000LL && scaled > -(int64_t)1000000000000LL) { scaled *= 10; e--; }
     } else {
         frac_digits = -e;
-        if(frac_digits > 6) frac_digits = 6;
+        /* Six decimals are shown: drop the finer digits from the number
+         * itself, so that the rest keeps its scale. */
+        while(frac_digits > 6) { scaled /= 10; frac_digits--; }
     }
     if(frac_digits == 0) {
         snprintf(o, cap, "%lld %s", (long long)scaled, unit ? unit : "");
@@ -593,28 +669,13 @@ static void format_scaled_int(int64_t i, int e, const char* unit,
     if(frac == 0)
         snprintf(o, cap, "%lld %s", (long long)whole, unit ? unit : "");
     else {
-        /* Hand-roll the zero-padding to keep the output buffer bounded
-         * (the %0*lld combo confuses -Wformat-truncation). */
-        char fbuf[8];
-        int  fi = 0;
-        int64_t f = frac;
-        for(int k = 0; k < frac_digits && fi < (int)sizeof(fbuf) - 1; k++) {
-            fbuf[fi++] = (char)('0' + (int)((f / divisor / 10) % 10));
-            (void)0; /* unused branch */
-            divisor /= 10;
-        }
-        /* Simpler: just snprintf with explicit padding string. */
         char zeros[8] = "000000";
         int leading = frac_digits;
-        int64_t tmp = frac;
-        while(tmp > 0) { tmp /= 10; leading--; }
-        if(leading < 0) leading = 0;
-        if(leading > 6) leading = 6;
-        zeros[leading] = 0;
+        for(int64_t tmp = frac; tmp > 0; tmp /= 10) leading--;
+        zeros[leading < 0 ? 0 : leading] = 0;
         /* whole is 0 for -0.234: the sign would be lost. */
         snprintf(o, cap, "%s%lld.%s%lld %s", (scaled < 0 && whole == 0) ? "-" : "",
                  (long long)whole, zeros, (long long)frac, unit ? unit : "");
-        (void)fbuf; (void)fi;
     }
 }
 
@@ -637,55 +698,138 @@ static bool record_is_useful(const WmbusRecord* r) {
     }
     /* Skip empty date strings. */
     if(r->kind == WmbusValueDate && (!r->s_len || r->s[0] == 0)) return false;
-    /* Skip empty strings (firmware version etc.). */
-    if(r->kind == WmbusValueString && (!r->s_len || r->s[0] == 0)) return false;
+    /* Skip strings with nothing to read in them: empty, or all bytes
+     * unprintable ('.') or blank. */
+    if(r->kind == WmbusValueString && strspn(r->s, ". ") == strlen(r->s)) return false;
     return true;
+}
+
+/* A value of now, of the meter's own register: not stored, per tariff, per
+ * sub-unit, a maximum, or narrowed by a VIFE. */
+static bool record_is_current(const WmbusRecord* r) {
+    return !r->storage_no && !r->tariff && !r->subunit && !r->func &&
+           !(r->flags & (WMBUS_REC_BACKWARD | WMBUS_REC_QUALIFIED | WMBUS_REC_PHASE_MASK));
+}
+
+/* Label: quantity, then in this order Max / Min / Err (DIF function), Rev
+ * (backward flow), L1..L3 (phase), * (a VIFE we don't name), #storage,
+ * Ttariff, Usubunit. One word: the meter list cuts at the first space.
+ * False when the marks do not fit: a row without them would lie. */
+static bool record_label(const WmbusRecord* r, char* out, size_t cap) {
+    static const char* const func[] = {"", "Max", "Min", "Err"};
+    static const char* const phase[] = {"", "L1", "L2", "L3"};
+    static const char* const shorter[][2] = {
+        {"FlowTemp", "FlowT"}, {"RetTemp", "RetT"},  {"ExtTemp", "ExtT"},
+        {"TempDiff", "dT"},    {"VolFlow", "Flow"},  {"MassFlow", "MFlow"},
+        {"Pressure", "Press"}, {"Energy", "En"},     {"Volume", "Vol"},
+        {"DateTime", "Time"},  {"Frequency", "Freq"},
+        {"Humidity", "Hum"},   {"Operating", "OpTime"}, {"EnhancedID", "EnhID"},
+        {"TariffDur", "TDur"}};
+    char mark[32];
+    int n = snprintf(mark, sizeof(mark), "%s%s%s%s", func[r->func & 3],
+                     (r->flags & WMBUS_REC_BACKWARD) ? "Rev" : "",
+                     phase[(r->flags & WMBUS_REC_PHASE_MASK) >> WMBUS_REC_PHASE_SHIFT],
+                     (r->flags & WMBUS_REC_QUALIFIED) ? "*" : "");
+    if(r->storage_no)
+        n += snprintf(mark + n, sizeof(mark) - n, "#%u", (unsigned)r->storage_no);
+    if(r->tariff) n += snprintf(mark + n, sizeof(mark) - n, "T%u", (unsigned)r->tariff);
+    if(r->subunit) n += snprintf(mark + n, sizeof(mark) - n, "U%u", (unsigned)r->subunit);
+
+    const char* name = r->quantity;
+    if(n && strlen(name) + (size_t)n > LABEL_LEN) {
+        for(size_t i = 0; i < sizeof(shorter) / sizeof(shorter[0]); i++)
+            if(strcmp(name, shorter[i][0]) == 0) name = shorter[i][1];
+        if(strlen(name) + (size_t)n > LABEL_LEN) return false;
+    }
+    snprintf(out, cap, "%s%s", name, mark);
+    return true;
+}
+
+static RenderPass record_pass(const WmbusRecord* r) {
+    if(r->storage_no || r->func) return RenderHistory;
+    /* A register of its own (e.g. cooling energy), but not the reading. */
+    if(r->flags & WMBUS_REC_BACKWARD) return RenderDates;
+    if(!record_is_current(r)) return RenderPartial;
+    if(r->kind == WmbusValueDate) return RenderDates;
+    if(r->kind == WmbusValueString) return RenderInfo;
+    static const char* const housekeeping[] = {
+        "OnTime",     "Operating", "Actuality",   "AccessNo", "FabNo",
+        "EnhancedID", "BusAddr",   "BatteryDays", "RfLevel"};
+    for(size_t i = 0; i < sizeof(housekeeping) / sizeof(housekeeping[0]); i++)
+        if(strcmp(r->quantity, housekeeping[i]) == 0) return RenderInfo;
+    return RenderReadings;
 }
 
 static void render_cb(const WmbusRecord* r, void* c) {
     RenderCtx* x = (RenderCtx*)c;
     if(x->pos >= x->cap || x->emitted >= RENDER_MAX_LINES) return;
-    if(!record_is_useful(r)) return;
+    if(record_pass(r) != x->pass) return;
 
     char val[56]; /* sign + 2 x int64 + "." + unit */
-    switch(r->kind) {
-    case WmbusValueInt:
-    case WmbusValueBcd:
-        format_scaled_int(r->i, r->exponent, r->unit, val, sizeof(val));
-        break;
-    case WmbusValueReal: {
-        /* IEEE float -> scaled integer (×1000) so we never need to print
-         * a double. The toolchain treats fp constants as float, so we do
-         * the multiplication via printf which accepts double natively. */
-        snprintf(val, sizeof(val), "%.3f %s", r->r, r->unit ? r->unit : "");
-        break;
-    }
-    case WmbusValueString:
-    case WmbusValueDate:
-        snprintf(val, sizeof(val), "%s", r->s); break;
-    case WmbusValueRaw: {
-        size_t k = r->raw_len < 6 ? r->raw_len : 6;
-        char* p = val; *p = 0;
-        for(size_t i = 0; i < k; i++)
-            p += snprintf(p, val + sizeof(val) - p, "%02X", r->raw[i]);
-        if(r->raw_len > k) snprintf(p, val + sizeof(val) - p, "..");
-        break;
-    }
-    default:
-        return; /* WmbusValueNone — skip silently */
+    if(r->flags & WMBUS_REC_ERROR) {
+        /* Say so for a current value, or a stored one would stand first
+         * and read as the reading. Errors in stored records are dropped. */
+        if(!record_is_current(r) || strcmp(r->quantity, "Unknown") == 0) return;
+        snprintf(val, sizeof(val), "error");
+    } else {
+        if(!record_is_useful(r)) return;
+        switch(r->kind) {
+        case WmbusValueInt:
+        case WmbusValueBcd:
+            format_scaled_int(r->i, r->exponent, r->unit, val, sizeof(val));
+            break;
+        case WmbusValueReal: {
+            /* Without %f and double: their support code would take 1 KB. */
+            float a = r->r < 0 ? -r->r : r->r;
+            if(!(a < 1.0e15f)) return; /* NaN, infinity, no plausible value */
+            if(a >= 2.0e9f) {
+                /* No fraction left: the 24-bit mantissa, shifted. A cast to
+                 * 64 bits would pull in the double support code. */
+                union { float f; uint32_t u; } b = { a };
+                long long v = (long long)((b.u & 0x7FFFFFu) | 0x800000u) << ((b.u >> 23) - 150);
+                snprintf(val, sizeof(val), "%s%lld %s", r->r < 0 ? "-" : "", v,
+                         r->unit ? r->unit : "");
+                break;
+            }
+            unsigned long whole = (unsigned long)a;
+            unsigned long frac = (unsigned long)((a - (float)whole) * 1000.0f + 0.5f);
+            if(frac >= 1000) { whole++; frac -= 1000; }
+            snprintf(val, sizeof(val), "%s%lu.%03lu %s", r->r < 0 ? "-" : "", whole, frac,
+                     r->unit ? r->unit : "");
+            break;
+        }
+        case WmbusValueString:
+        case WmbusValueDate:
+            snprintf(val, sizeof(val), "%s", r->s); break;
+        case WmbusValueRaw: {
+            size_t k = r->raw_len < 6 ? r->raw_len : 6;
+            char* p = val; *p = 0;
+            for(size_t i = 0; i < k; i++)
+                p += snprintf(p, val + sizeof(val) - p, "%02X", r->raw[i]);
+            if(r->raw_len > k) snprintf(p, val + sizeof(val) - p, "..");
+            break;
+        }
+        default:
+            return; /* WmbusValueNone — skip silently */
+        }
     }
 
-    int n = snprintf(x->out + x->pos, x->cap - x->pos, "%s  %s\n",
-                     r->quantity, val);
-    if(n > 0) {
-        x->pos += (size_t)n;
-        x->emitted++;
+    char label[48]; /* quantity and every mark */
+    if(!record_label(r, label, sizeof(label))) return;
+    int n = snprintf(x->out + x->pos, x->cap - x->pos, "%s  %s\n", label, val);
+    if(n < 0 || (size_t)n >= x->cap - x->pos) {
+        /* No row rather than a number cut in the middle. */
+        x->out[x->pos] = 0;
+        x->emitted = RENDER_MAX_LINES;
+        return;
     }
+    x->pos += (size_t)n;
+    x->emitted++;
 }
 
 size_t wmbus_app_render(const uint8_t* a, size_t len, char* out, size_t out_size) {
-    RenderCtx c = { out, out_size, 0, 0 };
+    RenderCtx c = { out, out_size, 0, 0, 0 };
     if(out_size) out[0] = 0;
-    wmbus_app_parse(a, len, render_cb, &c);
+    for(; c.pass < RenderPassCount; c.pass++) wmbus_app_parse(a, len, render_cb, &c);
     return c.pos;
 }

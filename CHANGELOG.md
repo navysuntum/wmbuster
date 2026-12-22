@@ -7,6 +7,56 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Added
+- Time of day (3-byte) records.
+- BMeters Hydrodigit versions 0x15 (water) and 0x17 (water, warm water;
+  HYDRODIGIT-S1) are decoded. They came out as unknown meters.
+- BMeters Hydrodigit version 0x1E (water), same layout as 0x17; not yet
+  checked against a real meter.
+- BMeters Hydroclima heat cost allocator version 0x34: current and previous
+  consumption and average ambient temperatures. Its short history frames
+  show no readings.
+- Meters that send an encrypted OMS telegram inside an extended link layer
+  (e.g. Ebeco 500, XEEny, Hager smoke detector, Techem Vario 451 MID) are
+  shown as locked and decrypt with their key.
+
+### Changed
+- Meter values: current readings come first. Stored, tariff, sub-unit,
+  maximum and minimum, backward-flow and per-phase values are marked in
+  their label (`Volume#1`, `EnergyT2`, `PowerMax`, `EnergyRev`).
+
+### Fixed
+- Encrypted data inside an extended link layer was read as records and could
+  show made-up values.
+- A long list of values no longer ends in a number cut in the middle: a row
+  that does not fit is left out.
+- The meter list no longer shows a flag or a version string as the reading.
+- A value the meter flags as an error shows as `error`, not as a number, and
+  a date and time it flags as invalid is not shown.
+- Wrong names, units or scales for several extended codes: battery operating
+  time was shown as reactive or apparent energy, and some volume, mass and
+  gallon values were off by factors of 10 to 1000.
+- Correction factors the meter sends with a value are applied, and values
+  finer than six decimals keep their scale.
+- The detail screen gives each flag of the frame status its own **Status**
+  row, so a meter reporting several (e.g. ALARM with PERM ERR) no longer has
+  them cut off, and the Encrypted page shows a reported problem after
+  decryption too.
+- Hydrodigit: the fraud date no longer takes the fraud type into the month
+  (`2023-23-31`), the type has its own `Tamper` row, and an unset date is no
+  longer shown as `2000-00-00`.
+- Hydrodigit: a 15 or 31 in the meter's date or time no longer breaks the
+  values after the total.
+- Techem FM radio 4 water meters (warm and cold) are decoded: total, value at
+  the target date, target date and date of the last update. They were shown
+  as a hex dump. The total is target + since then, as on MK-Radio 3/4; it is
+  not checked against the display of a meter with a target above 0.
+- Techem heat cost allocators of version 0x6A are named and decoded in their
+  OMS telegram.
+- Unencrypted OMS telegrams of Techem heat cost allocators (versions 0x69 and
+  0x94) were read with the layout of the proprietary frame and showed wrong
+  values.
+
 ## [1.13.0] — 2026-12-22
 
 ### Added

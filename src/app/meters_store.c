@@ -1,6 +1,7 @@
 /* meters.csv codec and CSV export rows. The format is in meters_store.h. */
 
 #include "meters_store.h"
+#include "text_rows.h"
 #include "../protocol/wmbus_manuf.h"
 #include "../protocol/wmbus_medium.h"
 
@@ -70,7 +71,9 @@ size_t wmbus_meter_format(const WmbusMeter* m, char* buf, size_t n) {
         puts_raw(&o, hx);
     }
     put(&o, ',');
-    puts_escaped(&o, m->last_value);
+    char value[WMBUS_VALUE_LEN];
+    wmbus_text_summary(m->text, value, sizeof(value));
+    puts_escaped(&o, value);
     put(&o, ',');
     puts_escaped(&o, m->text);
     put(&o, '\n');
@@ -211,7 +214,9 @@ bool wmbus_meter_parse(const char* line, size_t len, unsigned version, WmbusMete
     }
     out->apdu_len = (uint8_t)(hl / 2);
 
-    if(!field(&p, end, out->last_value, sizeof(out->last_value), false)) return false;
+    /* The value is there for whoever reads the file; the text has it. */
+    char value[WMBUS_VALUE_LEN];
+    if(!field(&p, end, value, sizeof(value), false)) return false;
     if(!field(&p, end, out->text, sizeof(out->text), true)) return false;
 
     out->restored = true;
@@ -260,7 +265,9 @@ size_t wmbus_meter_export_row(const WmbusMeter* m, char* buf, size_t n) {
              (unsigned long)m->telegram_count, interval, m->encrypted ? "yes" : "no",
              m->decrypted_ok ? "yes" : "no");
     puts_raw(&o, head);
-    put_csv(&o, m->last_value);
+    char value[WMBUS_VALUE_LEN];
+    wmbus_text_summary(m->text, value, sizeof(value));
+    put_csv(&o, value);
     put(&o, '\n');
     return finish(&o);
 }

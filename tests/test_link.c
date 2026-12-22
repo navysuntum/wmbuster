@@ -67,8 +67,7 @@ static const Vec VECTORS[] = {
       "TCH", 0x6A, 0x08, 0x7A, 0 },
 
     /* TCH v0x52 medium 0x62 (Techem warm water) — CI=0xA2, proprietary,
-     * never encrypted. No driver claims v0x52, so the engine shows it as
-     * a hex dump, never through the OMS walker. */
+     * never encrypted (FM radio 4). */
     { "TCH v52 heat (proprietary CI=0xA2)",
       "2d44685000000000" "5262" "a2" "0697340400d009000004000000",
       "TCH", 0x52, 0x62, 0xA2, 0 },
@@ -316,6 +315,65 @@ int main(void) {
         }
         printf("[%s] truncated AFL / ELL frames: no over-read\n", pass ? "PASS" : "FAIL");
         extra++;
+    }
+
+    /* One detail row per flag, so none is cut off, and each word fits a
+     * row (DetailRow.value, 19 chars). */
+    {
+        bool pass = true;
+        for(unsigned sts = 0; sts <= 0xFF; sts++) {
+            uint8_t parts[WMBUS_TPL_STATUS_PARTS];
+            size_t n = wmbus_tpl_status_parts((uint8_t)sts, parts);
+            uint8_t all = 0;
+            for(size_t i = 0; i < n; i++) {
+                char out[40];
+                wmbus_tpl_status_str(parts[i], out, sizeof(out));
+                all |= parts[i];
+                if(strlen(out) > 9) pass = false;
+            }
+            if(n < 1 || all != sts) pass = false;
+        }
+        printf("[%s] status parts cover all 256 bytes\n", pass ? "PASS" : "FAIL");
+        if(!pass) failures++;
+        extra++;
+    }
+
+    /* DME 7B/07 (wmbusmeters drivers/src/dme_07.xmq, issue #2094): the
+     * upstream telegrams with TPL status 0x2B, whose upstream status has
+     * ALARM and PERMANENT_ERROR (TPL_STS_32 is our "MFCT 20"), and a
+     * synthetic one without encryption (configuration word 0). */
+    {
+        static const char* const T[3] = {
+            "1E44A511781820737B077A892B10052F2F0413EED6030002FD1710002F2F2F",
+            ("3E44A511781820737B077A892B30052F2F0413EED603000FA5110100010100000000000031A2"
+             "1B5F38D8014306310B5B0C96093C09370A0000250F7D362334"),
+            "1644A511000000007B077A892B00000413EED6030002FD171000",
+        };
+        static const char* const want[] = {"ALARM", "PERM ERR", "MFCT 20"};
+        for(size_t t = 0; t < 3; t++) {
+            uint8_t fr[80];
+            size_t len = 0;
+            for(const char* h = T[t]; h[0] && h[1] && len < sizeof(fr); h += 2) {
+                unsigned v = 0;
+                sscanf(h, "%2x", &v);
+                fr[len++] = (uint8_t)v;
+            }
+            WmbusLinkFrame f;
+            bool pass = wmbus_link_parse(fr, len, &f) && f.version == 0x7B &&
+                        f.medium == 0x07 && f.has_tpl_status && f.tpl_status == 0x2B &&
+                        f.enc_mode == (t < 2 ? 5 : 0);
+            uint8_t parts[WMBUS_TPL_STATUS_PARTS];
+            size_t n = pass ? wmbus_tpl_status_parts(f.tpl_status, parts) : 0;
+            if(n != 3) pass = false;
+            for(size_t i = 0; pass && i < n; i++) {
+                char out[20];
+                wmbus_tpl_status_str(parts[i], out, sizeof(out));
+                if(strcmp(out, want[i])) pass = false;
+            }
+            printf("[%s] DME 7B/07 status 0x2B, telegram %zu\n", pass ? "PASS" : "FAIL", t + 1);
+            if(!pass) failures++;
+            extra++;
+        }
     }
 
     /* Status words. */

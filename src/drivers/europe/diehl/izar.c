@@ -285,7 +285,7 @@ static size_t decode_izar_ex(const WmbusDecodeCtx* ctx,
     uint8_t h0 = ctx->apdu[0];
     uint8_t h1 = ctx->apdu[1];
     uint8_t h2 = ctx->apdu[2];
-    double  battery_y = (h1 & 0x1F) / 2.0;
+    unsigned battery_hy = h1 & 0x1F; /* half years */
     int     period_s  = 1 << ((h0 & 0x0F) + 2);
 
     /* Total / last-month consumption in liters → m³ for display. */
@@ -313,7 +313,7 @@ static size_t decode_izar_ex(const WmbusDecodeCtx* ctx,
     }
 
     pos = row(out, cap, pos, "Battery", "%u.%u y",
-              (unsigned)(battery_y), (unsigned)((unsigned)(battery_y * 10) % 10));
+              battery_hy / 2, (battery_hy & 1) ? 5u : 0u);
     pos = row(out, cap, pos, "Period",  "%d s", period_s);
 
     if(ctx->manuf == MANUF_SAP) {

@@ -48,10 +48,10 @@ static size_t decode_gwf(const WmbusDecodeCtx* ctx, char* out, size_t cap) {
         pos += (size_t)snprintf(out + pos, cap - pos,
                                 "Alarms %s\n"
                                 "Mode  %s\n"
-                                "Batt  %.1f y\n",
+                                "Batt  %u.%u y\n",
                                 ap ? alarms : "OK",
                                 (b & 0x01) ? "saving" : "normal",
-                                (double)(b >> 3) / (double)2.0);
+                                (unsigned)(b >> 4), (b & 0x08) ? 5u : 0u);
     } else {
         pos += (size_t)snprintf(out + pos, cap - pos,
                                 "MfctTyp %02X\n", (unsigned)type);

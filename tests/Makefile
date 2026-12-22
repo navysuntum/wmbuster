@@ -36,6 +36,7 @@ test_apator_hca: $(APATOR_HCA_SRC)
 
 PORTS_SRC = test_ports.c \
             ../src/drivers/europe/bmeters/hydrodigit.c \
+            ../src/drivers/europe/bmeters/hydroclima_v34.c \
             ../src/drivers/europe/engelmann/hydroclima.c \
             ../src/drivers/europe/sontex/rfmtx1.c \
             ../src/drivers/europe/zenner/zenner0b.c \
@@ -84,6 +85,7 @@ TECHEM_SRC = test_techem.c \
              ../src/drivers/europe/techem/_compact.c \
              ../src/drivers/europe/techem/fhkv_hca.c \
              ../src/drivers/europe/techem/mkradio_water.c \
+             ../src/drivers/europe/techem/fmradio4.c \
              ../src/drivers/europe/techem/compact5_heat.c \
              ../src/drivers/europe/techem/vario_heat.c \
              ../src/drivers/europe/techem/smoke.c \
@@ -120,6 +122,7 @@ test_favourites: $(FAV_SRC)
 
 METERS_STORE_SRC = test_meters_store.c \
                    ../src/app/meters_store.c \
+                   ../src/app/text_rows.c \
                    ../src/app/rssi_hist.c \
                    ../src/app/meter_interval.c \
                    ../src/protocol/wmbus_manuf.c \
@@ -214,7 +217,19 @@ SLICER_SRC = test_slicer.c \
 test_slicer: $(SLICER_SRC) ../src/radio/wmbus_slicer.h
 	$(CC) $(CFLAGS) $(SLICER_SRC) -o $@
 
-check: test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer
+TELEGRAM_SRC = test_telegram.c \
+               ../src/app/telegram.c \
+               ../src/app/text_rows.c \
+               ../src/app/value_short.c \
+               ../src/drivers/engine/driver.c \
+               ../src/drivers/engine/registry.c \
+               $(wildcard ../src/drivers/europe/*/*.c) \
+               $(wildcard ../src/protocol/*.c)
+
+test_telegram: $(TELEGRAM_SRC)
+	$(CC) $(CFLAGS) $(TELEGRAM_SRC) -o $@
+
+check: test_telegram test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer
 	./test_link
 	./test_izar
 	./test_apator_hca
@@ -236,8 +251,9 @@ check: test_crc test_link test_izar test_apator_hca test_ports test_aes test_kam
 	./test_registry
 	./test_app_layer
 	./test_slicer
+	./test_telegram
 
 clean:
-	rm -f test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer
+	rm -f test_telegram test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer
 
 .PHONY: check clean

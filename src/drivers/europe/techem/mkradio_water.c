@@ -23,7 +23,7 @@ static const WmbusMVT k_mvt_mk3[] = {
 static size_t decode_mk3(uint16_t m, uint8_t v, uint8_t med,
                          const uint8_t* a, size_t l, char* o, size_t cap) {
     (void)m; (void)v;
-    return techem_decode_water(/* with_dates */ true, med, a, l, o, cap);
+    return techem_decode_water(TECHEM_WATER_MKRADIO3, med, a, l, o, cap);
 }
 const WmbusDriver wmbus_drv_techem_mkradio3 = {
     .id = "techem-mkradio3",
@@ -46,7 +46,7 @@ static const WmbusMVT k_mvt_mk4[] = {
 static size_t decode_mk4(uint16_t m, uint8_t v, uint8_t med,
                          const uint8_t* a, size_t l, char* o, size_t cap) {
     (void)m; (void)v;
-    return techem_decode_water(/* with_dates */ false, med, a, l, o, cap);
+    return techem_decode_water(TECHEM_WATER_NO_DATES, med, a, l, o, cap);
 }
 const WmbusDriver wmbus_drv_techem_mkradio4 = {
     .id = "techem-mkradio4",

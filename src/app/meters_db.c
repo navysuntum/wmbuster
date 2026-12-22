@@ -1,4 +1,5 @@
 #include "meters_db.h"
+#include "text_rows.h"
 #include <string.h>
 
 WmbusMeter* meters_db_upsert(WmbusApp* app, uint16_t m, uint32_t id) {
@@ -64,8 +65,7 @@ void meters_db_enc_text_put(WmbusApp* app, uint16_t m, uint32_t id, const char* 
     e->manuf = m;
     e->id = id;
     e->tick = furi_get_tick();
-    strncpy(e->text, text, sizeof(e->text) - 1);
-    e->text[sizeof(e->text) - 1] = 0;
+    wmbus_text_copy(e->text, sizeof(e->text), text);
 }
 
 const char* meters_db_enc_text_get(const WmbusApp* app, uint16_t m, uint32_t id) {

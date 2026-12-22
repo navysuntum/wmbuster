@@ -9,6 +9,8 @@
 #include "rssi_hist.h"
 
 #define WMBUS_MAX_METERS         32
+/* The value of a row, as wmbus_text_summary takes it from the text. */
+#define WMBUS_VALUE_LEN          32
 
 /* A meter can send under one ID both in clear and encrypted (meter_kinds.h). */
 typedef enum {
@@ -43,7 +45,6 @@ typedef struct {
     uint32_t interval_s[MeterKind_Count]; /* learned transmit interval, 0 = unknown */
     uint32_t last_rtc;       /* RTC Unix time of the last packet, 0 = unknown */
     uint32_t telegram_count;
-    char     last_value[32];/* short single-line summary for the meter list */
     MeterEncrypted enc;
     /* These three describe the telegram the row shows. */
     bool     encrypted;

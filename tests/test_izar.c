@@ -134,10 +134,19 @@ int main(void) {
     /* Corrupted frames (SAP,00,07 frame above, one byte changed): the
      * first decoded byte must be the 0x4B marker, so a flipped first
      * encrypted byte or a flipped seed byte (here the CI, A2 -> A1) may
-     * not be shown as a reading. The marker only covers the seed bits
-     * that reach the first keystream byte: a flipped apdu[0] (battery /
-     * period header) still decodes, as in upstream; there is no
-     * checksum to catch it. */
+     * not be shown as a reading.
+     *
+     * The marker cannot cover every seed byte, as in upstream: apdu[0]
+     * (general alarm and period) sits in seed bits 23..16, which reach
+     * the keystream only from the second byte on. The marker still
+     * matches while the totals and the date after it come out wrong. Bits
+     * 7..4 of apdu[1] behave the same from the third byte on. The body
+     * has no checksum and no field with a value that a genuine meter is
+     * bound to send (a total may run backwards, a date may be unset), so
+     * no further check is made. On air such a change is caught by the
+     * link CRC: apdu[0] is in a 16-byte Format A block, where the CRC
+     * detects any error of up to 5 bits. These frames enter after the CRC
+     * has been removed. */
     fails += run("izar corrupted marker rejected",
         "1944304C72242421D401A2_013D4013DE8B46A4999C1293E582CC",
         0x21242472, 0x00, 0x07,

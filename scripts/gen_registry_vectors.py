@@ -91,6 +91,7 @@ UPSTREAM_TO_OURS = {
     "fhkvdataiii": "wmbus_drv_techem_fhkv",
     "fhkvdataiv": "wmbus_drv_techem_fhkv",
     "fiowater": "wmbus_drv_fiotech",
+    "fmradio4": "wmbus_drv_techem_fmradio4",
     "gransystems": "wmbus_drv_gransystems",
     "gwfgas": "wmbus_drv_gwf",
     "gwfwater": "wmbus_drv_gwf_water",
@@ -99,6 +100,7 @@ UPSTREAM_TO_OURS = {
     "hydrocalm3": "wmbus_drv_bm_hydrocalm3",
     "hydrocalm4": "wmbus_drv_bm_hydrocalm4",
     "hydroclimav2": "wmbus_drv_engelmann_hydroclima",
+    "hydroclimav34": "wmbus_drv_bm_hydroclima_v34",
     "hydrodigit": "wmbus_drv_bmeters_hydrodigit",
     "hydrus": "wmbus_drv_diehl_hydrus",
     "iem3000": "wmbus_drv_iem3000",
@@ -190,9 +192,6 @@ UPSTREAM_TO_OURS = {
 # is kept short. Custom decoders get a new version only after their byte
 # layout has been checked for it (correctness over coverage).
 KNOWN_GAPS = {
-    ("fhkvdataiv", "TCH,6A,08"): "fhkv decoder not checked for version 0x6A",
-    ("hydrodigit", "BMT,17,06"): "hydrodigit decoder not checked for version 0x17",
-    ("hydrodigit", "BMT,15,07"): "hydrodigit decoder not checked for version 0x15",
 }
 
 

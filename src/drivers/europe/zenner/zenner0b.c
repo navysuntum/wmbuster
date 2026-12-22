@@ -34,15 +34,16 @@ static size_t decode_zenner0b(const WmbusDecodeCtx* ctx, char* out, size_t cap) 
     uint32_t target = le32(m + 4);
     uint32_t total  = le32(m + 8);
 
-    /* 1/256000 m³ resolution → millilitre granularity in three places. */
-    double total_m3  = (double)total  / (double)256000.0;
-    double target_m3 = (double)target / (double)256000.0;
+    /* 1/256000 m³ resolution, rounded to litres. */
+    unsigned long total_l  = total / 256 + (total % 256 >= 128);
+    unsigned long target_l = target / 256 + (target % 256 >= 128);
 
     pos += (size_t)snprintf(out + pos, cap - pos,
-                            "Total  %.3f m3\n"
-                            "Target  %.3f m3\n"
+                            "Total  %lu.%03lu m3\n"
+                            "Target  %lu.%03lu m3\n"
                             "Status %s\n",
-                            total_m3, target_m3,
+                            total_l / 1000, total_l % 1000, target_l / 1000,
+                            target_l % 1000,
                             status == 0 ? "OK" : "fault");
     if(status != 0) {
         pos += (size_t)snprintf(out + pos, cap - pos,

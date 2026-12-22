@@ -25,6 +25,7 @@ extern const WmbusDriver wmbus_drv_baylanheat;
 extern const WmbusDriver wmbus_drv_bfw_radio;
 extern const WmbusDriver wmbus_drv_bm_hydrocalm3;
 extern const WmbusDriver wmbus_drv_bm_hydrocalm4;
+extern const WmbusDriver wmbus_drv_bm_hydroclima_v34;
 extern const WmbusDriver wmbus_drv_bm_iwmtx5;
 extern const WmbusDriver wmbus_drv_bm_rfmamb;
 extern const WmbusDriver wmbus_drv_bmeters_hydrodigit;
@@ -94,6 +95,7 @@ extern const WmbusDriver wmbus_drv_sontex_supercal;
 extern const WmbusDriver wmbus_drv_sontex_supercom;
 extern const WmbusDriver wmbus_drv_techem_compact5;
 extern const WmbusDriver wmbus_drv_techem_fhkv;
+extern const WmbusDriver wmbus_drv_techem_fmradio4;
 extern const WmbusDriver wmbus_drv_techem_mkradio3;
 extern const WmbusDriver wmbus_drv_techem_mkradio3a;
 extern const WmbusDriver wmbus_drv_techem_mkradio4;
@@ -430,13 +432,23 @@ static const RegistryVector k_registry_vectors[] = {
     {"fhkvdataiv/Room",
      "3E446850655527266A088C2000900F002C25DC4A0500FDD3B109719CA3717A3C"
      "001007102F2F036E6B0200436EE70100426C3F3C0F0F15380EC8D8592B0E14"
-     , &wmbus_drv_techem_fhkv, "fhkv decoder not checked for version 0x6A"},
+     , &wmbus_drv_techem_fhkv, NULL},
     /* FIO,01,07 */
     {"fiowater/fio",
      "43442F191469012501078C2075900F002C257C690300FDD9AE90F019F1C07A47"
      "102007102F2F0C1322921500046D3A2A3A390F60011907052F2F2F2F2F2F2F2F"
      "2F2F2F2F"
      , &wmbus_drv_fiotech, NULL},
+    /* TCH,52,72 */
+    {"fmradio4/Cold",
+     "2F446850440107215272A2066A35000010170300040000030300000000000000"
+     "00000000000000000000000000000000"
+     , &wmbus_drv_techem_fmradio4, NULL},
+    /* TCH,52,62 */
+    {"fmradio4/Warm",
+     "2F446850644619215262A2066A35000010170000040000000000000000000000"
+     "00000000000000000000000000000000"
+     , &wmbus_drv_techem_fmradio4, NULL},
     /* GSS,01,02 */
     {"gransystems/Gran101",
      "7844731E78610418010278046D0F13BC21040394030000841003690300008420"
@@ -501,6 +513,11 @@ static const RegistryVector k_registry_vectors[] = {
      "3F3C0F1100009924293400003713DF08BC163633960E8208D401D90879076006"
      "DA080809DA08E537000A3500DF1201830900"
      , &wmbus_drv_engelmann_hydroclima, NULL},
+    /* BMP,34,08 */
+    {"hydroclimav34/Hydro",
+     "2D44B009000424783408780F79130000E6F8DD118368CF6A1A6DE36B376E086C"
+     "2C6E2C6E596B596B596B546B5933"
+     , &wmbus_drv_bm_hydroclima_v34, NULL},
     /* BMT,13,07 */
     {"hydrodigit/HydrodigitWater",
      "4E44B4098686868613077AF00040052F2F0C1366380000046D27287E2A0F150E"
@@ -511,12 +528,12 @@ static const RegistryVector k_registry_vectors[] = {
     {"hydrodigit/HydridigitWaterr",
      "2444B4090155240317068C00487AC00000000C1335670000046D172EEA280F03"
      "0000000000"
-     , &wmbus_drv_bmeters_hydrodigit, "hydrodigit decoder not checked for version 0x17"},
+     , &wmbus_drv_bmeters_hydrodigit, NULL},
     /* BMT,15,07 */
     {"hydrodigit/HydrodigitWaterrr",
      "2144B4099163742315077A400000000C1399999999046D092A30340F050B0100"
      "0000"
-     , &wmbus_drv_bmeters_hydrodigit, "hydrodigit decoder not checked for version 0x15"},
+     , &wmbus_drv_bmeters_hydrodigit, NULL},
     /* DME,70,07 */
     {"hydrus/HydrusWater",
      "4E44A5116464646470077AED0040052F2F01FD08300C13741100007C13000000"

@@ -16,18 +16,26 @@
 typedef enum {
     WmbusValueNone = 0,
     WmbusValueInt,      /* signed integer (.i) */
-    WmbusValueReal,     /* double (.r), already scaled */
+    WmbusValueReal,     /* float (.r), already scaled */
     WmbusValueBcd,      /* BCD digits as integer (.i) */
     WmbusValueString,   /* ASCII string (.s, .s_len) */
     WmbusValueDate,     /* date(time), formatted in .s */
     WmbusValueRaw,      /* unknown DIF — raw bytes */
 } WmbusValueKind;
 
+/* WmbusRecord.flags. A record with ERROR or NOT_VALUE has kind None. */
+#define WMBUS_REC_ERROR       0x01 /* the meter reports a record error */
+#define WMBUS_REC_NOT_VALUE   0x02 /* data is not a value in the VIF's unit */
+#define WMBUS_REC_BACKWARD    0x04 /* accumulated backward flow only */
+#define WMBUS_REC_QUALIFIED   0x08 /* a VIFE narrows the value's meaning */
+#define WMBUS_REC_PHASE_SHIFT 4    /* electricity phase L1..L3, 0 = none */
+#define WMBUS_REC_PHASE_MASK  0x30
+
 typedef struct {
     /* Decoded fields */
     WmbusValueKind kind;
     int64_t        i;
-    double         r;
+    float          r; /* as precise as the 32-bit reals meters send */
     char           s[24];
     size_t         s_len;
 
@@ -36,10 +44,12 @@ typedef struct {
     const char* unit;       /* "m^3", "kWh", "GJ", ... */
     int8_t      exponent;   /* 10^exponent applied to .i to obtain physical */
 
-    /* Storage / tariff / sub-unit */
-    uint8_t storage_no;
+    /* Storage / tariff / sub-unit; all ones when the number does not fit. */
+    uint16_t storage_no;
     uint8_t tariff;
     uint8_t subunit;
+    uint8_t func;  /* DIF: 0 instantaneous, 1 maximum, 2 minimum, 3 in error */
+    uint8_t flags; /* WMBUS_REC_*, from the VIFEs */
 
     /* Raw header bytes (DIF, DIFEs, VIF, VIFEs) for advanced consumers. */
     uint8_t  hdr[12];

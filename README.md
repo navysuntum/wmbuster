@@ -87,9 +87,9 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   bytes, dBm, packet count and the meter's transmit interval (`~4m`,
   learned from the gaps between its packets; `late 2h` once it has been
   silent for over three intervals); Data with the parsed values, the raw
-  hex and a **Status** row from the frame header (OK, or ALARM, POWER
-  LOW, PERM ERR, TEMP ERR…; shown first when not OK, also on encrypted
-  meters), updated with every packet; Encrypted (see
+  hex and a **Status** row from the frame header (OK, or a row for each of
+  ALARM, POWER LOW, PERM ERR, TEMP ERR…; shown first when not OK, also on
+  encrypted meters), updated with every packet; Encrypted (see
   [Decryption](#decryption-aes-128)); Signal with a live RSSI sparkline of recent packets (handy for
   aiming an antenna).
 - **Meter finder** — OK on the Signal page opens a full-screen finder

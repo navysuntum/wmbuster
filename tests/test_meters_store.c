@@ -28,7 +28,6 @@ static void sample(WmbusMeter* m) {
     m->have_key = true;
     m->apdu_len = 5;
     memcpy(m->apdu, "\x2F\x2F\x04\x13\x00", 5);
-    strcpy(m->last_value, "1,234 m3");
     strcpy(m->text, "Water meter\nNow      1,234 m3\nPath     C:\\x\n");
     m->last_seen_tick = 999;
     m->enc.heard = true;
@@ -66,7 +65,6 @@ static void test_round_trip(void) {
     check("same flags", b.encrypted && b.decrypted_ok && b.have_key);
     check("same interval / last_rtc", b.interval_s[MeterKindEncrypted] == 240 && b.last_rtc == 1766236800u);
     check("same apdu", b.apdu_len == 5 && memcmp(b.apdu, a.apdu, 5) == 0);
-    check("same value", strcmp(b.last_value, a.last_value) == 0);
     check("same text", strcmp(b.text, a.text) == 0);
     check("marked restored", b.restored && b.last_seen_tick == 0 && b.rssi_hist.len == 0 &&
                              b.gaps[1].len == 0 && !b.gaps[1].have_last);
@@ -77,8 +75,6 @@ static void test_max_sizes(void) {
     sample(&a);
     a.apdu_len = sizeof(a.apdu);
     for(size_t i = 0; i < sizeof(a.apdu); i++) a.apdu[i] = (uint8_t)(0xF0 + i);
-    memset(a.last_value, ',', sizeof(a.last_value) - 1);
-    a.last_value[sizeof(a.last_value) - 1] = 0;
     memset(a.text, '\\', sizeof(a.text) - 1);
     a.text[sizeof(a.text) - 1] = 0;
     a.rssi = -128;
@@ -91,7 +87,7 @@ static void test_max_sizes(void) {
     check("longest line parses", wmbus_meter_parse(line, n, WMBUS_METERS_VERSION, &b));
     check("max interval / last_rtc kept", b.interval_s[MeterKindEncrypted] == 0xFFFFFFFFu && b.last_rtc == 0xFFFFFFFFu);
     check("max apdu kept", b.apdu_len == sizeof(a.apdu) && memcmp(b.apdu, a.apdu, sizeof(a.apdu)) == 0);
-    check("max text kept", strcmp(b.text, a.text) == 0 && strcmp(b.last_value, a.last_value) == 0);
+    check("max text kept", strcmp(b.text, a.text) == 0);
     check("min rssi kept", b.rssi == -128);
 }
 
@@ -145,12 +141,12 @@ static void test_versions(void) {
 static void test_export(void) {
     WmbusMeter a;
     sample(&a);
-    strcpy(a.last_value, "say \"hi\", 3");
+    strcpy(a.text, "Title\nNow  say \"hi\", 3\n");
     char row[128];
     size_t n = wmbus_meter_export_row(&a, row, sizeof(row));
     check("export row", n > 0 &&
           strcmp(row, "ABC,12345678,Water,26,-73,42,240,yes,yes,\"say \"\"hi\"\", 3\"\n") == 0);
-    strcpy(a.last_value, "3 u");
+    strcpy(a.text, "Title\nNow  3 u\n");
     a.encrypted = false;
     a.decrypted_ok = false;
     a.interval_s[MeterKindEncrypted] = 0;

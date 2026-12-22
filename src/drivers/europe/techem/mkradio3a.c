@@ -39,21 +39,19 @@ static size_t decode_mk3a(uint16_t m, uint8_t v, uint8_t med,
 
     uint32_t total_raw =
         ((uint32_t)a[6] << 16) | ((uint32_t)a[5] << 8) | (uint32_t)a[4];
-    double total_m3 = (double)total_raw / (double)10.0;
 
     pos += (size_t)snprintf(o + pos, cap - pos,
-                            "Total  %.1f m3\n"
+                            "Total  %lu.%lu m3\n"
                             "Target  20%02u-%02u-%02u\n",
-                            total_m3, y, mo % 13, d % 32);
+                            (unsigned long)(total_raw / 10), (unsigned long)(total_raw % 10), y, mo % 13, d % 32);
 
     /* Day-of-month gate matches wmbusmeters: byte 8 alone before mid-month,
      * (byte 8 + byte 9) afterwards. */
     if(l >= 10) {
-        double curr_month;
-        if(d <= 15) curr_month = (double)a[8] / (double)10.0;
-        else        curr_month = (double)((unsigned)a[9] + (unsigned)a[8]) / (double)10.0;
+        unsigned curr_month = a[8];
+        if(d > 15) curr_month += a[9];
         pos += (size_t)snprintf(o + pos, cap - pos,
-                                "ThisMon  %.1f m3\n", curr_month);
+                                "ThisMon  %u.%u m3\n", curr_month / 10, curr_month % 10);
     }
     return pos;
 }

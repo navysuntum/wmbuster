@@ -25,15 +25,12 @@
 #include <stdint.h>
 #include <string.h>
 
-static double centi_temp(uint8_t lo, uint8_t hi) {
-    int16_t v = (int16_t)(((uint16_t)hi << 8) | lo);
-    return (double)v / (double)100.0;
-}
-
 static size_t append_pair_temp(char* o, size_t cap, size_t pos,
                                const char* lbl, uint8_t lo, uint8_t hi) {
-    return pos + (size_t)snprintf(o + pos, cap - pos,
-                                  "%s  %.2f C\n", lbl, centi_temp(lo, hi));
+    int v = (int16_t)(((uint16_t)hi << 8) | lo); /* 1/100 C */
+    unsigned a = (unsigned)(v < 0 ? -v : v);
+    return pos + (size_t)snprintf(o + pos, cap - pos, "%s  %s%u.%02u C\n", lbl,
+                                  v < 0 ? "-" : "", a / 100, a % 100);
 }
 
 /* Heuristic: scan the OMS-prefix bytes for the marker `03 6E ..` which

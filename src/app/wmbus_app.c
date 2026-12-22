@@ -9,9 +9,9 @@
 
 #include "wmbus_app_i.h"
 #include "../radio/wmbus_worker.h"
-#include "../drivers/engine/driver.h"
-#include "../protocol/wmbus_tpl_crypto.h"
 #include "key_store.h"
+#include "telegram.h"
+#include "text_rows.h"
 #include "meters_db.h"
 #include "meter_kinds.h"
 #include "logger.h"
@@ -25,7 +25,6 @@
 #include <lib/subghz/devices/devices.h>
 
 #include "../protocol/wmbus_link.h"
-#include "../protocol/wmbus_ell.h"
 #include "../protocol/wmbus_app_layer.h"
 #include "../protocol/wmbus_compact.h"
 #include "../protocol/wmbus_manuf.h"
@@ -347,6 +346,11 @@ void wmbus_scanning_indicator_on (WmbusApp* app) { led_on(app); }
 
 /* ------------- Telegram callback (worker thread) ------------- */
 
+static bool key_lookup(void* ctx, uint16_t m, uint32_t id, uint8_t key[16]) {
+    WmbusApp* app = ctx;
+    return app->key_store && key_store_lookup(app->key_store, m, id, key);
+}
+
 void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t rssi) {
     if(!fr || len < 10 || len > WMBUS_MAX_FRAME) return;
 
@@ -354,6 +358,12 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
     if(!wmbus_link_parse(fr, len, &link)) return;
 
     furi_mutex_acquire(app->lock, FuriWaitForever);
+
+    /* First, as it tells whether the telegram is encrypted: a TPL inside an
+     * ELL is only seen once that is opened. */
+    WmbusTelegram tg;
+    wmbus_telegram_decode(&link, app->settings.auto_decrypt ? key_lookup : NULL, app,
+                          &app->compact, app->last_text, sizeof(app->last_text), &tg);
 
     /* Bumped under the lock so the GUI thread always sees a monotonically
      * increasing count even when the meters table is full. */
@@ -365,169 +375,23 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
     rssi_hist_push(&mt->rssi_hist, rssi);
     /* Transmit interval: a value restored from meters.csv stays until
      * this session has seen enough gaps to learn its own. */
-    const MeterKind kind = link.enc_mode != 0 ? MeterKindEncrypted : MeterKindClear;
+    const MeterKind kind = tg.encrypted ? MeterKindEncrypted : MeterKindClear;
     meter_gaps_push(&mt->gaps[kind], furi_get_tick());
     uint32_t interval = meter_interval_estimate(&mt->gaps[kind]);
     if(interval) mt->interval_s[kind] = interval;
     mt->last_rtc = furi_hal_rtc_get_timestamp();
 
-    /* OMS security modes 5 (AES-CBC, static IV) and 7 (AES-CBC, CMAC-
-     * derived key): with a matching key, decrypt, verify the 2F 2F filler
-     * and hand the cleartext to the OMS walker. Without a key the row
-     * keeps the ENC badge. */
-    const uint8_t* plain = link.apdu;
-    size_t plain_len = link.apdu_len;
-    /* The decrypted payload: of the TPL here, or of the ELL below. Never
-     * both, as an ELL frame has no TPL security mode of its own. */
-    static uint8_t s_plain[WMBUS_MAX_FRAME];
-    bool key_found = false, dec_ok = false;
-    size_t enc_end = 0; /* end of the decrypted part of `plain` */
-    if((link.enc_mode == 5 || link.enc_mode == 7) && app->key_store &&
-       app->settings.auto_decrypt) {
-        uint8_t key[16];
-        key_found = key_store_lookup(app->key_store, link.M, link.id, key);
-        if(key_found)
-            dec_ok = wmbus_tpl_decrypt(&link, key, s_plain, sizeof(s_plain),
-                                       &plain, &plain_len, &enc_end);
-        memset(key, 0, sizeof(key));
-        if(!dec_ok) {
-            plain = link.apdu;
-            plain_len = link.apdu_len;
-        }
-    }
-
-    /* Extended Link Layer (CI 0x8C/0x8D, e.g. Kamstrup MULTICAL 21):
-     * strip the ELL header, decrypt AES-CTR when the SN says so, check
-     * the payload CRC. The inner CI (0x78 full / 0x79 compact) then
-     * routes the payload to the manufacturer driver. */
-    uint8_t ci = link.ci;
-    bool ell_ok = false;
-    if(link.is_ell) {
-        uint8_t key[16];
-        bool want_key = (link.enc_mode == WMBUS_ENC_ELL_CTR);
-        if(want_key && app->key_store && app->settings.auto_decrypt)
-            key_found = key_store_lookup(app->key_store, link.M, link.id, key);
-        const uint8_t* inner = NULL;
-        size_t inner_len = 0;
-        if((!want_key || key_found) &&
-           wmbus_ell_unwrap(&link, key_found ? key : NULL,
-                            s_plain, sizeof(s_plain), &inner, &inner_len)) {
-            ell_ok = true;
-            dec_ok = want_key;
-            ci = inner[0];
-            plain = inner + 1;
-            plain_len = inner_len - 1;
-        }
-        memset(key, 0, sizeof(key));
-    }
     /* The SD log is written after the lock is released (an SD write can
      * take 100 ms and would otherwise stall the GUI). It needs no copies:
      * `fr` and `link` are this call's, and last_text is only ever touched
      * here, on the worker thread. */
     bool log_request = app->settings.logging;
 
-    app->last_text[0] = 0;
-    if(link.enc_mode != 0 && !dec_ok) {
-        /* Honest status line — never fabricate values for locked meters. */
-        char mode[12];
-        if(link.enc_mode == WMBUS_ENC_ELL_CTR)
-            snprintf(mode, sizeof(mode), "ELL CTR");
-        else
-            snprintf(mode, sizeof(mode), "mode %u", link.enc_mode);
-        if(!key_found) {
-            snprintf(app->last_text, sizeof(app->last_text),
-                     "Locked (%s)\nNo key on file\nOK: enter key\n", mode);
-        } else {
-            snprintf(app->last_text, sizeof(app->last_text),
-                     "Locked (%s)\nKey found, decrypt failed\nWrong key? OK: edit\n", mode);
-        }
-    } else if(link.is_ell && !ell_ok) {
-        snprintf(app->last_text, sizeof(app->last_text),
-                 "Bad ELL frame\nCRC  mismatch\n");
-    } else if(plain && plain_len) {
-        /* The records: after the TPL decrypt they start at `plain`; in
-         * clear (and inside an ELL) the TPL header of `ci` comes first. */
-        bool tpl_dec = dec_ok && !ell_ok;
-        size_t hdr = tpl_dec ? 0 : wmbus_tpl_header_len(ci, plain, plain_len);
-        const uint8_t* rec = plain + hdr;
-        size_t rec_len = plain_len - hdr;
-        bool expanded = false;
-        bool compact_failed = false;
-
-        /* Compact frames: rebuild the full record stream from a built-in
-         * or learned format, checked by its data CRC; full frames teach
-         * the cache their format. */
-        if(wmbus_ci_is_compact(ci)) {
-            static uint8_t s_full[WMBUS_MAX_FRAME];
-            uint16_t cm = link.M;
-            uint8_t cmed = link.medium;
-            /* CI 0x73: the long TPL header names the meter (wmbusmeters
-             * parse_TPL_73 looks the format up by its M and type). */
-            const uint8_t* th = tpl_dec ? link.apdu : plain;
-            if(ci == 0x73 && (tpl_dec ? link.tpl_long : hdr >= 12)) {
-                cm = (uint16_t)(th[4] | (th[5] << 8));
-                cmed = th[7];
-            }
-            size_t full_len = 0;
-            uint16_t sig = 0;
-            WmbusCompactResult r = wmbus_compact_expand(
-                &app->compact, cm, cmed, rec, rec_len, tpl_dec ? enc_end : 0,
-                s_full, sizeof(s_full), &full_len, &sig);
-            if(r == WmbusCompactOk) {
-                rec = s_full;
-                rec_len = full_len;
-                expanded = true;
-            } else {
-                compact_failed = true;
-                wmbus_compact_render_fail(r, link.M, link.medium, sig,
-                                          app->last_text, sizeof(app->last_text));
-            }
-        } else if(ci == 0x78 || ci == 0x7A || ci == 0x72) {
-            wmbus_compact_learn(&app->compact, link.M, link.medium, rec, rec_len);
-        }
-
-        if(compact_failed) {
-            /* Status text written above; no values. */
-        } else if(tpl_dec) {
-            /* Decrypted payload is OMS-standard by definition; manufacturer
-             * drivers only apply to legacy unencrypted compact frames. */
-            char* o = app->last_text;
-            size_t cap = sizeof(app->last_text);
-            size_t pos = (size_t)snprintf(o, cap, "Decrypted OK\n");
-            wmbus_app_render(rec, rec_len, o + pos, cap - pos);
-        } else if(expanded) {
-            /* The rebuilt records go to the driver as the full CI, with
-             * the TPL header of the compact frame. */
-            WmbusDecodeCtx ctx;
-            wmbus_engine_ctx_init(&ctx, &link, 0x78, rec, rec_len);
-            ctx.ci = wmbus_ci_full_of(ci);
-            ctx.tpl = hdr ? plain : NULL;
-            ctx.tpl_len = hdr;
-            wmbus_engine_decode_ctx(&ctx, app->last_text, sizeof(app->last_text));
-        } else {
-            /* Pass the full link context: drivers like Diehl PRIOS need
-             * the meter ID and CI byte to derive their stream-cipher seed,
-             * and the engine uses the CI byte to keep proprietary payloads
-             * (no driver claims them) away from the OMS walker; they come
-             * out as a labelled hex dump (see wmbus_engine_decode_ctx).
-             * The context splits off the TPL header (AccessNo, Status, CW)
-             * so the walker starts at the first DIF, as it does after
-             * decryption; `plain` follows, for the raw view. */
-            WmbusDecodeCtx ctx;
-            wmbus_engine_ctx_init(&ctx, &link, ci, plain, plain_len);
-            wmbus_engine_decode_ctx(&ctx, app->last_text, sizeof(app->last_text));
-        }
-        /* The raw view shows the records as received (compact data stays
-         * compact), after the TPL header. */
-        plain = plain + hdr;
-        plain_len = plain_len - hdr;
-    }
-
     if(kind == MeterKindEncrypted) {
         mt->enc = (MeterEncrypted){
             .heard = true,
-            .decrypted_ok = dec_ok,
-            .have_key = key_found,
+            .decrypted_ok = tg.dec_ok,
+            .have_key = tg.key_found,
             .has_status = link.has_tpl_status,
             .status = link.tpl_status,
             .mode = link.enc_mode,
@@ -540,8 +404,8 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
     /* Some meters send the same ID in two telegrams, one in clear and one
      * encrypted: the row shows one of them, and a decrypted text that is
      * not in the row is kept beside it. */
-    if(!meter_takes_row(mt, kind, dec_ok, app->last_text)) {
-        if(dec_ok) meters_db_enc_text_put(app, link.M, link.id, app->last_text);
+    if(!meter_takes_row(mt, kind, tg.dec_ok, app->last_text)) {
+        if(tg.dec_ok) meters_db_enc_text_put(app, link.M, link.id, app->last_text);
         goto row_done;
     }
     if(kind == MeterKindClear && mt->encrypted && mt->decrypted_ok)
@@ -550,51 +414,19 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
     mt->version = link.version;
     mt->medium  = link.medium;
     mt->encrypted = (kind == MeterKindEncrypted);
-    mt->have_key = key_found;
-    mt->decrypted_ok = dec_ok;
+    mt->have_key = tg.key_found;
+    mt->decrypted_ok = tg.dec_ok;
 
     /* Snapshot APDU + decoded text into the matching meter row so the
      * Detail view always shows data for the meter the user picked, not
      * whichever meter happened to transmit most recently. */
-    mt->ci = ci;
+    mt->ci = tg.ci;
     mt->has_status = link.has_tpl_status;
     mt->status = link.tpl_status;
-    {
-        size_t n = plain_len > sizeof(mt->apdu) ? sizeof(mt->apdu) : plain_len;
-        if(plain && n) memcpy(mt->apdu, plain, n);
-        mt->apdu_len = (uint8_t)n;
-    }
-    {
-        size_t n = sizeof(mt->text) - 1;
-        size_t i = 0;
-        while(i < n && app->last_text[i]) { mt->text[i] = app->last_text[i]; i++; }
-        mt->text[i] = 0;
-    }
-
-    /* Short value summary for the meter list.
-     *
-     * Skip the first line of the decoded text: drivers always emit a
-     * descriptive title there ("Heat-cost allocator", "Compact heat",
-     * etc.). The next line is the current reading, "Label  Value"
-     * (e.g. "Now      3 u"); the list shows only the value ("3 u"), so
-     * the meter ID keeps its room. A line without a value stays whole. */
-    mt->last_value[0] = 0;
-    if(app->last_text[0]) {
-        const char* p = app->last_text;
-        const char* nl = strchr(p, '\n');
-        if(nl && *(nl + 1)) p = nl + 1;     /* jump past the title line */
-        while(*p == ' ' || *p == '\t') p++;
-        const char* v = p;
-        while(*v && *v != ' ' && *v != '\t' && *v != '\n') v++;   /* label */
-        while(*v == ' ' || *v == '\t') v++;
-        if(*v && *v != '\n') p = v;
-        size_t k = 0;
-        while(k < sizeof(mt->last_value) - 1 && p[k] && p[k] != '\n') {
-            mt->last_value[k] = p[k]; k++;
-        }
-        while(k > 0 && (mt->last_value[k - 1] == ' ' || mt->last_value[k - 1] == '\t')) k--;
-        mt->last_value[k] = 0;
-    }
+    size_t n = tg.len > sizeof(mt->apdu) ? sizeof(mt->apdu) : tg.len;
+    if(tg.data && n) memcpy(mt->apdu, tg.data, n);
+    mt->apdu_len = (uint8_t)n;
+    wmbus_text_copy(mt->text, sizeof(mt->text), app->last_text);
 
 row_done:
     furi_mutex_release(app->lock);

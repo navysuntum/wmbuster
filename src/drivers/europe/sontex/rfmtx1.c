@@ -63,13 +63,13 @@ static size_t decode_rfmtx1(const WmbusDecodeCtx* ctx, char* out, size_t cap) {
 
         /* dec[0..1] carry status flags; the volume is BCD-packed across
          * dec[2..5] with each byte being the next *100 decade. */
-        double total = (double)0.0, mul = (double)1.0;
+        unsigned long total = 0, mul = 1;
         for(int i = 2; i < 6; i++) {
-            total += mul * (double)bcd2bin(dec[i]);
-            mul *= (double)100.0;
+            total += mul * (unsigned long)bcd2bin(dec[i]);
+            mul *= 100;
         }
-        total /= (double)1000.0;
-        pos += (size_t)snprintf(out + pos, cap - pos, "Total  %.3f m3\n", total);
+        pos += (size_t)snprintf(out + pos, cap - pos, "Total  %lu.%03lu m3\n",
+                                total / 1000, total % 1000);
 
         /* Datetime: BCD seconds/minutes/hour/day/month/year. */
         int s  = bcd2bin(a[13]), mn = bcd2bin(a[14]), h = bcd2bin(a[15]);

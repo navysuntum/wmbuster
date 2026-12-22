@@ -61,7 +61,7 @@ static void test_date_unset(void) {
      * qcaloric.xmq MyElement1, where error_date is "": no Date row. */
     static const uint8_t unset[] = { 0x42, 0x6C, 0x5F, 0x2C, 0x32, 0x6C, 0xFF, 0xFF };
     render(unset, sizeof(unset), out, sizeof(out));
-    check("type G date 2018-12-31", strstr(out, "Date  2018-12-31\n") != NULL);
+    check("type G date 2018-12-31", strstr(out, "Date#1  2018-12-31\n") != NULL);
     check("type G FFFF date skipped", strstr(out, "2127") == NULL);
 }
 
@@ -72,7 +72,7 @@ static void test_lvar(void) {
      * must continue with the record after it (synthetic tail: 01 13 07). */
     static const uint8_t bin[] = { 0xCD, 0x01, 0x6D, 0xE2, 0x03, 0x30, 0x01, 0x13, 0x07 };
     render(bin, sizeof(bin), out, sizeof(out));
-    check("lvar E2 binary shown as hex", strstr(out, "DateTime  3003\n") != NULL);
+    check("lvar E2 binary shown as hex", strstr(out, "DateTime#3  3003\n") != NULL);
     check("lvar E2 walk continues", strstr(out, "Volume  0.007 m^3\n") != NULL);
 
     /* 0x03 chars of ASCII (LSB first), then a record. */
@@ -130,6 +130,14 @@ static void test_real32(void) {
     static const uint8_t scaled[] = { 0x05, 0x13, 0x00, 0x80, 0xBB, 0x44 };
     render(scaled, sizeof(scaled), out, sizeof(out));
     check("real32 scaled by the VIF exponent", strstr(out, "Volume  1.500 m^3\n") != NULL);
+
+    /* 3e9 Wh does not fit 32 bits; NaN is no value. */
+    static const uint8_t big[] = { 0x05, 0x03, 0x5E, 0xD0, 0x32, 0x4F };
+    render(big, sizeof(big), out, sizeof(out));
+    check("real32 above 2^31", strstr(out, "Energy  3000000000 Wh\n") != NULL);
+    static const uint8_t nan[] = { 0x05, 0x13, 0x00, 0x00, 0xC0, 0x7F };
+    render(nan, sizeof(nan), out, sizeof(out));
+    check("real32 NaN gives no row", out[0] == 0);
 }
 
 static void test_vif_gateway(void) {
@@ -160,6 +168,105 @@ static void test_vif_gateway(void) {
     static const uint8_t bat[] = { 0x02, 0xFD, 0x74, 0x6D, 0x01 };
     render(bat, sizeof(bat), out, sizeof(out));
     check("FD 74 remaining battery unchanged", strstr(out, "BatteryDays  365 d\n") != NULL);
+}
+
+static void is(const char* name, const uint8_t* apdu, size_t len, const char* want) {
+    char out[256];
+    render(apdu, len, out, sizeof(out));
+    check(name, strcmp(out, want) == 0);
+    if(strcmp(out, want) != 0) printf("got:\n%swant:\n%s", out, want);
+}
+#define IS(name, want, ...)                        \
+    do {                                           \
+        static const uint8_t a_[] = {__VA_ARGS__}; \
+        is(name, a_, sizeof(a_), want);            \
+    } while(0)
+
+static void test_time_types(void) {
+    /* Synthetic. Type J: 40 s, 27 min, 15 h. */
+    IS("type J time of day", "Time  15:27:40\n", 0x03, 0x6D, 0x28, 0x1B, 0x0F);
+    IS("type J unset gives no row", "", 0x03, 0x6D, 0x3F, 0x3F, 0x1F);
+    /* The type F record of hcae2.xmq (20:36), first with the summer-time
+     * bit set (hour byte, bit 7), then with the invalid bit. */
+    IS("type F summer time changes nothing", "DateTime  2026-05-05 20:36\n",
+       0x04, 0x6D, 0x24, 0xB4, 0x45, 0x35);
+    IS("type F invalid bit gives no row", "", 0x04, 0x6D, 0xA4, 0x34, 0x45, 0x35);
+    IS("type F all zero gives no row", "", 0x04, 0x6D, 0x00, 0x00, 0x00, 0x00);
+    IS("type I invalid bit gives no row", "",
+       0x06, 0x6D, 0x28, 0x9B, 0x0F, 0x29, 0x3B, 0x00);
+}
+
+static void test_history_labels(void) {
+    /* Synthetic. Stored, tariff and sub-unit records are marked, and the
+     * current value comes first wherever it is in the telegram. */
+    IS("current value first",
+       "Volume  0.007 m^3\nVolume#1  0.005 m^3\n",
+       0x41, 0x13, 0x05, 0x01, 0x13, 0x07);
+    IS("tariff, storage from DIFE, sub-unit",
+       "EnergyT2  1 Wh\nEnergyU1  2 Wh\nEnergy#3  3 Wh\n",
+       0xC1, 0x01, 0x03, 0x03, 0x81, 0x20, 0x03, 0x01, 0x81, 0x40, 0x03, 0x02);
+    IS("max and min",
+       "PowerMax  5 W\nFlowTMin#1  0.006 C\nVolumeErr  0.009 m^3\n",
+       0x11, 0x2B, 0x05, 0x61, 0x58, 0x06, 0x31, 0x13, 0x09);
+    IS("long name shortened under a mark", "FlowMax#3  0.666 m^3/h\n",
+       0xD2, 0x01, 0x3B, 0x9A, 0x02);
+    /* The meter list shows the first row: readings lead dates and flags,
+     * and a date or flags lead anything stored. */
+    IS("reading before date and flags",
+       "Volume  0.007 m^3\nDate  2026-05-31\nErrFlags  01\nVolume#1  0.005 m^3\n",
+       0x41, 0x13, 0x05, 0x02, 0x6C, 0x5F, 0x35, 0x01, 0xFD, 0x17, 0x01,
+       0x01, 0x13, 0x07);
+
+    /* Storage 512 does not fit 8 bits: it must not wrap to "current". */
+    IS("large storage number stays marked", "Volume#512  0.001 m^3\n",
+       0x81, 0x80, 0x80, 0x01, 0x13, 0x01);
+    IS("marks that do not fit drop the row", "",
+       0xD1, 0x8F, 0x7F, 0x13, 0x01);
+}
+
+static void test_vife(void) {
+    /* Synthetic. Record errors (VIFE 15h no data, 18h data error): a
+     * current value says so, a stored one is left out. */
+    IS("record error shows no value", "Volume  error\nVolume#1  0.005 m^3\n",
+       0x41, 0x13, 0x05, 0x02, 0x93, 0x15, 0x34, 0x12);
+    IS("stored record error is dropped", "Volume  0.007 m^3\n",
+       0x41, 0x93, 0x18, 0x05, 0x01, 0x13, 0x07);
+    IS("record error with no data, walk continues",
+       "Volume  error\nVolume  0.007 m^3\n", 0x00, 0x93, 0x15, 0x01, 0x13, 0x07);
+    IS("error code after an extension VIF", "Voltage  error\n",
+       0x01, 0xFD, 0xC8, 0x16, 0xE6);
+    IS("VIFE 00 is no error", "Volume  0.007 m^3\n", 0x01, 0x93, 0x00, 0x07);
+
+    /* amiplus.xmq 0E833C: energy fed back to the grid. */
+    IS("backward flow is marked", "Energy  2 Wh\nEnergyRev  1 Wh\n",
+       0x01, 0x83, 0x3C, 0x01, 0x01, 0x03, 0x02);
+    IS("phase", "VoltageL2  230 V\n", 0x02, 0xFD, 0xC9, 0xFC, 0x02, 0xE6, 0x00);
+    IS("correction factor 10^-3 applied", "Volume  0.007 m^3\n",
+       0x02, 0x96, 0x73, 0x07, 0x00);
+    IS("factor 1000 applied", "Volume  7 m^3\n", 0x01, 0x93, 0x7D, 0x07);
+    IS("finer than six decimals keeps the scale", "Current  0.000001 A\n",
+       0x04, 0xFD, 0x50, 0x40, 0x42, 0x0F, 0x00);
+    IS("pulse weight is not a volume", "", 0x01, 0x93, 0x28, 0x07);
+    IS("duration of a limit is not a volume", "", 0x01, 0x93, 0x58, 0x07);
+    IS("unnamed qualifier is marked", "Volume*  0.007 m^3\n", 0x01, 0x93, 0x7E, 0x07);
+    /* The VIFEs after 7F are the manufacturer's: 15 is not "no data". */
+    IS("manufacturer VIFE", "Volume*  0.007 m^3\n", 0x01, 0x93, 0xFF, 0x15, 0x07);
+    IS("manufacturer VIF has no meaning", "Volume  0.007 m^3\n",
+       0x01, 0xFF, 0x13, 0x55, 0x01, 0x7F, 0x55, 0x01, 0x13, 0x07);
+}
+
+static void test_extension_tables(void) {
+    /* wmbusmeters gransystems.xmq 02FB2D and em24.xmq 02FB2E. */
+    IS("FB 2D frequency", "Frequency  49.98 Hz\n", 0x02, 0xFB, 0x2D, 0x86, 0x13);
+    IS("FB 2E frequency", "Frequency  50 Hz\n", 0x02, 0xFB, 0x2E, 0xF4, 0x01);
+    /* supercom587.xmq 03FD6C: battery operating time, not kVAh. */
+    IS("FD 6C battery operating time", "BattTime  5470 h\n",
+       0x03, 0xFD, 0x6C, 0x5E, 0x15, 0x00);
+    IS("FB reactive energy", "Q-energy  7 kvarh\n", 0x01, 0xFB, 0x02, 0x07);
+    IS("FB volume is 10^(n+2) m3", "Volume  700 m^3\n", 0x01, 0xFB, 0x10, 0x07);
+    IS("FB US gallon", "Volume  0.7 USgal\n", 0x01, 0xFB, 0x22, 0x07);
+    IS("FD 70 and 74-77 are not phase or frequency", "",
+       0x01, 0xFD, 0x70, 0x07, 0x01, 0xFD, 0x75, 0x07);
 }
 
 /* Offset audit (rtl_433 #3597/#3657): walk exactly sized heap copies so
@@ -243,6 +350,10 @@ int main(void) {
     test_invalid_bcd();
     test_real32();
     test_vif_gateway();
+    test_time_types();
+    test_history_labels();
+    test_vife();
+    test_extension_tables();
     test_bounds();
     if(failures) {
         printf("%d test(s) failed\n", failures);

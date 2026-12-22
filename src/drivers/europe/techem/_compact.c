@@ -46,15 +46,18 @@ static void techem_prev_date(uint16_t w, char* out, size_t cap, int* yr_out) {
 
 /* Techem-private "current" date packing: bits 4..8 day, 9..12
  * month. The year is derived from the previous-period year by
- * adding 1 if the current month falls before the previous one
- * (or matches with an earlier day) — see fhkvdataiii.cc:131-148. */
+ * adding 1 if the current month falls before the previous one, or in
+ * the same month on an earlier day — see fhkvdataiii.cc:131-148.
+ * `same_day_next` also adds it on the very same day: fhkvdataiii.xmq
+ * and mkradio3.xmq compare with `<=`, fmradio4.xmq with `<`. */
 static void techem_curr_date(uint16_t w, int yr_prev,
-                             int day_prev, int mon_prev,
+                             int day_prev, int mon_prev, bool same_day_next,
                              char* out, size_t cap) {
     int day = (w >> 4) & 0x1F;
     int mon = (w >> 9) & 0x0F;
     int yr  = yr_prev;
-    if(mon < mon_prev || (mon == mon_prev && day <= day_prev)) yr++;
+    if(mon < mon_prev || (mon == mon_prev && day < day_prev) ||
+       (same_day_next && mon == mon_prev && day == day_prev)) yr++;
     if(!day || !mon || mon > 12) snprintf(out, cap, "-");
     else snprintf(out, cap, "%04d-%02d-%02d", yr, mon, day);
 }
@@ -74,7 +77,7 @@ size_t techem_decode_fhkv(uint8_t version,
     int mon_prev = (prev_date_w >> 5) & 0x0F;
     char dprev[16], dcurr[16];
     techem_prev_date(prev_date_w, dprev, sizeof(dprev), &yr_prev);
-    techem_curr_date(curr_date_w, yr_prev, day_prev, mon_prev,
+    techem_curr_date(curr_date_w, yr_prev, day_prev, mon_prev, true,
                      dcurr, sizeof(dcurr));
 
     /* Temperatures: u16 / 100 °C. Offset shifts by version. */
@@ -102,7 +105,7 @@ size_t techem_decode_fhkv(uint8_t version,
     return pos;
 }
 
-size_t techem_decode_water(bool with_dates, uint8_t medium,
+size_t techem_decode_water(TechemWaterDates dates, uint8_t medium,
                            const uint8_t* a, size_t l,
                            char* o, size_t cap) {
     if(l < 9) return techem_hex_dump(a, l, o, cap, "Techem water short");
@@ -119,9 +122,10 @@ size_t techem_decode_water(bool with_dates, uint8_t medium,
                   (unsigned long)(total_dl / 10), (unsigned long)(total_dl % 10));
     pos += append(o, cap, pos, "Period %u.%u m3\n",
                   curr / 10, curr % 10);
-    pos += append(o, cap, pos, "Last   %u.%u m3\n",
+    bool fm4 = dates == TECHEM_WATER_FMRADIO4;
+    pos += append(o, cap, pos, "%s %u.%u m3\n", fm4 ? "Target" : "Last  ",
                   prev / 10, prev % 10);
-    if(with_dates) {
+    if(dates != TECHEM_WATER_NO_DATES) {
         uint16_t prev_date_w = (uint16_t)(a[1] | (a[2] << 8));
         uint16_t curr_date_w = (uint16_t)(a[5] | (a[6] << 8));
         int yr_prev = 0;
@@ -129,10 +133,10 @@ size_t techem_decode_water(bool with_dates, uint8_t medium,
         int mon_prev = (prev_date_w >> 5) & 0x0F;
         char dprev[16], dcurr[16];
         techem_prev_date(prev_date_w, dprev, sizeof(dprev), &yr_prev);
-        techem_curr_date(curr_date_w, yr_prev, day_prev, mon_prev,
+        techem_curr_date(curr_date_w, yr_prev, day_prev, mon_prev, !fm4,
                          dcurr, sizeof(dcurr));
-        pos += append(o, cap, pos, "Reset  %s\n", dprev);
-        pos += append(o, cap, pos, "Ends   %s\n", dcurr);
+        pos += append(o, cap, pos, "%s %s\n", fm4 ? "TargetDate" : "Reset ", dprev);
+        pos += append(o, cap, pos, "%s %s\n", fm4 ? "Date  " : "Ends  ", dcurr);
     }
     return pos;
 }

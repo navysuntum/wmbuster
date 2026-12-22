@@ -13,6 +13,7 @@
 
 extern const WmbusDriver wmbus_drv_bmeters_hydrodigit;
 extern const WmbusDriver wmbus_drv_engelmann_hydroclima;
+extern const WmbusDriver wmbus_drv_bm_hydroclima_v34;
 extern const WmbusDriver wmbus_drv_sontex_rfmtx1;
 extern const WmbusDriver wmbus_drv_zenner0b;
 extern const WmbusDriver wmbus_drv_techem_mkradio3a;
@@ -25,6 +26,7 @@ extern const WmbusDriver wmbus_drv_qundis_hca;
 const WmbusDriver* const wmbus_engine_registry[] = {
     &wmbus_drv_bmeters_hydrodigit,
     &wmbus_drv_engelmann_hydroclima,
+    &wmbus_drv_bm_hydroclima_v34,
     &wmbus_drv_sontex_rfmtx1,
     &wmbus_drv_zenner0b,
     &wmbus_drv_techem_mkradio3a,
@@ -152,6 +154,107 @@ int main(void) {
             "5044B4098686868613077AF00040052F2F0C1366380000046D27287E2A0F162103152A010000C10000D10000E60000FD00000C01002F0100410100540100680100890000A00000B30000002F2F2F2F2F2F", want[k]);
     }
 
+    /* wmbusmeters hydrodigit.xmq telegram, version 0x15: same layout as
+     * 0x13. total 99999.999 m3, 3.2 V, backflow 0.001 m3. */
+    {
+        static const char* const want[] = {"99999.999", "Volt  3.20 V\n",
+                                           "Backflow  0.001 m3\n", NULL};
+        fails += run_engine("hydrodigit 15",
+            "2144B4099163742315077A400000000C1399999999046D092A30340F050B01000000",
+            want, "Fraud");
+    }
+
+    /* hydrodigit.xmq telegram, version 0x13: the month byte of the fraud
+     * date carries the type in its top bits (2023-03-31, module removed). */
+    {
+        static const char* const want[] = {"Fraud  2023-03-31\n",
+                                           "Tamper  removed\n", "347.162",
+                                           "Volt  3.05 V\n",
+                                           "Mn1  265.32 m3\n", NULL};
+        fails += run_engine("hydrodigit fraud type",
+            "4E44B4097856341213077A1D0840052F2F0C1362713400046D1432533B"
+            "0F171A23233100000000A46700956A00A56D006171001F7500967800687B00"
+            "927E00F481007685005B63007C6500002F2F2F", want, "Leak");
+    }
+
+    /* Version 0x17 (HYDRODIGIT-S1 layout), hydrodigit.xmq telegrams. The
+     * first sits behind an ELL I (8C, CC, ACC), so it is fed from the inner
+     * CI 0x7A. The contents byte 0x03 is battery + backflow here (battery 0
+     * = not reported); upstream reads it as battery + fraud date. */
+    {
+        static const char* const want[] = {"6.735", "2023-08-10",
+                                           "Backflow  0.000 m3\n", NULL};
+        fails += run_engine("hydrodigit 17,06",
+            "2444B4090155240317067AC00000000C1335670000046D172EEA280F030000000000",
+            want, "Volt");
+    }
+    {
+        static const char* const want[] = {"0.03", "2025-06-30",
+                                           "Backflow  0.000 m3\n",
+                                           "Mn1  0.00 m3\n", NULL};
+        fails += run_engine("hydrodigit 17,07",
+            "4C44B4096120120317077AB90000000C1330000000046D132E3E360F8F"
+            "0000000000000000000000000000000000000000000000000000000000000000"
+            "00000000000000000000000000000000", want, "20 00");
+    }
+
+    /* Version 0x1E, synthetic frames with the S1 layout (test vectors of
+     * the fork commit 248777e). All sections: */
+    {
+        static const char* const want[] = {
+            "491.274", "Battery  100%\n", "Backflow  0.548 m3\n",
+            "Fraud  2024-04-25\n", "Tamper  overflow\n",
+            "Leak  2024-04-26\n", "Burst  2024-04-27\n",
+            "Mn1  1.00 m3\n", "Mn4  4.00 m3\n", NULL};
+        fails += run_engine("hydrodigit 1E",
+            "5B44B409410032031E077AF00000200C1374124900046D1C335039"
+            "0FFF6424020000252424260424270424E80300001509D00700001609"
+            "640000C800002C0100900100F40100580200BC0200200300840300E80300"
+            "4C0400B0040028", want, "Volt");
+    }
+    /* A minute of 15 puts a 0x0F byte into the datetime record; it is not
+     * the trailer marker. */
+    {
+        static const char* const want[] = {"19:15", "Battery  100%\n",
+                                           "Backflow  0.548 m3\n", NULL};
+        fails += run_engine("hydrodigit minute 15",
+            "2144B409410032031E077AF00000200C1374124900046D0F3350390F036424020000",
+            want, NULL);
+    }
+    /* Sections that do not fill the trailer: no value rather than a wrong
+     * one. */
+    {
+        static const char* const want[] = {"491.274", NULL};
+        fails += run_engine("hydrodigit 1E short",
+            "2044B409410032031E077AF00000200C1374124900046D1C3350390F0364240200",
+            want, "Backflow");
+    }
+
+    /* Hydroclima version 0x34, hydroclimav34.xmq telegrams (frame types
+     * 0x13 and 0x12) with the display readings given there. */
+    {
+        static const char* const want[] = {"Now  51.7 u\n", "Previous  93.8 u\n",
+                                           "AvgAmb  18.66 C\n",
+                                           "PrevAmb  19.42 C\n", NULL};
+        fails += run_engine("hydroclimav34 type 13",
+            "2D44B009000424783408780F79130000E6F8DD118368CF6A1A6DE36B376E086C"
+            "2C6E2C6E596B596B596B546B5933", want, NULL);
+    }
+    {
+        static const char* const want[] = {"Now  0.0 u\n", "Previous  13.9 u\n",
+                                           "AvgAmb  21.42 C\n",
+                                           "PrevAmb  21.85 C\n", NULL};
+        fails += run_engine("hydroclimav34 type 12",
+            "2D44B009450440673408780FDD1200009CB133567C517A49EF4ECD461C47EF4E"
+            "DE3F9954EF4EEF4E904EEF46134F", want, NULL);
+    }
+    /* A short frame (type 0x17, synthetic) has no 0x0800 word: no values. */
+    {
+        static const char* const want[] = {"Data  no readings\n", NULL};
+        fails += run_engine("hydroclimav34 short",
+            "1444B009000424783408780F79170000E6F8DD1183", want, "Now");
+    }
+
     /* Sontex RFM-TX1 — legacy XOR path. */
     fails += run("rfmtx1", &wmbus_drv_sontex_rfmtx1,
         "4644B4097172737405077AA5000610"
@@ -176,7 +279,7 @@ int main(void) {
      * "no decoder" hex dump. wmbusmeters cma12w.xmq / cma10w.xmq tests:
      * current 23.34 C, 1 h average 23.28 C, software 4.0.0; 24.04 C. */
     {
-        static const char* const want[] = {"ExtTemp  23.34 C", "ExtTemp  23.28 C",
+        static const char* const want[] = {"ExtTemp  23.34 C", "ExtTemp#1  23.28 C",
                                            "SWVer  4.0.0", NULL};
         fails += run_engine("cma12w Tempo",
             "2744961566666666201B7AF9000020"
@@ -207,9 +310,9 @@ int main(void) {
      * walker. Upstream MyElement1: current 127 HCA, set date 2018-12-31,
      * 145 HCA at it, device date-time 2019-02-20 11:32. */
     {
-        static const char* const want[] = {"HCA  127 u", "HCA  145 u",
-                                           "Date  2018-12-31", "HCA  79 u",
-                                           "Date  2019-01-31",
+        static const char* const want[] = {"HCA  127 u", "HCA#1  145 u",
+                                           "Date#1  2018-12-31", "HCA#17  79 u",
+                                           "Date#17  2019-01-31",
                                            "DateTime  2019-02-20 11:32", NULL};
         fails += run_engine("qcaloric MyElement1",
             "314493441234567835087a740000200b6e2701004b6e450100426c5f2ccb086e"
@@ -219,8 +322,8 @@ int main(void) {
     /* qcaloric HCA1 (whe5x): current 304, set date 2020-09-30, 366 at it,
      * device date-time 2021-01-25 22:20. */
     {
-        static const char* const want[] = {"HCA  304 u", "HCA  366 u",
-                                           "Date  2020-09-30",
+        static const char* const want[] = {"HCA  304 u", "HCA#1  366 u",
+                                           "Date#1  2020-09-30",
                                            "DateTime  2021-01-25 22:20", NULL};
         fails += run_engine("qcaloric HCA1",
             "284465323251839134087a4f0000000b6e0403004b6e660300426c9e29326cffff"

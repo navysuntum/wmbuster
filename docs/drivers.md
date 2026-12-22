@@ -23,7 +23,7 @@ src/drivers/
     ├── apator/         amiplus, 162/172, 08, ELF, OP-041A, Ultrimis, Aquastream, NA-1, HCA
     ├── engelmann/      Sensostar, Waterstar, HCA-E2, Hydroclima (BMeters-branded, BMP), DWZ Waterstar M
     ├── zenner/         Minomess, IUWS, C5-ISF, CalToSe HCA, B.One
-    ├── bmeters/        HYDRODIGIT, IWM-TX5, Hydrocal, Hydroclima, RFM-AMB
+    ├── bmeters/        HYDRODIGIT, IWM-TX5, Hydrocal, Hydroclima (incl. version 0x34), RFM-AMB
     ├── elster/         gas / water / heat
     ├── sontex/         868 HCA, Supercal, Supercom 587, RFM-TX1
     ├── aquametro/      Topas ESKR, CALEC heat, Integra Topas ESKR 2
@@ -80,6 +80,33 @@ row added by hand, as `padpulsm2` (REL,50,37) does; where the link header names
 a different vendor's radio module (`pipersberggas`: ELS or ITU), there is no
 row to add, so the driver stays unported.
 
+## Walker rows
+
+The generic walker (`protocol/wmbus_app_layer.c`) writes `Label  Value` rows.
+Current readings come first, then current values per tariff, sub-unit or
+phase, then dates and backward flow, texts and housekeeping (on time,
+fabrication number, …), and last the stored, maximum and minimum values. The
+meter list shows the first row that is not a flag or a version string
+(`wmbus_text_summary`). A meter row keeps 200 bytes of text; rows that do not
+fit are dropped whole. A record that is not the current value carries marks after its
+name, in this order:
+
+| Mark | Meaning |
+|---|---|
+| `Max`, `Min` | maximum, minimum |
+| `Err` | value during an error state |
+| `Rev` | backward flow (energy fed back, reverse volume) |
+| `L1`..`L3` | electricity phase |
+| `*` | a qualifier the walker does not name (limit, future value, manufacturer specific) |
+| `#n` | storage number: a stored (historical, due date) value |
+| `Tn` | tariff |
+| `Un` | sub-unit |
+
+`Volume#1`, `EnergyT2`, `FlowTMax#3`. A name too long for the 11-character
+label is shortened (`FlowT`, `dT`, `Flow`, `En`, `Vol`); a row whose marks
+still do not fit is left out. A current value the meter flags with a record
+error shows as `error`; flagged stored values are left out.
+
 ## Manufacturer notes
 
 ### Techem
@@ -91,19 +118,28 @@ them.
 
 | Driver             | wmbusmeters reference |
 |--------------------|-----------------------|
-| `fhkv_hca.c`       | `drivers/src/fhkvdataiii.xmq`, `drivers/src/fhkvdataiv.xmq` |
+| `fhkv_hca.c`       | `drivers/src/fhkvdataiii.xmq` (compact); `drivers/src/fhkvdataiv.xmq` (OMS, generic walker) |
 | `mkradio_water.c`  | `drivers/src/mkradio3.xmq`, `drivers/src/mkradio4.xmq` (compact); `drivers/src/mkradio4a.xmq` (OMS, generic walker) |
 | `mkradio3a.c`      | `drivers/src/mkradio3a.xmq` |
+| `fmradio4.c`       | `drivers/src/fmradio4.xmq` |
 | `compact5_heat.c`  | `drivers/src/compact5.xmq` |
 | `vario_heat.c`     | `drivers/src/vario451.xmq`, `drivers/src/vario451mid.xmq` |
 | `tsd2.c`           | `drivers/src/tsd2.xmq` (status byte and previous date) |
 | `smoke.c`          | other Techem smoke codes; private protocol, status bytes only |
 
 Techem's private medium codes: 0x62 is warm water and 0x72 cold water (the
-upstream `media` of mkradio3/4 and mkradio3a); 0x43 and 0xC3 are heat
+upstream `media` of mkradio3/4, mkradio3a and fmradio4); 0x43 and 0xC3 are heat
 (compact5, vario451). `tests/test_techem.c` routes
 the upstream reference telegrams through `wmbus_link_parse` and the registry,
 so a transposed `(M,V,T)` row fails there.
+
+FM radio 4 (`TCH,52,62/72`) shows total = target value + value since the
+target date, as mkradio3/4 and FHEM's TechemWZ do; upstream shows the second
+alone and calls it an open question (its display readings are from meters with
+target 0, where both agree). On real meters the target is mostly greater than
+the current value, which a running total could not be. Not checked against the
+display of a meter with a target above 0. The encrypted telegram of the same meters (`TCH,52,37`) has no
+driver row.
 
 A Techem frame with a proprietary CI (0xA0..0xA2) that no driver claims is
 shown as a labelled hex dump, never through the OMS walker: the engine
@@ -115,8 +151,8 @@ triple is what a new driver's MVT row needs.
 
 Vario heat (`vario_heat.c`) decodes only CI=A2 frames. `TCH,17,43` is not in
 wmbusmeters; it is mapped to Vario because its payload has the vario451
-layout. `TCH,17,04` (vario451mid) sends ELL + AFL + DIF/VIF frames, which are
-not decoded yet and come out as a hex dump.
+layout. `TCH,17,04` (vario451mid) sends ELL + AFL + mode 7 frames: with the
+meter's key they are decrypted and read by the walker.
 
 Known limitations:
 
@@ -156,6 +192,23 @@ values; `a_raw` keeps the bytes as sent, which the PRIOS seed needs.
 `tests/test_izar.c` routes the upstream `izarv2.xmq` telegrams through the
 parser and the registry.
 
+### BMeters Hydrodigit
+
+`bmeters/hydrodigit.c` has two trailer layouts, chosen by the version byte.
+0x13 and 0x15 follow wmbusmeters `hydrodigit.xmq` (battery voltage). 0x17
+(HYDRODIGIT-S1) follows `hydrodigits1.xmq` of the fork
+jukkapirinen/wmbusmeters (commit 248777e): another contents byte, battery in
+percent, dates as DD MM YY. Upstream still reads 0x17 with the first layout,
+so its expected battery voltage for those telegrams is not shown. The fork
+also reports 0x1E with the 0x17 layout; no real 0x1E telegram is public.
+
+### BMeters Hydroclima version 0x34
+
+`bmeters/hydroclima_v34.c` (wmbusmeters `hydroclimav34.xmq`) reverses the
+obfuscation of the long frames with the constants upstream publishes; there is
+no key to enter. Short frames (monthly history) carry no readings it can
+decode, so the row shows "no readings" until the next long frame.
+
 ### Kamstrup
 
 MULTICAL (heat), the remaining flowIQ versions and OmniPower telegrams are
@@ -163,7 +216,7 @@ OMS-conformant once the link header is removed, so the generic walker handles
 them.
 
 MULTICAL 21, flowIQ 2200 and KWM 2230/3230 (`multical21.c`) send an ELL frame
-(CI 0x8D) encrypted with AES-128-CTR; `wmbus_app.c` decrypts it with the key
+(CI 0x8D) encrypted with AES-128-CTR; `app/telegram.c` decrypts it with the key
 from `keys.csv` and checks the ELL payload CRC. The inner frame is either a
 full frame (CI 0x78) or a compact frame (CI 0x79); the app expands a compact
 frame before the driver sees it (see "Compact frames" below), so the driver
