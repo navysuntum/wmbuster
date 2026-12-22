@@ -11,7 +11,7 @@ allowed-tools: Bash(git status), Bash(git status *), Bash(git diff *), Bash(git 
 - Never commit on `main`, never push to `main`, never merge into `main`. Git hooks refuse it for agents. Only the owner merges, with `/merge-main`: it is theirs to type, even when they ask you in chat to merge.
 - No pull requests.
 - Force push only as `--force-with-lease`, only to your own task branch.
-- Never create or push tags (the `release` skill hands tagging to the owner).
+- Never create or push tags, never publish a release: only the owner does, with `/release-tag`. Git hooks refuse a tag push for agents.
 
 ## Branch names
 

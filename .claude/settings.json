@@ -37,7 +37,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "env -u CLAUDECODE sh \"$CLAUDE_PROJECT_DIR/scripts/hooks/claude-merge-main.sh\"",
+            "command": "env -u CLAUDECODE sh \"$CLAUDE_PROJECT_DIR/scripts/hooks/claude-owner-command.sh\"",
+            "timeout": 900
+          }
+        ]
+      },
+      {
+        "matcher": "release-tag",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "env -u CLAUDECODE sh \"$CLAUDE_PROJECT_DIR/scripts/hooks/claude-owner-command.sh\"",
             "timeout": 900
           }
         ]

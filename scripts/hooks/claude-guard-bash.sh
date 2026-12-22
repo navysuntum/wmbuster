@@ -20,6 +20,8 @@ elif match 'CLAUDECODE'; then
     why="hides the agent marker the git hooks use to keep agents off main"
 elif match 'git[^;&|]*[[:space:]]push[^;&|]*([[:space:]]--force([^-a-zA-Z]|$)|[[:space:]]-[a-zA-Z]*f([^a-zA-Z]|$)|[[:space:]]\+[^[:space:]])'; then
     why="force push other than --force-with-lease"
+elif match '(^|[^[:alnum:]_-])gh[[:space:]]+([^;&|]*[[:space:]])?release[[:space:]]+create'; then
+    why="publishes a release; the owner does it with /release-tag"
 fi
 
 [ -z "$why" ] && exit 0

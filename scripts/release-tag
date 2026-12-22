@@ -1,0 +1,101 @@
+#!/bin/sh
+# Tags the version on origin/main as vX.Y.Z and pushes the tag, which makes
+# GitHub build and publish the release. For the owner only: typed as
+# /release-tag in Claude Code (the hook in .claude/settings.json runs it), or
+# run in a terminal. It refuses to run for agents, and nothing happens before
+# a click in a macOS dialog.
+#
+#   scripts/release-tag [x.y.z]
+#
+# The version is fap_version in application.fam on origin/main. An argument
+# only has to agree with it. Any branch may be checked out: the tag goes on
+# the commit of origin/main, and no file or branch is touched.
+#
+# A failed push removes the local tag again.
+set -u
+PROTECTED=main
+REMOTE=origin
+
+say() { echo "release-tag: $*"; }
+refuse() { say "NOT TAGGED: $*"; exit 1; }
+
+[ "${CLAUDECODE:-}" = "1" ] && refuse "agents can't run this. The owner types /release-tag."
+
+cd "$(git rev-parse --show-toplevel 2>/dev/null)" 2>/dev/null || refuse "not in a git repository"
+git fetch -q "$REMOTE" "$PROTECTED" || refuse "can't fetch $REMOTE/$PROTECTED"
+commit="$(git rev-parse -q --verify "refs/remotes/$REMOTE/$PROTECTED")" || refuse "no $REMOTE/$PROTECTED"
+
+version="$(git show "$commit:application.fam" 2>/dev/null | sed -n 's/^ *fap_version="\([^"]*\)".*/\1/p')"
+printf '%s\n' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+' ||
+    refuse "no x.y.z fap_version in application.fam on $PROTECTED"
+wanted="${1:-}"
+[ -z "$wanted" ] || [ "${wanted#v}" = "$version" ] ||
+    refuse "$PROTECTED has version $version, not ${wanted#v}"
+tag="v$version"
+
+# The same section the release workflow takes for the notes.
+notes="$(git show "$commit:CHANGELOG.md" 2>/dev/null | awk -v head="## [$version]" '
+    index($0, head) == 1 { on = 1; next }
+    on && /^## \[/ { exit }
+    on')"
+printf '%s' "$notes" | grep -q '[^[:space:]]' ||
+    refuse "CHANGELOG.md on $PROTECTED has no notes under ## [$version]"
+
+# Prints the commit of the tag on the remote, or nothing. Fails when the
+# remote can't be read.
+remote_tag() {
+    refs="$(git ls-remote "$REMOTE" "refs/tags/$tag" "refs/tags/$tag^{}")" || return 1
+    printf '%s\n' "$refs" | tail -n 1 | cut -f1
+}
+published="$(remote_tag 2>/dev/null)" || refuse "can't read the tags on $REMOTE"
+[ -z "$published" ] ||
+    refuse "$tag is already on $REMOTE; the next release needs a new version on $PROTECTED (the release skill)"
+local_tag="$(git rev-parse -q --verify "refs/tags/$tag^{commit}")"
+[ -z "$local_tag" ] || [ "$local_tag" = "$commit" ] ||
+    refuse "a local $tag is on another commit; look at it, then: git tag -d $tag"
+
+# The owner's click, for the reason given in scripts/merge-main.
+details="$tag -> $(git log -1 --format='%h %s' "$commit")
+$(git remote get-url --push "$REMOTE")
+The release becomes public at once.
+
+$(printf '%s\n' "$notes" | grep -E '^(### |- )' | head -n 16)"
+confirm() {
+    osascript - "$1" <<'EOF'
+on run argv
+    activate
+    set r to display dialog (item 1 of argv) with title "Tag and publish the release?" buttons {"Cancel", "Release"} default button "Cancel" cancel button "Cancel" with icon caution giving up after 120
+    if gave up of r then error "no answer"
+    return button returned of r
+end run
+EOF
+}
+answer="$(confirm "$details" 2>&1)"
+case "$answer" in
+    Release) ;;
+    *"no answer"*) refuse "no answer in the dialog within 2 minutes" ;;
+    *-128*) refuse "cancelled in the dialog" ;;
+    *) refuse "can't show the dialog: $answer" ;;
+esac
+
+log="$(mktemp)"
+rollback() {
+    trap '' INT TERM HUP
+    [ -n "$local_tag" ] || git tag -d "$tag" >/dev/null 2>&1
+    [ -s "$log" ] && tail -n 40 "$log"
+    refuse "$1"
+}
+trap 'rollback "interrupted; check whether $tag is on $REMOTE"' INT TERM HUP
+
+[ -n "$local_tag" ] || git tag "$tag" "$commit" >"$log" 2>&1 || rollback "can't create $tag"
+# The pre-push gate tests the files checked out here; the release workflow
+# tests the tagged commit itself.
+if ! git push -q "$REMOTE" "refs/tags/$tag" >"$log" 2>&1; then
+    # The connection can drop after the remote took the push.
+    [ "$(remote_tag 2>/dev/null)" = "$commit" ] || rollback "the push failed"
+fi
+trap - INT TERM HUP
+rm -f "$log"
+
+say "TAGGED $tag and pushed: $(git log -1 --format='%h %s' "$commit")"
+exit 0
