@@ -91,6 +91,8 @@ custom decoder only when it is not. Existing examples:
 - Walker rows plus a few of the make's own (e.g. the bits of an error word):
   keep `decode` NULL and set `.notes`, as for Hydrus in `diehl/diehl.c`. It
   also runs on decrypted telegrams, which custom decoders do not.
+- Documented meaning of the manufacturer bits 7..5 of the TPL status byte:
+  set `.status`, as for Hydrus. Without it the detail view shows `MFCT xx`.
 - Diehl IZAR (`diehl/izar.c`): needs the meter ID and CI byte, so it uses
   `decode_ex`, which receives a `WmbusDecodeCtx`.
 

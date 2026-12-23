@@ -98,6 +98,13 @@ typedef size_t (*WmbusDecodeExFn)(const WmbusDecodeCtx* ctx,
 typedef size_t (*WmbusNotesFn)(uint8_t version, uint8_t medium, const uint8_t* rec,
                                size_t len, char* out, size_t cap);
 
+/* What this make means by the manufacturer bits 7..5 of the TPL status byte
+ * `status` (the whole byte: other bits may be part of the code). Writes the
+ * value of the row (at most 19 characters) to `out` and returns its label
+ * (at most 11), or NULL when the code is not documented for this meter. */
+typedef const char* (*WmbusStatusFn)(uint8_t version, uint8_t medium, uint8_t status,
+                                     char* out, size_t cap);
+
 /* One row per logical meter family. Drivers live in their own .c
  * files under `src/drivers/europe/<manufacturer>/`; they expose a
  * `const WmbusDriver` global that `engine/registry.c`
@@ -110,6 +117,7 @@ typedef struct {
     WmbusDecodeFn     decode;   /* NULL → generic OMS walker + `title`     */
     WmbusDecodeExFn   decode_ex;/* preferred when set; receives full ctx   */
     WmbusNotesFn      notes;    /* optional, walker drivers only           */
+    WmbusStatusFn     status;   /* optional, any driver                    */
 } WmbusDriver;
 
 /* Find the first registered driver whose MVT list matches the
@@ -154,6 +162,12 @@ size_t wmbus_engine_render_proprietary(const WmbusDecodeCtx* ctx,
  * telegram). */
 size_t wmbus_engine_notes(uint16_t manuf, uint8_t version, uint8_t medium,
                           const uint8_t* rec, size_t len, char* out, size_t cap);
+
+/* The meaning of bits 7..5 of the TPL status byte for the driver of (M,V,T),
+ * as in WmbusStatusFn. NULL when those bits are 0 or the driver does not
+ * know the code: show wmbus_tpl_status_str's "MFCT xx" then. */
+const char* wmbus_engine_status(uint16_t manuf, uint8_t version, uint8_t medium,
+                                uint8_t status, char* out, size_t cap);
 
 /* Friendly model name for a (M,V,T) triple — the same data the
  * dispatcher uses, kept consistent between the meter list and the

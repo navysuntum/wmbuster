@@ -29,9 +29,31 @@ static const uint8_t k_hydrus_flag[] = {
     E(18), E(9),  H(4),  H(5),  H(11), H(6),  H(17), 0,     /* bits 16..23 */
     H(12), H(22), H(14), H(13),                             /* bits 24..27 */
 };
+
+/* The same flags in the TPL status byte: the meter reports one of them at a
+ * time, as a code over the whole byte except bit 2 (low battery), so bits
+ * 7..5 mean nothing without bits 4, 3, 1 and 0. Same specification, p. 25;
+ * only the codes that use bits 7..5. (E99, printed there as 0x20, has the
+ * bit columns of 0x02; 0x20 is H04.) */
+static const struct {
+    uint8_t status, flag;
+} k_hydrus_status[] = {
+    {0x20, H(4)},  {0x2B, A(4)},  {0x33, A(22)}, {0x40, H(11)}, {0x4B, A(2)},
+    {0x50, E(11)}, {0x53, A(11)}, {0x60, H(6)},  {0x6B, A(6)},  {0x70, E(7)},
+    {0x80, H(5)},  {0x88, E(12)}, {0x93, A(5)},  {0xA0, H(17)}, {0xA8, E(18)},
+    {0xB3, A(17)}, {0xC0, H(13)}, {0xD0, E(13)}, {0xD3, A(13)}, {0xE0, H(14)},
+    {0xF0, E(14)}, {0xF3, A(14)},
+};
 #undef E
 #undef A
 #undef H
+
+/* HYDRUS 2.0 only: version 0x76 (the specification) and 0x61, whose status
+ * 0x80 and error word matched the H05 on the display (issue #2204); the
+ * hydrus.xmq telegram with status 0xC0 has H13 in its error word too. */
+static bool is_hydrus2(uint8_t version, uint8_t medium) {
+    return (version == 0x76 || version == 0x61) && medium == 0x07;
+}
 
 static const char* hydrus_flag_name(uint8_t number) {
     switch(number) {
@@ -54,6 +76,25 @@ static const char* hydrus_flag_name(uint8_t number) {
     }
 }
 
+/* "H05 leakage": the code as on the meter's display, and its name. */
+static int hydrus_flag_str(uint8_t f, char* out, size_t cap) {
+    return snprintf(out, cap, "%c%02u %s", (f & 0x80) ? 'H' : (f & 0x40) ? 'A' : 'E',
+                    (unsigned)(f & 0x3F), hydrus_flag_name(f & 0x3F));
+}
+
+static const char* hydrus_status(uint8_t version, uint8_t medium, uint8_t status,
+                                 char* out, size_t cap) {
+    if(!is_hydrus2(version, medium)) return NULL;
+    for(size_t i = 0; i < sizeof(k_hydrus_status) / sizeof(k_hydrus_status[0]); i++) {
+        if(k_hydrus_status[i].status != (status & ~0x04)) continue;
+        uint8_t f = k_hydrus_status[i].flag;
+        hydrus_flag_str(f, out, cap);
+        /* Short: "H04 flow sensor" must fit beside it and the scrollbar. */
+        return (f & 0x80) ? "Past" : "Status";
+    }
+    return NULL;
+}
+
 /* The flags of the current 4-byte error word. */
 static void hydrus_flags_cb(const WmbusRecord* r, void* ctx) {
     if(r->hdr_len == 3 && r->hdr[0] == 0x04 && r->hdr[1] == 0xFD && r->hdr[2] == 0x17 &&
@@ -65,8 +106,7 @@ static void hydrus_flags_cb(const WmbusRecord* r, void* ctx) {
 static size_t hydrus_notes(uint8_t version, uint8_t medium, const uint8_t* rec, size_t len,
                            char* out, size_t cap) {
     out[0] = 0;
-    /* HYDRUS 2.0 only: version 0x76 (the specification) and 0x61. */
-    if((version != 0x76 && version != 0x61) || medium != 0x07) return 0;
+    if(!is_hydrus2(version, medium)) return 0;
     uint32_t flags = 0;
     wmbus_app_parse(rec, len, hydrus_flags_cb, &flags);
 
@@ -74,10 +114,10 @@ static size_t hydrus_notes(uint8_t version, uint8_t medium, const uint8_t* rec, 
     for(unsigned bit = 0; bit < sizeof(k_hydrus_flag); bit++) {
         uint8_t f = k_hydrus_flag[bit];
         if(!f || !(flags & (1UL << bit))) continue;
-        int n = snprintf(out + pos, cap - pos, "%s  %c%02u %s\n",
-                         (f & 0x80) ? "PastError" : "Error",
-                         (f & 0x80) ? 'H' : (f & 0x40) ? 'A' : 'E', (unsigned)(f & 0x3F),
-                         hydrus_flag_name(f & 0x3F));
+        char flag[20];
+        hydrus_flag_str(f, flag, sizeof(flag));
+        int n = snprintf(out + pos, cap - pos, "%s  %s\n",
+                         (f & 0x80) ? "PastError" : "Error", flag);
         if(n < 0 || (size_t)n >= cap - pos) {
             out[pos] = 0; /* whole rows only */
             break;
@@ -103,6 +143,7 @@ static const WmbusMVT k_mvt_hydrus[] = {
 const WmbusDriver wmbus_drv_diehl_hydrus = {
     .id = "diehl-hydrus", .title = "Diehl Hydrus water",
     .mvt = k_mvt_hydrus, .decode = NULL, .notes = hydrus_notes,
+    .status = hydrus_status,
 };
 
 /* ---- Diehl Sharky (heat / cooling) ---- */

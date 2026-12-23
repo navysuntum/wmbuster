@@ -344,6 +344,80 @@ static void test_hydrus(void) {
                                      "PastError  H05 leakage\n"), text);
 }
 
+/* The TPL status byte of a HYDRUS 2.0: every code of the specification's
+ * table (p. 25) that uses bits 7..5, NULL for all other bytes. */
+static void test_hydrus_status(void) {
+    static const struct { uint8_t sts; const char *label, *value; } S[] = {
+        {0x20, "Past", "H04 flow sensor"},        {0x2B, "Status", "A04 flow sensor"},
+        {0x33, "Status", "A22 interference"},     {0x40, "Past", "H11 undersized"},
+        {0x4B, "Status", "A02 temp sensor"},      {0x50, "Status", "E11 undersized"},
+        {0x53, "Status", "A11 undersized"},       {0x60, "Past", "H06 backflow"},
+        {0x6B, "Status", "A06 backflow"},         {0x70, "Status", "E07 air in pipe"},
+        {0x80, "Past", "H05 leakage"},            {0x88, "Status", "E12 no usage"},
+        {0x93, "Status", "A05 leakage"},          {0xA0, "Past", "H17 fallback"},
+        {0xA8, "Status", "E18 log access"},       {0xB3, "Status", "A17 fallback"},
+        {0xC0, "Past", "H13 high temp"},          {0xD0, "Status", "E13 high temp"},
+        {0xD3, "Status", "A13 high temp"},        {0xE0, "Past", "H14 freeze risk"},
+        {0xF0, "Status", "E14 freeze risk"},      {0xF3, "Status", "A14 freeze risk"},
+    };
+    const uint16_t dme = 0x11A5;
+    char v[20], msg[64] = "";
+    bool ok = true;
+    for(unsigned sts = 0; sts <= 0xFF; sts++) {
+        const char *label = NULL, *value = NULL;
+        /* Bit 2, low battery, goes with any code. */
+        for(size_t i = 0; i < sizeof(S) / sizeof(S[0]); i++)
+            if(S[i].sts == (sts & 0xFB)) label = S[i].label, value = S[i].value;
+        for(int k = 0; k < 2; k++) {
+            const char* got = wmbus_engine_status(dme, k ? 0x61 : 0x76, 0x07, (uint8_t)sts,
+                                                  v, sizeof(v));
+            if(label ? (got && !strcmp(got, label) && !strcmp(v, value)) : !got) continue;
+            ok = false;
+            snprintf(msg, sizeof(msg), "status %02X: %s %s", sts, got ? got : "-", got ? v : "");
+        }
+    }
+    check("Hydrus status: all 256 bytes", ok, msg);
+
+    /* Other meters, Diehl's too, keep "MFCT xx". */
+    static const struct { const char* m; uint8_t ver, med; } O[] = {
+        {"DME", 0x70, 0x07}, {"DME", 0x75, 0x07}, {"DME", 0x7B, 0x07}, {"DME", 0x63, 0x07},
+        {"DME", 0x41, 0x04}, {"DME", 0x30, 0x03}, {"DME", 0x76, 0x04}, {"HYD", 0x24, 0x07},
+        {"HYD", 0x8B, 0x07}, {"HYD", 0x76, 0x07}, {"SAP", 0x00, 0x07}, {"TCH", 0x95, 0x37},
+        {"TCH", 0x94, 0x08}, {"KAM", 0x76, 0x07}, {"QDS", 0x1A, 0x07},
+    };
+    ok = true;
+    for(size_t i = 0; i < sizeof(O) / sizeof(O[0]); i++) {
+        uint16_t m = (uint16_t)(((O[i].m[0] - 64) << 10) | ((O[i].m[1] - 64) << 5) |
+                                (O[i].m[2] - 64));
+        for(unsigned sts = 0; sts <= 0xFF; sts++)
+            if(wmbus_engine_status(m, O[i].ver, O[i].med, (uint8_t)sts, v, sizeof(v))) {
+                ok = false;
+                snprintf(msg, sizeof(msg), "%s %02X %02X", O[i].m, O[i].ver, O[i].med);
+            }
+    }
+    check("Hydrus status: no names for other meters", ok, msg);
+
+    /* From the frame: a DME,61,07 telegram of hydrus.xmq (behind an ELL and an
+     * AFL), and a synthetic one. Upstream publishes the first with its records
+     * decrypted but the header still in mode 7, so it is locked here: its error
+     * word, which says H13 as well, is read from the records. */
+#define WATER2_REC "0C139216010004FD17000000080A5A0502426CFFFF4C13AAAAAAAA4C933CAAAAAAAA"
+    decode("5344A5112712188761078C800E900F002C256802010073FC5191591F6CE47A68C03107102F2F"
+           WATER2_REC "2F2F2F2F2F2F2F2F2F2F2F2F", NULL);
+    const char* l = wmbus_engine_status(lf.M, lf.version, lf.medium, lf.tpl_status, v, sizeof(v));
+    uint8_t rec[64];
+    char notes[128];
+    size_t n = hex2bin(WATER2_REC, rec, sizeof(rec));
+    wmbus_engine_notes(lf.M, lf.version, lf.medium, rec, n, notes, sizeof(notes));
+    check("Hydrus status: H13 in an upstream telegram, as its error word",
+          lf.has_tpl_status && l && !strcmp(l, "Past") && !strcmp(v, "H13 high temp") &&
+              !strcmp(notes, "PastError  H13 high temp\n"), notes);
+    decode("0F44" HYDRUS_LINK "76077A0193000002FD170000", NULL);
+    l = wmbus_engine_status(lf.M, lf.version, lf.medium, lf.tpl_status, v, sizeof(v));
+    check("Hydrus status: A05 in a short header",
+          lf.has_tpl_status && l && !strcmp(l, "Status") && !strcmp(v, "A05 leakage"), v);
+}
+
 /* Synthetic Qundis walk-by telegrams (CI 78, ID 12345678), the block
  * encrypted with k_bad. */
 typedef struct {
@@ -528,6 +602,7 @@ int main(void) {
     test_pipersberg();
     test_sanxing();
     test_hydrus();
+    test_hydrus_status();
     test_qundis_walkby();
     test_rows();
     if(failures) printf("%d failure(s)\n", failures);

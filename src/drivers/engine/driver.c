@@ -171,6 +171,13 @@ size_t wmbus_engine_notes(uint16_t manuf, uint8_t version, uint8_t medium,
     return d->notes && cap ? d->notes(version, medium, rec, len, out, cap) : 0;
 }
 
+const char* wmbus_engine_status(uint16_t manuf, uint8_t version, uint8_t medium,
+                                uint8_t status, char* out, size_t cap) {
+    if(!(status & 0xE0) || !cap) return NULL;
+    const WmbusDriver* d = wmbus_engine_find(manuf, version, medium);
+    return d->status ? d->status(version, medium, status, out, cap) : NULL;
+}
+
 const char* wmbus_engine_model_name(
     uint16_t manuf, uint8_t version, uint8_t medium) {
     const WmbusDriver* d = find_in_registry(manuf, version, medium);

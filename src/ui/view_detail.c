@@ -120,14 +120,21 @@ static DetailRow* add_row(DetailRow* rows, size_t* n, const char* label) {
 }
 
 /* One "Status" row per flag of the TPL status byte, from rows[0] on;
- * returns their number, at most WMBUS_TPL_STATUS_PARTS. */
-static size_t status_rows(uint8_t status, DetailRow* rows) {
+ * returns their number, at most WMBUS_TPL_STATUS_PARTS. The manufacturer
+ * bits are named when the driver of the meter knows them. */
+static size_t status_rows(uint16_t manuf, uint8_t version, uint8_t medium, uint8_t status,
+                          DetailRow* rows) {
     uint8_t parts[WMBUS_TPL_STATUS_PARTS];
     size_t count = wmbus_tpl_status_parts(status, parts);
     size_t n = 0;
     for(size_t i = 0; i < count; i++) {
         DetailRow* r = add_row(rows, &n, "Status");
-        wmbus_tpl_status_str(parts[i], r->value, sizeof(r->value));
+        const char* label = NULL;
+        if(parts[i] & 0xE0)
+            label = wmbus_engine_status(manuf, version, medium, status, r->value,
+                                        sizeof(r->value));
+        if(label) snprintf(r->label, sizeof(r->label), "%s", label);
+        else      wmbus_tpl_status_str(parts[i], r->value, sizeof(r->value));
     }
     return n;
 }
@@ -146,7 +153,8 @@ static void push_encrypted(WmbusApp* app, const WmbusMeter* mt, const char* text
     bool open = e->decrypted_ok && text;
     /* A reported problem is shown whether or not the telegram was
      * decrypted: the Data page has the status of the clear one. */
-    if(e->has_status && e->status) n = status_rows(e->status, rows);
+    if(e->has_status && e->status)
+        n = status_rows(mt->manuf, e->version, e->medium, e->status, rows);
     if(open) {
         n += parse_rows(text, rows + n, DETAIL_ENC_ROWS - 3 - WMBUS_TPL_STATUS_PARTS);
     } else {
@@ -164,7 +172,8 @@ static void push_encrypted(WmbusApp* app, const WmbusMeter* mt, const char* text
         r = add_row(rows, &n, "Security");
         if(e->mode == WMBUS_ENC_ELL_CTR) snprintf(r->value, sizeof(r->value), "ELL CTR");
         else                             snprintf(r->value, sizeof(r->value), "mode %u", e->mode);
-        if(!open && e->has_status && !e->status) n += status_rows(0, rows + n);
+        if(!open && e->has_status && !e->status)
+            n += status_rows(mt->manuf, e->version, e->medium, 0, rows + n);
     } else {
         r = add_row(rows, &n, "Heard");
         snprintf(r->value, sizeof(r->value), "not since start");
@@ -184,7 +193,7 @@ static void push_data(WmbusApp* app, const WmbusMeter* mt, bool live) {
      * readings. */
     if(mt->has_status) {
         DetailRow st[WMBUS_TPL_STATUS_PARTS];
-        size_t k = status_rows(mt->status, st);
+        size_t k = status_rows(mt->manuf, mt->version, mt->medium, mt->status, st);
         size_t at = n;
         if(mt->status) {
             memmove(&rows[k], &rows[0], n * sizeof(rows[0]));

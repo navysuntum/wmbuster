@@ -256,6 +256,17 @@ months). Bit 23 and bits 28–31 are not in the table. The specification is for
 issue #2204). Such rows come from the `notes` callback of `WmbusDriver`, which
 also runs on decrypted telegrams.
 
+The same specification (p. 25) gives the TPL status byte of these meters as
+one code over the whole byte except bit 2 (low battery): 0x80 is `H05`, 0x93
+`A05`, 0x88 `E12`. The `status` callback of `WmbusDriver` turns a listed code
+that uses bits 7..5 into `Status  A05 leakage` (`Past` for `H`), next to
+the rows of the standard bits (`ALARM`, `TEMP ERR`). An unlisted code shows
+`MFCT xx`, as on every other meter, Diehl's included: the table is not known
+to hold for them. For 0x61 it rests on the issue's telegram (status 0x80,
+`H05` on the display) and one in `hydrus.xmq` (status 0xC0, `H13` in the error
+word). The table prints `E99` as 0x20, but its bit columns say
+0x02 and 0x20 is `H04`.
+
 The high-resolution volume (`0E 91 71`) needs nothing special: the VIF and
 its correction factor VIFE give the scale, and the walker applies both (shown
 with 6 decimals, as a second `Volume` row).
