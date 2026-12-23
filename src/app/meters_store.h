@@ -20,6 +20,7 @@
 #include <stddef.h>
 
 #include "meter.h"
+#include "meter_data.h"
 
 #define WMBUS_METERS_HEADER   "# wM-Buster meters v2\n"
 #define WMBUS_METERS_VERSION  2
@@ -40,7 +41,7 @@ unsigned wmbus_meters_header_version(const char* line, size_t len);
  * *out. Returns false, leaving *out unspecified, if the line is malformed.
  * A parsed row is marked `restored`, with last_seen_tick 0, an empty RSSI
  * history and no gaps. */
-bool wmbus_meter_parse(const char* line, size_t len, unsigned version, WmbusMeter* out);
+bool wmbus_meter_parse(const char* line, size_t len, unsigned version, WmbusMeterCopy* out);
 
 /* Reads meters.csv row by row from any source: `read` fills up to `n` bytes
  * and returns how many, 0 at the end. Start with wmbus_meters_reader_init. */
@@ -58,7 +59,7 @@ typedef struct {
 void wmbus_meters_reader_init(WmbusMetersReader* r, WmbusMetersReadFn read, void* ctx);
 
 /* The next row that parses, into *out; false at the end. */
-bool wmbus_meters_reader_next(WmbusMetersReader* r, WmbusMeter* out);
+bool wmbus_meters_reader_next(WmbusMetersReader* r, WmbusMeterCopy* out);
 
 /* The interval of the telegram the row shows, else of the other kind, 0
  * while unknown: what meters.csv and the export carry. */

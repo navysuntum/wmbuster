@@ -1,11 +1,15 @@
 #pragma once
 /* The meter table: up to WMBUS_MAX_METERS rows, each allocated when it is
- * first needed. No furi includes, so it builds in the host tests; the
- * caller reads the heap and says whether a row may be allocated.
+ * first needed, with its APDU and text in a second block of their real
+ * length. No furi includes, so it builds in the host tests; the caller reads
+ * the heap and passes what the table may take of it (`spare`, from
+ * meter_table_spare). The firmware's malloc crashes instead of returning
+ * NULL, so nothing is allocated beyond that.
  *
  * A row is freed only by meter_table_clear: eviction rewrites it in place,
- * so a row pointer or index stays valid until then. Not thread-safe: the
- * app guards its table with app->lock. */
+ * so a row pointer or index stays valid until then. What meter_apdu and
+ * meter_text return is valid only until the row's next telegram. Not
+ * thread-safe: the app guards its table with app->lock. */
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -13,6 +17,7 @@
 
 #include "favourites.h"
 #include "meter.h"
+#include "meter_data.h"
 
 /* Heap left for everything allocated after the rows: the radio thread's
  * stack (3 KB), decrypted texts, the SD log, file buffers for saving and
@@ -28,31 +33,51 @@ typedef struct {
     size_t      count;
 } MeterTable;
 
-/* Whether the heap has room for one more row. */
-bool meter_table_heap_allows(size_t free_heap, size_t max_free_block);
+/* What one allocation costs on top of its size: the heap's block header. */
+#define METER_TABLE_BLOCK_OVERHEAD 8
+/* The most a row can take. A row is added only while this much is spare, so
+ * that the data of the newest one, not known yet, has room too. */
+#define METER_ROW_MAX \
+    (sizeof(WmbusMeter) + WMBUS_METER_DATA_MAX + 2 * METER_TABLE_BLOCK_OVERHEAD)
+
+/* Bytes the table may take from the heap now; 0 when it is short or in
+ * pieces. */
+size_t meter_table_spare(size_t free_heap, size_t max_free_block);
 
 /* The row of (m, id), or NULL. */
 WmbusMeter* meter_table_find(const MeterTable* t, uint16_t m, uint32_t id);
 
 /* A zeroed row with manuf and id set, for a meter that has none. It is a
- * new one while the table is not full and `may_alloc`; else the least
+ * new one while the table is not full and a row is spare; else the least
  * recently heard row is reused, a pinned one only when all are pinned.
  * NULL when a row may not be allocated and there is none to reuse. */
 WmbusMeter* meter_table_insert(
     MeterTable* t,
     const WmbusFavourites* pins,
-    bool may_alloc,
+    size_t spare,
     uint16_t m,
     uint32_t id);
 
-/* Add a row read from meters.csv. A full table ignores it. Without
- * `may_alloc` it replaces the loaded row heard longest ago (by last_rtc,
- * pinned last) if it ranks above that one, and is left out otherwise.
- * Rows left out stay in the file: see meters_merge.h. */
+/* Give a row of the table the APDU and text of its latest telegram. The
+ * row's block is replaced when it is too small and a larger one is spare;
+ * without that they are cut to fit it (wmbus_meter_data_put). It does not
+ * shrink until the row goes to another meter, so that a meter with telegrams
+ * of two lengths does not keep moving it. */
+void meter_table_set_data(
+    WmbusMeter* row,
+    size_t spare,
+    const uint8_t* apdu,
+    size_t apdu_len,
+    const char* text);
+
+/* Add a row read from meters.csv. A full table ignores it. Without a spare
+ * row it replaces the loaded row heard longest ago (by last_rtc, pinned
+ * last) if it ranks above that one and its data fits uncut, and is left out
+ * otherwise. Rows left out stay in the file: see meters_merge.h. */
 void meter_table_load(
     MeterTable* t,
     const WmbusFavourites* pins,
-    bool may_alloc,
+    size_t spare,
     const WmbusMeter* loaded);
 
 /* Free every row. */

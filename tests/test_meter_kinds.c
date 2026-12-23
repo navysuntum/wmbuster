@@ -1,6 +1,7 @@
 /* Host-side tests for meters that send in clear and encrypted under one ID
  * (src/app/meter_kinds.c). Timings and readings are synthetic. */
 
+#include "../src/app/meter_data.h"
 #include "../src/app/meter_kinds.h"
 #include "../src/drivers/engine/driver.h"
 #include "../src/protocol/wmbus_compact.h"
@@ -22,26 +23,25 @@ static void check(const char* name, int ok) {
 /* The texts without values come from the code that writes them, so a change
  * of wording there fails here. */
 static void test_has_reading(void) {
-    WmbusMeter m;
-    memset(&m, 0, sizeof(m));
-    check("no reading: new row", !wmbus_text_has_reading(m.text));
+    char text[WMBUS_TEXT_MAX] = "";
+    check("no reading: new row", !wmbus_text_has_reading(text));
 
     static const uint8_t vol[] = {0x04, 0x13, 0x39, 0x30, 0x00, 0x00};
     WmbusDecodeCtx ctx = {.manuf = 0x0443, .medium = 0x07, .ci = 0x78,
                           .apdu = vol, .apdu_len = sizeof(vol)};
-    wmbus_engine_decode_ctx(&ctx, m.text, sizeof(m.text));
-    check("reading: OMS records", wmbus_text_has_reading(m.text));
+    wmbus_engine_decode_ctx(&ctx, text, sizeof(text));
+    check("reading: OMS records", wmbus_text_has_reading(text));
     ctx.ci = 0xA2;
-    wmbus_engine_decode_ctx(&ctx, m.text, sizeof(m.text));
-    check("no reading: proprietary dump", !wmbus_text_has_reading(m.text));
+    wmbus_engine_decode_ctx(&ctx, text, sizeof(text));
+    check("no reading: proprietary dump", !wmbus_text_has_reading(text));
     ctx.ci = 0x78;
     ctx.apdu_len = 0;
-    wmbus_engine_decode_ctx(&ctx, m.text, sizeof(m.text));
-    check("no reading: no decoder", !wmbus_text_has_reading(m.text));
+    wmbus_engine_decode_ctx(&ctx, text, sizeof(text));
+    check("no reading: no decoder", !wmbus_text_has_reading(text));
     for(int r = WmbusCompactUnknownFormat; r <= WmbusCompactMalformed; r++) {
         wmbus_compact_render_fail((WmbusCompactResult)r, 0x0443, 0x07, 0x1234,
-                                  m.text, sizeof(m.text));
-        check("no reading: failed compact frame", !wmbus_text_has_reading(m.text));
+                                  text, sizeof(text));
+        check("no reading: failed compact frame", !wmbus_text_has_reading(text));
     }
 }
 
@@ -52,12 +52,12 @@ static void test_has_reading(void) {
 
 static bool takes(bool enc, bool dec, const char* shown, MeterKind kind, bool next_dec,
                   const char* text) {
-    WmbusMeter m;
-    memset(&m, 0, sizeof(m));
-    m.encrypted = enc;
-    m.decrypted_ok = dec;
-    strcpy(m.text, shown);
-    return meter_takes_row(&m, kind, next_dec, text);
+    WmbusMeterCopy m;
+    wmbus_meter_copy_init(&m);
+    m.m.encrypted = enc;
+    m.m.decrypted_ok = dec;
+    wmbus_meter_data_put(&m.m, NULL, 0, shown);
+    return meter_takes_row(&m.m, kind, next_dec, text);
 }
 
 static void test_takes_row(void) {

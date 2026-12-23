@@ -32,6 +32,7 @@ tests/test_settings
 tests/test_favourites
 tests/test_meters_store
 tests/test_meters_merge
+tests/test_meters_swap
 tests/test_meter_kinds
 tests/test_value_short
 tests/test_meter_interval

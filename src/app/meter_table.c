@@ -5,9 +5,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-bool meter_table_heap_allows(size_t free_heap, size_t max_free_block) {
-    return free_heap >= METER_TABLE_HEAP_RESERVE + sizeof(WmbusMeter) &&
-           max_free_block >= METER_TABLE_BLOCK_RESERVE;
+size_t meter_table_spare(size_t free_heap, size_t max_free_block) {
+    if(free_heap < METER_TABLE_HEAP_RESERVE || max_free_block < METER_TABLE_BLOCK_RESERVE)
+        return 0;
+    return free_heap - METER_TABLE_HEAP_RESERVE;
 }
 
 WmbusMeter* meter_table_find(const MeterTable* t, uint16_t m, uint32_t id) {
@@ -39,47 +40,86 @@ static WmbusMeter* victim(const MeterTable* t, const WmbusFavourites* pins, bool
 }
 
 static WmbusMeter* append(MeterTable* t) {
-    /* The firmware's malloc crashes instead of returning NULL, hence
-     * `may_alloc` in the callers. */
     WmbusMeter* row = malloc(sizeof(*row));
+    memset(row, 0, sizeof(*row));
     t->rows[t->count++] = row;
     return row;
+}
+
+/* Make the row's block hold `need` bytes, if there is memory for that. The
+ * old block goes first: its content is about to be replaced. */
+static bool reserve_data(WmbusMeter* row, size_t spare, size_t need) {
+    if(need <= row->data_cap) return true;
+    need = (need + 7) & ~(size_t)7; /* the heap rounds up to 8 anyway */
+    if(spare < need + METER_TABLE_BLOCK_OVERHEAD) return false;
+    free(row->data);
+    row->data = malloc(need);
+    row->data_cap = (uint16_t)need;
+    return true;
 }
 
 WmbusMeter* meter_table_insert(
     MeterTable* t,
     const WmbusFavourites* pins,
-    bool may_alloc,
+    size_t spare,
     uint16_t m,
     uint32_t id) {
-    WmbusMeter* row = (may_alloc && t->count < WMBUS_MAX_METERS) ? append(t) :
-                                                                   victim(t, pins, false);
+    WmbusMeter* row = (spare >= METER_ROW_MAX && t->count < WMBUS_MAX_METERS) ?
+                          append(t) :
+                          victim(t, pins, false);
     if(!row) return NULL;
+    /* The block of the meter that goes: given back if the new one is sure to
+     * get its own, else kept, as there may be no other. */
+    uint8_t* data = row->data;
+    uint16_t cap = row->data_cap;
+    if(data && spare >= WMBUS_METER_DATA_MAX + METER_TABLE_BLOCK_OVERHEAD) {
+        free(data);
+        data = NULL;
+        cap = 0;
+    }
     memset(row, 0, sizeof(*row));
     row->manuf = m;
     row->id = id;
+    row->data = data;
+    row->data_cap = cap;
+    wmbus_meter_data_put(row, NULL, 0, "");
     return row;
+}
+
+void meter_table_set_data(
+    WmbusMeter* row,
+    size_t spare,
+    const uint8_t* apdu,
+    size_t apdu_len,
+    const char* text) {
+    reserve_data(row, spare, wmbus_meter_data_size(apdu ? apdu_len : 0, text));
+    wmbus_meter_data_put(row, apdu, apdu_len, text);
 }
 
 void meter_table_load(
     MeterTable* t,
     const WmbusFavourites* pins,
-    bool may_alloc,
+    size_t spare,
     const WmbusMeter* loaded) {
     if(t->count >= WMBUS_MAX_METERS) return;
-    if(may_alloc) {
-        *append(t) = *loaded;
+    const size_t need = wmbus_meter_data_size(loaded->apdu_len, meter_text(loaded));
+    if(spare >= METER_ROW_MAX) {
+        WmbusMeter* row = append(t);
+        reserve_data(row, spare, need);
+        wmbus_meter_assign(row, loaded);
         return;
     }
     WmbusMeter* old = victim(t, pins, true);
     if(!old) return;
     bool old_pinned = wmbus_favourites_contains(pins, old->manuf, old->id);
     bool new_pinned = wmbus_favourites_contains(pins, loaded->manuf, loaded->id);
-    if(new_pinned != old_pinned ? new_pinned : loaded->last_rtc > old->last_rtc) *old = *loaded;
+    bool above = new_pinned != old_pinned ? new_pinned : loaded->last_rtc > old->last_rtc;
+    if(above && reserve_data(old, spare, need)) wmbus_meter_assign(old, loaded);
 }
 
 void meter_table_clear(MeterTable* t) {
     for(size_t i = 0; i < t->count; i++) {
+        free(t->rows[i]->data);
         free(t->rows[i]);
         t->rows[i] = NULL;
     }

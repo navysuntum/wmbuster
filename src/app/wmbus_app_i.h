@@ -67,7 +67,7 @@ typedef struct {
     uint32_t id;
     uint16_t manuf;
     uint32_t tick;
-    char     text[sizeof(((WmbusMeter*)0)->text)];
+    char     text[WMBUS_TEXT_MAX];
 } WmbusEncText;
 
 typedef struct WmbusApp WmbusApp;

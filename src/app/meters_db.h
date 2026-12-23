@@ -1,9 +1,9 @@
 #pragma once
 #include "wmbus_app_i.h"
 
-/* Whether the heap has room for another meter row, with what the radio
- * may still have to load set aside. */
-bool meters_db_may_alloc(const WmbusApp* app);
+/* Bytes the meter table may take from the heap now (meter_table_spare),
+ * with what the radio may still have to load set aside. */
+size_t meters_db_spare(const WmbusApp* app);
 
 /* Find or insert a meter row by (M, ID) and count the telegram. Evicts as
  * meter_table_insert does when the table is full or the heap is short.

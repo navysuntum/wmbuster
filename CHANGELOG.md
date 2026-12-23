@@ -46,7 +46,15 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   the one heard longest ago, pinned meters last, before the list reaches 32.
   Meters that find no memory at launch stay in `meters.csv` and come back on a
   launch with room for them; **Clear meters** deletes and counts them too.
-- `meters.csv` is written to a copy first, so a failed save keeps the old list.
+- The last telegram and reading of a meter take the memory of their real length
+  instead of 280 bytes each. With readings of average length about 1.7 KB more
+  stays free with 32 meters and the same as before with 16; short readings gain
+  more, the longest ones lose. When memory runs short, the raw bytes, then the last rows of a
+  long reading are left out until the meter is heard with memory to spare.
+- `meters.csv` is written to a copy first (`meters.csv.tmp`), and the copy is
+  marked as complete (`meters.csv.ok`) before it takes the old file's place. A
+  failed save, a crash or a pulled card at any moment keeps a complete list,
+  the old or the new one.
 - The driver of the external CC1101 (about 6 KB of memory) is loaded when Scan
   starts the radio, not at launch, and only stays while the module is in use.
   With Module set to Internal it is never loaded. If memory is too short for

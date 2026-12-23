@@ -28,7 +28,7 @@ Contributions are welcome: bug reports, driver ports, UI fixes, docs.
 | `src/radio/` | CC1101 worker, FIFO drain, frame slicer, internal/external module selection |
 | `src/ui/` | scenes and canvas views |
 | `src/drivers/` | driver engine and per-manufacturer decoders ([docs/drivers.md](docs/drivers.md)) |
-| `tests/` | host-side regression tests (no Flipper needed) |
+| `tests/` | host-side regression tests (no Flipper needed); `tests/fake/` stands in for the firmware's storage API |
 
 Every `.c` file must be listed in `sources` in `application.fam`.
 

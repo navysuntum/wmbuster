@@ -187,7 +187,7 @@ static void push_encrypted(WmbusApp* app, const WmbusMeter* mt, const char* text
  * scroll position and raw toggle. */
 static void push_data(WmbusApp* app, const WmbusMeter* mt, bool live) {
     DetailRow rows[DETAIL_MAX_ROWS];
-    size_t n = parse_rows(mt->text, rows, DETAIL_MAX_ROWS - WMBUS_TPL_STATUS_PARTS);
+    size_t n = parse_rows(meter_text(mt), rows, DETAIL_MAX_ROWS - WMBUS_TPL_STATUS_PARTS);
     /* The TPL status byte: first when it reports a problem, so an alarm
      * or low battery shows without scrolling, else last under the
      * readings. */
@@ -203,10 +203,10 @@ static void push_data(WmbusApp* app, const WmbusMeter* mt, bool live) {
         n += k;
     }
     if(live) {
-        detail_canvas_update_data(app->detail_canvas, rows, n, mt->apdu, mt->apdu_len);
+        detail_canvas_update_data(app->detail_canvas, rows, n, meter_apdu(mt), mt->apdu_len);
     } else {
         detail_canvas_set_rows(app->detail_canvas, rows, n);
-        detail_canvas_set_raw(app->detail_canvas, mt->apdu, mt->apdu_len);
+        detail_canvas_set_raw(app->detail_canvas, meter_apdu(mt), mt->apdu_len);
     }
     app->detail_shown_count = mt->telegram_count;
 }
@@ -271,15 +271,16 @@ void wmbus_view_detail_enter(void* ctx) {
     detail_canvas_set_finder_callback(app->detail_canvas, on_finder, app);
     detail_canvas_set_key_callback(app->detail_canvas, on_key, app);
 
-    WmbusMeter mt;
-    char enc_buf[sizeof(mt.text)];
+    WmbusMeterCopy copy; /* used after the lock is released */
+    const WmbusMeter* mt = &copy.m;
+    char enc_buf[WMBUS_TEXT_MAX];
     const char* enc_text = NULL;
     bool valid = false, pinned = false;
     if(furi_mutex_acquire(app->lock, 50) == FuriStatusOk) {
         if(app->selected >= 0 && (size_t)app->selected < app->meters.count) {
-            mt = *app->meters.rows[app->selected];
-            enc_text = copy_enc_text(app, &mt, enc_buf, sizeof(enc_buf));
-            pinned = wmbus_favourites_contains(&app->favourites, mt.manuf, mt.id);
+            wmbus_meter_copy(&copy, app->meters.rows[app->selected]);
+            enc_text = copy_enc_text(app, mt, enc_buf, sizeof(enc_buf));
+            pinned = wmbus_favourites_contains(&app->favourites, mt->manuf, mt->id);
             valid = true;
         }
         furi_mutex_release(app->lock);
@@ -295,14 +296,14 @@ void wmbus_view_detail_enter(void* ctx) {
         return;
     }
 
-    push_header(app, &mt, pinned);
-    push_data(app, &mt, false);
-    push_encrypted(app, &mt, enc_text);
+    push_header(app, mt, pinned);
+    push_data(app, mt, false);
+    push_encrypted(app, mt, enc_text);
 
     /* Live refresh from the GUI tick: by (M, ID), not by `selected`,
      * because LRU eviction can hand this row to another meter. */
-    app->detail_manuf   = mt.manuf;
-    app->detail_id      = mt.id;
+    app->detail_manuf   = mt->manuf;
+    app->detail_id      = mt->id;
     app->last_shown_seq = app->telegram_seq;
     app->on_detail_view = true;
 
@@ -317,8 +318,9 @@ void wmbus_view_detail_enter(void* ctx) {
 void wmbus_view_detail_refresh(WmbusApp* app) {
     if(!app->on_detail_view) return;
 
-    WmbusMeter mt;
-    char enc_buf[sizeof(mt.text)];
+    WmbusMeterCopy copy; /* used after the lock is released */
+    const WmbusMeter* mt = &copy.m;
+    char enc_buf[WMBUS_TEXT_MAX];
     const char* enc_text = NULL;
     bool found = false, pinned = false;
     if(furi_mutex_acquire(app->lock, 50) == FuriStatusOk) {
@@ -326,16 +328,16 @@ void wmbus_view_detail_refresh(WmbusApp* app) {
         const WmbusMeter* row =
             meter_table_find(&app->meters, app->detail_manuf, app->detail_id);
         if(row) {
-            mt = *row;
-            enc_text = copy_enc_text(app, &mt, enc_buf, sizeof(enc_buf));
+            wmbus_meter_copy(&copy, row);
+            enc_text = copy_enc_text(app, mt, enc_buf, sizeof(enc_buf));
             found = true;
         }
         furi_mutex_release(app->lock);
     }
     if(!found) return;
-    push_header(app, &mt, pinned);
-    push_encrypted(app, &mt, enc_text);
-    if(mt.telegram_count != app->detail_shown_count) push_data(app, &mt, true);
+    push_header(app, mt, pinned);
+    push_encrypted(app, mt, enc_text);
+    if(mt->telegram_count != app->detail_shown_count) push_data(app, mt, true);
 }
 
 bool wmbus_view_detail_event(void* ctx, SceneManagerEvent ev) {

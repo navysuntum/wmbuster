@@ -3,6 +3,7 @@
  * (meters_store.c) builds in the host tests. */
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "meter_interval.h"
@@ -11,6 +12,10 @@
 #define WMBUS_MAX_METERS         32
 /* The value of a row, as wmbus_text_summary takes it from the text. */
 #define WMBUS_VALUE_LEN          32
+/* What a row keeps of its telegram at most; the text with its NUL. */
+#define WMBUS_APDU_MAX           80
+#define WMBUS_TEXT_MAX           200
+#define WMBUS_METER_DATA_MAX     (WMBUS_APDU_MAX + WMBUS_TEXT_MAX)
 
 /* A meter can send under one ID both in clear and encrypted (meter_kinds.h). */
 typedef enum {
@@ -32,6 +37,9 @@ typedef struct {
     uint8_t ci;
 } MeterEncrypted;
 
+/* `data` belongs to the row and moves when a telegram needs more room, so
+ * `a = *b` gives a struct that points into the other row: copy with
+ * wmbus_meter_copy. */
 typedef struct {
     uint32_t id;            /* device id (binary or BCD as transmitted) */
     uint16_t manuf;         /* M field */
@@ -60,12 +68,23 @@ typedef struct {
     bool     has_status;     /* the latest telegram had a TPL status byte */
     uint8_t  status;         /* that byte; not saved to meters.csv */
     uint8_t  apdu_len;
-    uint8_t  apdu[80];
-    char     text[200];
     /* Type of the meter a radio module (type 0x37) sends for, from the long
      * TPL header; 0 = none. Not saved to meters.csv. */
     uint8_t  inner_medium;
+    /* The APDU (apdu_len bytes) and the decoded text behind it, in a block
+     * of their real length: meter_data.h. NULL = neither. */
+    uint16_t data_cap;       /* bytes allocated */
+    uint8_t* data;
 } WmbusMeter;
+
+static inline const uint8_t* meter_apdu(const WmbusMeter* m) {
+    return m->data;
+}
+
+/* Never NULL. */
+static inline const char* meter_text(const WmbusMeter* m) {
+    return m->data ? (const char*)m->data + m->apdu_len : "";
+}
 
 /* The type to show for the meter. `medium` stays what the link header says:
  * it is part of what picks the driver. */

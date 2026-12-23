@@ -14,7 +14,7 @@ typedef struct {
 /* Too big for the app's stack. */
 typedef struct {
     WmbusMetersReader reader;
-    WmbusMeter        row;
+    WmbusMeterCopy    row;
     Kept              kept[WMBUS_MAX_METERS];
     size_t            count;
     char              line[WMBUS_METER_LINE_MAX];
@@ -34,7 +34,7 @@ static void pick(
     g->count = 0;
     wmbus_meters_reader_init(&g->reader, old->read, old->ctx);
     for(uint16_t i = 0; room > 0 && wmbus_meters_reader_next(&g->reader, &g->row); i++) {
-        const WmbusMeter* r = &g->row;
+        const WmbusMeter* r = &g->row.m;
         if(meter_table_find(t, r->manuf, r->id)) continue;
         Kept k = {
             .rtc = r->last_rtc,
@@ -90,7 +90,7 @@ bool wmbus_meters_merge(
             ok = old->rewind(old->ctx);
             wmbus_meters_reader_init(&g->reader, old->read, old->ctx);
             for(uint16_t i = 0; ok && wmbus_meters_reader_next(&g->reader, &g->row); i++)
-                if(is_kept(g, i)) ok = write_row(g, &g->row, write, out);
+                if(is_kept(g, i)) ok = write_row(g, &g->row.m, write, out);
         }
     }
     for(size_t i = 0; ok && i < t->count; i++) ok = write_row(g, t->rows[i], write, out);

@@ -3,14 +3,19 @@
 #include <stdbool.h>
 #include <string.h>
 
+size_t wmbus_text_fit(const char* src, size_t cap) {
+    if(cap == 0) return 0;
+    size_t n = 0, row_end = 0;
+    while(n < cap - 1 && src[n])
+        if(src[n++] == '\n') row_end = n;
+    return (src[n] && row_end) ? row_end : n;
+}
+
 void wmbus_text_copy(char* dst, size_t cap, const char* src) {
     if(cap == 0) return;
-    size_t n = 0, row_end = 0;
-    while(n < cap - 1 && src[n]) {
-        dst[n] = src[n];
-        if(src[n++] == '\n') row_end = n;
-    }
-    dst[(src[n] && row_end) ? row_end : n] = 0;
+    size_t n = wmbus_text_fit(src, cap);
+    memcpy(dst, src, n);
+    dst[n] = 0;
 }
 
 void wmbus_text_summary(const char* text, char* out, size_t cap) {

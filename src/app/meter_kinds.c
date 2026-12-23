@@ -21,9 +21,9 @@ static int rank(bool encrypted, bool decrypted, const char* text) {
 }
 
 bool meter_takes_row(const WmbusMeter* m, MeterKind kind, bool decrypted, const char* text) {
-    if(!m->text[0]) return true;
+    if(!meter_text(m)[0]) return true;
     bool enc = kind == MeterKindEncrypted;
-    int now = rank(m->encrypted, m->decrypted_ok, m->text);
+    int now = rank(m->encrypted, m->decrypted_ok, meter_text(m));
     int next = rank(enc, decrypted, text);
     if(enc == m->encrypted) return next > 0 || now < 2;
     return next >= now;

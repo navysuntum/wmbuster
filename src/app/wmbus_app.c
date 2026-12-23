@@ -11,7 +11,6 @@
 #include "../radio/wmbus_worker.h"
 #include "key_store.h"
 #include "telegram.h"
-#include "text_rows.h"
 #include "meters_db.h"
 #include "meter_kinds.h"
 #include "logger.h"
@@ -532,7 +531,7 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
         goto row_done;
     }
     if(kind == MeterKindClear && mt->encrypted && mt->decrypted_ok)
-        meters_db_enc_text_put(app, link.M, link.id, mt->text);
+        meters_db_enc_text_put(app, link.M, link.id, meter_text(mt));
 
     mt->version = link.version;
     mt->medium  = link.medium;
@@ -547,10 +546,7 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
     mt->ci = tg.ci;
     mt->has_status = link.has_tpl_status;
     mt->status = link.tpl_status;
-    size_t n = tg.len > sizeof(mt->apdu) ? sizeof(mt->apdu) : tg.len;
-    if(tg.data && n) memcpy(mt->apdu, tg.data, n);
-    mt->apdu_len = (uint8_t)n;
-    wmbus_text_copy(mt->text, sizeof(mt->text), app->last_text);
+    meter_table_set_data(mt, meters_db_spare(app), tg.data, tg.len, app->last_text);
 
 row_done:
     furi_mutex_release(app->lock);

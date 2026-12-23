@@ -119,7 +119,7 @@ static size_t fill_rows(ScanRow* rows, void* ctx) {
             snprintf(rows[i].value, sizeof(rows[i].value), "%s", m->have_key ? "BAD" : "ENC");
         else {
             char value[WMBUS_VALUE_LEN];
-            wmbus_text_summary(m->text, value, sizeof(value));
+            wmbus_text_summary(meter_text(m), value, sizeof(value));
             wmbus_value_short(value, rows[i].value, sizeof(rows[i].value));
         }
     }

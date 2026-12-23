@@ -19,6 +19,7 @@ static int failures = 0;
     } while(0)
 
 #define M 0x0443 /* "ABC" */
+#define PLENTY ((size_t)1 << 20) /* spare memory for any row */
 
 static size_t f_read(void* ctx, void* buf, size_t n) {
     return fread(buf, 1, n, ctx);
@@ -34,21 +35,21 @@ static bool f_write(void* ctx, const void* buf, size_t n) {
     return fwrite(buf, 1, n, ctx) == n;
 }
 
-static WmbusMeter meter(uint32_t id, uint32_t rtc, uint32_t packets) {
-    WmbusMeter m = {0};
-    m.manuf = M;
-    m.id = id;
-    m.version = 0x01;
-    m.medium = 0x07;
-    m.rssi = -70;
-    m.telegram_count = packets;
-    m.last_rtc = rtc;
-    m.interval_s[MeterKindClear] = 60;
-    m.apdu_len = 2;
-    m.apdu[0] = 0x0C;
-    m.apdu[1] = (uint8_t)id;
-    snprintf(m.text, sizeof(m.text), "Test, water\nVolume  %u m3\n", (unsigned)id);
-    return m;
+static void meter(WmbusMeterCopy* c, uint32_t id, uint32_t rtc, uint32_t packets) {
+    wmbus_meter_copy_init(c);
+    WmbusMeter* m = &c->m;
+    m->manuf = M;
+    m->id = id;
+    m->version = 0x01;
+    m->medium = 0x07;
+    m->rssi = -70;
+    m->telegram_count = packets;
+    m->last_rtc = rtc;
+    m->interval_s[MeterKindClear] = 60;
+    const uint8_t apdu[2] = {0x0C, (uint8_t)id};
+    char text[WMBUS_TEXT_MAX];
+    snprintf(text, sizeof(text), "Test, water\nVolume  %u m3\n", (unsigned)id);
+    wmbus_meter_data_put(m, apdu, sizeof(apdu), text);
 }
 
 /* meters.csv with meters 0..n-1; the higher the ID, the later heard. */
@@ -57,8 +58,9 @@ static FILE* file_of(uint32_t n) {
     char line[WMBUS_METER_LINE_MAX];
     fputs(WMBUS_METERS_HEADER, f);
     for(uint32_t id = 0; id < n; id++) {
-        WmbusMeter m = meter(id, 1000 + id, 5);
-        CHECK(wmbus_meter_format(&m, line, sizeof(line)) > 0);
+        WmbusMeterCopy m;
+        meter(&m, id, 1000 + id, 5);
+        CHECK(wmbus_meter_format(&m.m, line, sizeof(line)) > 0);
         fputs(line, f);
     }
     rewind(f);
@@ -68,11 +70,11 @@ static FILE* file_of(uint32_t n) {
 /* As wmbus_meters_load does; memory for the first `rows_fit` rows only. */
 static void load(FILE* f, MeterTable* t, const WmbusFavourites* pins, size_t rows_fit) {
     WmbusMetersReader r;
-    WmbusMeter m;
+    WmbusMeterCopy m;
     rewind(f);
     wmbus_meters_reader_init(&r, f_read, f);
     while(t->count < WMBUS_MAX_METERS && wmbus_meters_reader_next(&r, &m))
-        meter_table_load(t, pins, t->count < rows_fit, &m);
+        meter_table_load(t, pins, t->count < rows_fit ? PLENTY : 0, &m.m);
 }
 
 /* Save `t` over `old` (closed); returns the new file. */
@@ -100,23 +102,23 @@ static size_t slurp(FILE* f, char* buf, size_t cap) {
 }
 
 /* Rows of meter `id` in the file; the last one into *out. */
-static int rows_of(FILE* f, uint32_t id, WmbusMeter* out) {
+static int rows_of(FILE* f, uint32_t id, WmbusMeterCopy* out) {
     WmbusMetersReader r;
-    WmbusMeter m;
+    WmbusMeterCopy m;
     int n = 0;
     rewind(f);
     wmbus_meters_reader_init(&r, f_read_short, f);
     while(wmbus_meters_reader_next(&r, &m))
-        if(m.id == id && m.manuf == M) {
+        if(m.m.id == id && m.m.manuf == M) {
             n++;
-            if(out) *out = m;
+            if(out) wmbus_meter_copy(out, &m.m);
         }
     return n;
 }
 
 static size_t rows(FILE* f) {
     WmbusMetersReader r;
-    WmbusMeter m;
+    WmbusMeterCopy m;
     size_t n = 0;
     rewind(f);
     wmbus_meters_reader_init(&r, f_read, f);
@@ -126,9 +128,14 @@ static size_t rows(FILE* f) {
 
 static void hear(MeterTable* t, const WmbusFavourites* pins, bool may_alloc, uint32_t id) {
     WmbusMeter* r = meter_table_find(t, M, id);
-    if(!r) r = meter_table_insert(t, pins, may_alloc, M, id);
+    if(!r) r = meter_table_insert(t, pins, may_alloc ? PLENTY : 0, M, id);
     CHECK(r);
-    if(r) *r = meter(id, 5000 + id, 77);
+    if(!r) return;
+    WmbusMeterCopy m;
+    meter(&m, id, 5000 + id, 77);
+    /* As a telegram does, with memory for its text. */
+    meter_table_set_data(r, PLENTY, meter_apdu(&m.m), m.m.apdu_len, meter_text(&m.m));
+    wmbus_meter_assign(r, &m.m);
 }
 
 /* No memory for any row: the file must come out byte for byte the same,
@@ -173,16 +180,16 @@ static void test_part_fits(void) {
 static void test_new_and_updated(void) {
     WmbusFavourites pins = {0};
     MeterTable t = {0};
-    WmbusMeter m;
+    WmbusMeterCopy m;
     FILE* f = file_of(16);
     load(f, &t, &pins, 0);
     hear(&t, &pins, true, 3);   /* in the file, not in the table */
     hear(&t, &pins, true, 100); /* new */
     f = save(f, &t, &pins);
     CHECK(rows(f) == 17);
-    CHECK(rows_of(f, 3, &m) == 1 && m.telegram_count == 77 && m.last_rtc == 5003);
-    CHECK(rows_of(f, 100, &m) == 1 && m.telegram_count == 77);
-    CHECK(rows_of(f, 4, &m) == 1 && m.telegram_count == 5 && m.last_rtc == 1004);
+    CHECK(rows_of(f, 3, &m) == 1 && m.m.telegram_count == 77 && m.m.last_rtc == 5003);
+    CHECK(rows_of(f, 100, &m) == 1 && m.m.telegram_count == 77);
+    CHECK(rows_of(f, 4, &m) == 1 && m.m.telegram_count == 5 && m.m.last_rtc == 1004);
     meter_table_clear(&t);
     fclose(f);
 }
@@ -255,7 +262,7 @@ static void test_after_clear(void) {
 static void test_old_version_and_junk(void) {
     WmbusFavourites pins = {0};
     MeterTable t = {0};
-    WmbusMeter m;
+    WmbusMeterCopy m;
     FILE* f = tmpfile();
     fputs("# wM-Buster meters\nABC,1,0,7,-60,9,0,0,,,\nnot a meter\n", f);
     for(int i = 0; i < 3 * WMBUS_METER_LINE_MAX; i++) fputc('x', f);
@@ -263,8 +270,8 @@ static void test_old_version_and_junk(void) {
     CHECK(rows(f) == 2);
     f = save(f, &t, &pins);
     CHECK(rows(f) == 2);
-    CHECK(rows_of(f, 1, &m) == 1 && m.telegram_count == 9 && m.rssi == -60);
-    CHECK(rows_of(f, 2, &m) == 1 && m.telegram_count == 8);
+    CHECK(rows_of(f, 1, &m) == 1 && m.m.telegram_count == 9 && m.m.rssi == -60);
+    CHECK(rows_of(f, 2, &m) == 1 && m.m.telegram_count == 8);
     fclose(f);
 }
 
