@@ -5,17 +5,20 @@
  *   drivers/src/qcaloric.xmq  Qundis Q-Caloric: plain OMS DIF/VIF records
  *                             (0B6E current HCA, 426C/4B6E set date and HCA
  *                             at storage 1, C2086C/CB086E storage 17,
- *                             046D date-time). Its 0DFF5F WalkByDataSet
- *                             block is manufacturer data the walker leaves
- *                             undecoded.
+ *                             046D date-time). Its 0DFF5F walk-by block is
+ *                             read by qundis_walkby.c.
  *   drivers/src/istaheat.xmq  IST,a9,04 / IST,a9,0c: an OMS heat meter, not an
  *                             HCA. Upstream has no ista HCA driver.
  *   Brunata: upstream has brunatawm.xmq (DWZ water) and metronahca.xmq only;
  *            no BRA heat cost allocator driver.
- * So every driver here leaves `decode` NULL and the engine runs the walker.
+ * Otherwise every driver here runs the walker.
  */
 
-#include "../../engine/driver.h"
+#include "qundis_walkby.h"
+
+static size_t decode_qds(const WmbusDecodeCtx* ctx, char* out, size_t cap) {
+    return qundis_walkby_decode(ctx, "Qundis HCA", QUNDIS_WALKBY_HCA, out, cap);
+}
 
 /* ---- Qundis Q-Caloric (qcaloric.xmq) ---- */
 static const WmbusMVT k_mvt_qds[] = {
@@ -31,7 +34,7 @@ const WmbusDriver wmbus_drv_qundis_hca = {
     .id = "qundis-hca",
     .title = "Qundis HCA",
     .mvt = k_mvt_qds,
-    .decode = NULL,
+    .decode_ex = decode_qds,
 };
 
 /* ---- ista doprimo HCA (no upstream driver) ---- */

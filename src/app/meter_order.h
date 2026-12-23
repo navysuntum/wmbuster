@@ -1,6 +1,6 @@
 #pragma once
 /* Order and filter the meter list. No furi includes, so it builds in the
- * host tests; view_meters.c feeds it a snapshot of app->meters[]. */
+ * host tests; view_meters.c feeds it a snapshot of app->meters. */
 
 #include "settings.h"
 

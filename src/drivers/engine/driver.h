@@ -92,6 +92,12 @@ void wmbus_engine_ctx_init(WmbusDecodeCtx* ctx, const WmbusLinkFrame* link,
 typedef size_t (*WmbusDecodeExFn)(const WmbusDecodeCtx* ctx,
                                   char* out, size_t cap);
 
+/* Rows to add after the walker's, for what only this make means by a
+ * record (e.g. the bits of an error word). `rec` are the DIF/VIF records.
+ * Returns the bytes written, whole rows only. */
+typedef size_t (*WmbusNotesFn)(uint8_t version, uint8_t medium, const uint8_t* rec,
+                               size_t len, char* out, size_t cap);
+
 /* One row per logical meter family. Drivers live in their own .c
  * files under `src/drivers/europe/<manufacturer>/`; they expose a
  * `const WmbusDriver` global that `engine/registry.c`
@@ -103,6 +109,7 @@ typedef struct {
     const WmbusMVT*   mvt;      /* null-terminated MVT list                 */
     WmbusDecodeFn     decode;   /* NULL → generic OMS walker + `title`     */
     WmbusDecodeExFn   decode_ex;/* preferred when set; receives full ctx   */
+    WmbusNotesFn      notes;    /* optional, walker drivers only           */
 } WmbusDriver;
 
 /* Find the first registered driver whose MVT list matches the
@@ -135,6 +142,18 @@ size_t wmbus_engine_decode_ctx(const WmbusDecodeCtx* ctx,
  * `wmbus_engine_decode_ctx` renders it as a labelled hex dump unless
  * a driver with its own decoder claims the (M, V, T) triple. */
 bool wmbus_ci_is_oms(uint8_t ci);
+
+/* Title, size and the first bytes in hex, for a payload no decoder can read.
+ * For custom decoders that walk OMS data and get a non-OMS CI. */
+size_t wmbus_engine_render_proprietary(const WmbusDecodeCtx* ctx,
+                                       char* out, size_t cap);
+
+/* The rows the driver of (M,V,T) adds to the walker's for the records
+ * `rec`; 0 when it adds none. `wmbus_engine_decode_ctx` calls it itself:
+ * this is for a caller that runs the walker without a driver (a decrypted
+ * telegram). */
+size_t wmbus_engine_notes(uint16_t manuf, uint8_t version, uint8_t medium,
+                          const uint8_t* rec, size_t len, char* out, size_t cap);
 
 /* Friendly model name for a (M,V,T) triple — the same data the
  * dispatcher uses, kept consistent between the meter list and the

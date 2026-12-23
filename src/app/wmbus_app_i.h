@@ -18,6 +18,7 @@
 #include "../protocol/wmbus_link.h"
 #include "../protocol/wmbus_compact.h"
 #include "meter.h"
+#include "meter_table.h"
 #include "favourites.h"
 #include "settings.h"
 
@@ -93,10 +94,9 @@ struct WmbusApp {
 
     WmbusSettings      settings;
     WmbusFavourites    favourites;   /* pinned meters; guarded by `lock` */
-    WmbusMeter         meters[WMBUS_MAX_METERS];
-    size_t             meter_count;
+    MeterTable         meters;       /* guarded by `lock` */
     WmbusEncText*      enc_texts[WMBUS_ENC_TEXTS]; /* guarded by `lock` */
-    int                selected;     /* index into meters[] */
+    int                selected;     /* index into meters.rows[] */
 
     /* Decoded text of the telegram being handled, copied into its meter
      * row and the SD log. Worker thread only (wmbus_app_on_telegram). */
@@ -120,9 +120,9 @@ struct WmbusApp {
     uint32_t           last_shown_seq; /* what UI last drew */
 
     /* Cumulative count of every accepted telegram, regardless of whether
-     * the meter row was retained or evicted from the bounded meters[]
+     * the meter row was retained or evicted from the bounded meter
      * table. Useful as a "the radio is alive" indicator when the storage
-     * cap (WMBUS_MAX_METERS) has been hit and meter_count plateaus. */
+     * cap (WMBUS_MAX_METERS) has been hit and meters.count plateaus. */
     uint32_t           total_telegrams;
 };
 
@@ -137,10 +137,11 @@ void wmbus_favourites_load(Storage* storage, WmbusFavourites* f);
 bool wmbus_favourites_save(Storage* storage, const WmbusFavourites* f);
 
 /* meters.csv on the SD card (meters_file.c): the meter table kept across
- * launches. load gives the rows read (marked `restored`); a missing file
- * gives none. clear removes the file. */
-void wmbus_meters_load(Storage* storage, WmbusMeter* rows, size_t* count);
-bool wmbus_meters_save(Storage* storage, const WmbusMeter* rows, size_t count);
+ * launches. load adds the rows read (marked `restored`) to an empty table,
+ * fewer when the heap is short (meter_table_load); a missing file adds
+ * none. clear removes the file. */
+void wmbus_meters_load(Storage* storage, MeterTable* table, const WmbusFavourites* pins);
+bool wmbus_meters_save(Storage* storage, const MeterTable* table);
 bool wmbus_meters_clear(Storage* storage);
 
 /* Write the meter table to WMBUS_APP_EXPORT_DIR/meters_<date>_<time>.csv

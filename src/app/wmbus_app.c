@@ -110,7 +110,7 @@ static void export_enter(void* ctx) {
     static char name[40];
     static char text[96];
     furi_mutex_acquire(app->lock, FuriWaitForever);
-    size_t count = app->meter_count;
+    size_t count = app->meters.count;
     furi_mutex_release(app->lock);
 
     const char* title;
@@ -233,7 +233,6 @@ WmbusApp* wmbus_app_alloc(void) {
     app->storage = furi_record_open(RECORD_STORAGE);
     wmbus_settings_load(app->storage, &app->settings);
     wmbus_favourites_load(app->storage, &app->favourites);
-    wmbus_meters_load(app->storage, app->meters, &app->meter_count);
     app->notifications = furi_record_open(RECORD_NOTIFICATION);
 
     app->key_store = key_store_alloc(app->storage);
@@ -267,6 +266,9 @@ WmbusApp* wmbus_app_alloc(void) {
     view_dispatcher_attach_to_gui(app->view_dispatcher, app->gui, ViewDispatcherTypeFullscreen);
 
     app->worker = wmbus_worker_alloc(app);
+    /* Last, so the free heap that limits the rows loaded already has the
+     * views and the worker taken out. */
+    wmbus_meters_load(app->storage, &app->meters, &app->favourites);
     return app;
 }
 
@@ -278,7 +280,8 @@ void wmbus_app_free(WmbusApp* app) {
     wmbus_worker_free(app->worker);
     wmbus_log_free();
     /* The worker is gone, so the table is ours without the lock. */
-    wmbus_meters_save(app->storage, app->meters, app->meter_count);
+    wmbus_meters_save(app->storage, &app->meters);
+    meter_table_clear(&app->meters);
     meters_db_enc_text_free(app);
 
     view_dispatcher_remove_view(app->view_dispatcher, WmbusViewSubmenu);
@@ -372,8 +375,16 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
      * increasing count even when the meters table is full. */
     app->total_telegrams++;
 
-    /* Update meter row */
+    /* The SD log is written after the lock is released (an SD write can
+     * take 100 ms and would otherwise stall the GUI). It needs no copies:
+     * `fr` and `link` are this call's, and last_text is only ever touched
+     * here, on the worker thread. */
+    bool log_request = app->settings.logging;
+
+    /* Update meter row. There is none when the heap is too short for the
+     * first one; the telegram is still counted, logged and announced. */
     WmbusMeter* mt = meters_db_upsert(app, link.M, link.id);
+    if(!mt) goto row_done;
     mt->rssi    = rssi;
     rssi_hist_push(&mt->rssi_hist, rssi);
     /* Transmit interval: a value restored from meters.csv stays until
@@ -383,12 +394,6 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
     uint32_t interval = meter_interval_estimate(&mt->gaps[kind]);
     if(interval) mt->interval_s[kind] = interval;
     mt->last_rtc = furi_hal_rtc_get_timestamp();
-
-    /* The SD log is written after the lock is released (an SD write can
-     * take 100 ms and would otherwise stall the GUI). It needs no copies:
-     * `fr` and `link` are this call's, and last_text is only ever touched
-     * here, on the worker thread. */
-    bool log_request = app->settings.logging;
 
     if(kind == MeterKindEncrypted) {
         mt->enc = (MeterEncrypted){

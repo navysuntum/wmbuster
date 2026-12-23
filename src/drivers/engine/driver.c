@@ -115,8 +115,8 @@ bool wmbus_ci_is_oms(uint8_t ci) {
  * clean two-column row. The title encodes manuf + medium + CI so a
  * developer reading a screenshot has the routing info to write a
  * driver; line 2 (`Bytes NN`) becomes the meter-list summary. */
-static size_t render_proprietary(const WmbusDecodeCtx* ctx,
-                                 char* out, size_t cap) {
+size_t wmbus_engine_render_proprietary(const WmbusDecodeCtx* ctx,
+                                       char* out, size_t cap) {
     if(!out || cap == 0) return 0;
     char code[4]; wmbus_manuf_decode(ctx->manuf, code);
     size_t pos = (size_t)snprintf(out, cap,
@@ -148,7 +148,7 @@ size_t wmbus_engine_decode_ctx(const WmbusDecodeCtx* ctx,
      * (e.g. a Techem CI=A2 frame read as a 6-byte "VolFlow"). */
     bool walker_only = (d == &k_unknown_driver) || (!d->decode && !d->decode_ex);
     if(walker_only && ctx->ci != 0 && !wmbus_ci_is_oms(ctx->ci)) {
-        return render_proprietary(ctx, out, cap);
+        return wmbus_engine_render_proprietary(ctx, out, cap);
     }
     if(d->decode_ex) {
         return d->decode_ex(ctx, out, cap);
@@ -158,7 +158,17 @@ size_t wmbus_engine_decode_ctx(const WmbusDecodeCtx* ctx,
                          ctx->apdu, ctx->apdu_len, out, cap);
     }
     /* No custom decode → render with title + OMS walker. */
-    return wmbus_engine_render_oms(d->title, ctx->apdu, ctx->apdu_len, out, cap);
+    size_t pos = wmbus_engine_render_oms(d->title, ctx->apdu, ctx->apdu_len, out, cap);
+    if(pos < cap)
+        pos += wmbus_engine_notes(ctx->manuf, ctx->version, ctx->medium, ctx->apdu,
+                                  ctx->apdu_len, out + pos, cap - pos);
+    return pos;
+}
+
+size_t wmbus_engine_notes(uint16_t manuf, uint8_t version, uint8_t medium,
+                          const uint8_t* rec, size_t len, char* out, size_t cap) {
+    const WmbusDriver* d = wmbus_engine_find(manuf, version, medium);
+    return d->notes && cap ? d->notes(version, medium, rec, len, out, cap) : 0;
 }
 
 const char* wmbus_engine_model_name(

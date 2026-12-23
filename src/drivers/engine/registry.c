@@ -70,6 +70,7 @@ extern const WmbusDriver wmbus_drv_apator_na1_oms;
 extern const WmbusDriver wmbus_drv_apator_op041a;
 extern const WmbusDriver wmbus_drv_apator_elf;
 extern const WmbusDriver wmbus_drv_apator_hca;
+extern const WmbusDriver wmbus_drv_apator_eitn40;
 extern const WmbusDriver wmbus_drv_apator_ultrimis;
 extern const WmbusDriver wmbus_drv_apator_aquastream;
 
@@ -163,6 +164,7 @@ extern const WmbusDriver wmbus_drv_bfw_radio;
 extern const WmbusDriver wmbus_drv_padpulsm2;
 extern const WmbusDriver wmbus_drv_kadenwater;
 extern const WmbusDriver wmbus_drv_kayonwater;
+extern const WmbusDriver wmbus_drv_pipersberggas;
 extern const WmbusDriver wmbus_drv_ornwater;
 extern const WmbusDriver wmbus_drv_actislink;
 extern const WmbusDriver wmbus_drv_baylanheat;
@@ -237,6 +239,7 @@ const WmbusDriver* const wmbus_engine_registry[] = {
     &wmbus_drv_apator_op041a,
     &wmbus_drv_apator_elf,
     &wmbus_drv_apator_hca,
+    &wmbus_drv_apator_eitn40,
     &wmbus_drv_apator_ultrimis,
     &wmbus_drv_apator_aquastream,
 
@@ -341,6 +344,7 @@ const WmbusDriver* const wmbus_engine_registry[] = {
     &wmbus_drv_metrona_hca,
     &wmbus_drv_trinnityheat,
     &wmbus_drv_kayonwater,
+    &wmbus_drv_pipersberggas,
     &wmbus_drv_ornwater,
 
     /* Brand-wide fallback for legacy Landis+Gyr codes that no

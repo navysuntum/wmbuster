@@ -7,6 +7,31 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Added
+- Apator E-ITN 40 heat cost allocator (versions 0x09 and 0x0D): current,
+  previous and 2-3 years old consumption, current month and 15 months of
+  history, radiator and room temperature, date, season start and seal. The
+  encrypted firmware (0x0A, 0x0E) is named but shows no readings.
+- Qundis walk-by telegrams (water, heat, heat cost allocator) show the current
+  reading, the values at the last set date and month end, and the error date.
+  They showed only date and time.
+- Monthly consumption from the same telegrams, newest month first. The detail
+  view holds the newest few months, the SD log all 12. Encrypted walk-by
+  blocks, unknown layouts and heat meters in 100 Wh or MJ show none of this.
+- Pipersberg gas meters behind an Elster or Itron radio module are named.
+- Sanxing S34U28 electricity meters decrypt with their key. They put `60 9B`
+  where the `2F 2F` check bytes belong, so the right key was rejected.
+- Diehl HYDRUS 2.0 water meters (versions 0x61 and 0x76): the bits of the
+  error word are named under it (`Error` current or continuous, `PastError`
+  historical), after Diehl's product specification.
+
+### Changed
+- Memory for a meter in the list is taken when the meter is first heard or
+  loaded, not for all 32 at launch. With this version's new drivers counted
+  in, about 9 KB more than in 1.14.0 stays free with an empty list and the
+  same with 22 meters. When memory runs short, a new meter takes the place of
+  the one heard longest ago, pinned meters last, before the list reaches 32.
+
 ## [1.14.0] — 2026-12-23
 
 ### Added

@@ -88,6 +88,9 @@ custom decoder only when it is not. Existing examples:
 - OMS prefix followed by a manufacturer-specific trailer (`DIF 0x0F/0x1F`):
   use `oms_split_emit()` from `engine/oms_split.h`, as in
   `engelmann/hydroclima.c`.
+- Walker rows plus a few of the make's own (e.g. the bits of an error word):
+  keep `decode` NULL and set `.notes`, as for Hydrus in `diehl/diehl.c`. It
+  also runs on decrypted telegrams, which custom decoders do not.
 - Diehl IZAR (`diehl/izar.c`): needs the meter ID and CI byte, so it uses
   `decode_ex`, which receives a `WmbusDecodeCtx`.
 

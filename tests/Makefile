@@ -47,6 +47,7 @@ PORTS_SRC = test_ports.c \
             ../src/drivers/europe/sontex/sontex.c \
             ../src/drivers/europe/sensors/sensors.c \
             ../src/drivers/europe/qundis/hca_compact.c \
+            ../src/drivers/europe/qundis/qundis_walkby.c \
             ../src/drivers/engine/driver.c \
             ../src/drivers/engine/oms_split.c \
             ../src/protocol/wmbus_link.c \
@@ -245,7 +246,28 @@ TELEGRAM_SRC = test_telegram.c \
 test_telegram: $(TELEGRAM_SRC)
 	$(CC) $(CFLAGS) $(TELEGRAM_SRC) -o $@
 
-check: test_telegram test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer test_presets test_log_buf
+METER_TABLE_SRC = test_meter_table.c \
+                  ../src/app/favourites.c \
+                  ../src/protocol/wmbus_manuf.c
+
+# meter_table.c is included by the test, which counts its allocations.
+test_meter_table: $(METER_TABLE_SRC) ../src/app/meter_table.c ../src/app/meter_table.h
+	$(CC) $(CFLAGS) $(METER_TABLE_SRC) -o $@
+
+QUNDIS_SRC = test_qundis.c \
+             ../src/drivers/europe/qundis/hca_compact.c \
+             ../src/drivers/europe/qundis/qundis_water_heat.c \
+             ../src/drivers/europe/qundis/qundis_walkby.c \
+             ../src/drivers/engine/driver.c \
+             ../src/protocol/wmbus_link.c \
+             ../src/protocol/wmbus_manuf.c \
+             ../src/protocol/wmbus_medium.c \
+             ../src/protocol/wmbus_app_layer.c
+
+test_qundis: $(QUNDIS_SRC)
+	$(CC) $(CFLAGS) $(QUNDIS_SRC) -o $@
+
+check: test_meter_table test_qundis test_telegram test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer test_presets test_log_buf
 	./test_link
 	./test_izar
 	./test_apator_hca
@@ -270,8 +292,10 @@ check: test_telegram test_crc test_link test_izar test_apator_hca test_ports tes
 	./test_presets
 	./test_telegram
 	./test_log_buf
+	./test_meter_table
+	./test_qundis
 
 clean:
-	rm -f test_telegram test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer test_presets test_log_buf
+	rm -f test_meter_table test_qundis test_telegram test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer test_presets test_log_buf
 
 .PHONY: check clean

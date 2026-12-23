@@ -251,6 +251,99 @@ static void test_inner_address(void) {
     check("inner address survives a compact frame in an ELL", t.dec_ok && !strcmp(text, want), text);
 }
 
+/* wmbusmeters pipersberggas.xmq: an Elster and an Itron radio module send for
+ * a PIP gas meter. Upstream's telegrams are logged already decrypted, with
+ * the mode 7 header kept, so without a key they are locked. */
+#define PIP_ELS "3b4493151608000001378c2063900f002c25657a0000b71fc5d1db43311c720919360430413a039a001007102f2f0c13744214002f2f2f2f2f2f2f2f"
+#define PIP_ITU "3B4495265341070042378c2049900f002c2555B80200B0c8d7048146B13172277927043041000349001007102f2f04943e7cBa01002f2f2f2f2f2f2f"
+/* Synthetic, in clear: the same link and TPL addresses and records. */
+#define PIP_ELS_CLEAR "1D4493151608000001377209193604" "30413A039A0000000C1374421400"
+#define PIP_ITU_CLEAR "1E449526534107004237722779270430410003490000000" "4943E7CBA0100"
+
+static void test_pipersberg(void) {
+    decode(PIP_ELS, NULL);
+    check("Pipersberg behind Elster: locked, names the meter",
+          locked("mode 7") && strstr(text, "Meter  PIP 04361909\n"), text);
+    decode(PIP_ITU, NULL);
+    check("Pipersberg behind Itron: locked, names the meter",
+          locked("mode 7") && strstr(text, "Meter  PIP 04277927\n"), text);
+    decode(PIP_ELS_CLEAR, NULL);
+    check("Pipersberg driver picked by the inner header",
+          !strcmp(text, "Pipersberg gas\nVolume  144.274 m^3\nMeter  PIP 04361909\n"), text);
+    decode(PIP_ITU_CLEAR, NULL);
+    check("Pipersberg volume at base conditions",
+          !strcmp(text, "Pipersberg gas\nVolume  1132.76 m^3\nMeter  PIP 04277927\n"), text);
+}
+
+/* wmbusmeters sanxing.xmq: 60 9B where the 2F 2F belongs. */
+#define SANXING "5E440CAE4433221101027A01005005C86FBE60C581F909A1C76C4ADB96896111C7629254158644F874083D105C737F6F56812CE5E4F9B60CDFBE01CDB2A76E38FA17D0EF61F683FE189A57BF35D23C7B8631F22FB5DD64E41ACAC3DF2476A0"
+static char k_sanxing[] = "38852fe01b9427ffcdf549b50190721a";
+
+static void test_sanxing(void) {
+    WmbusTelegram tg = decode(SANXING, k_sanxing);
+    check("Sanxing decrypts",
+          tg.dec_ok && strstr(text, "Energy  2469595 Wh\n") && strstr(text, "Power  259 W\n") &&
+              strstr(text, "VoltageL3  230 V\n") && strstr(text, "DateTime  2026-07-28 13:02:40\n"),
+          text);
+    tg = decode(SANXING, k_bad);
+    check("Sanxing with a wrong key is locked", !tg.dec_ok && locked("mode 5"), text);
+}
+
+/* Synthetic HYDRUS 2.0 (DME,76,07, ID 12345678) records, shaped as in
+ * wmbusmeters issue #2204: volume 63.86 m^3, error word, and the high
+ * resolution volume 0E 91 7x, whose VIF 91 (10^-5 m^3) and correction
+ * factor VIFE 71 (10^-5) give the scale. */
+#define HYDRUS_LINK "A51178563412"
+#define HYDRUS_REC(flags, vife) "0C148663000004FD17" flags "0E91" vife "178703188663"
+
+static void decode_hydrus(const char* ver, const char* flags, const char* vife) {
+    char hex[160];
+    snprintf(hex, sizeof(hex),
+             "2444" HYDRUS_LINK "%s077A00000000" HYDRUS_REC("%s", "%s"), ver, flags, vife);
+    decode(hex, NULL);
+}
+
+static void test_hydrus(void) {
+    decode_hydrus("76", "00000800", "71");
+    check("Hydrus: high resolution volume scaled by the telegram, H05 named",
+          !strcmp(text, "Diehl Hydrus water\nVolume  63.86 m^3\nVolume  63.861803 m^3\n"
+                        "ErrFlags  00080000\nPastError  H05 leakage\n"), text);
+    decode_hydrus("61", "08000200", "72");
+    check("Hydrus: other factor, current flags",
+          strstr(text, "Volume  638.618038 m^3\n") &&
+              strstr(text, "Error  A05 leakage\nError  E09 low battery\n"), text);
+    decode_hydrus("76", "000080F0", "71");
+    check("Hydrus: undocumented bits are not named",
+          strstr(text, "ErrFlags  F0800000\n") && !strstr(text, "Error  "), text);
+    decode_hydrus("70", "00000800", "71");
+    check("Hydrus: no names for another version",
+          strstr(text, "ErrFlags  00080000\n") && !strstr(text, "H05"), text);
+
+    /* Every documented bit: the rows stop at the buffer, never cut. */
+    decode_hydrus("76", "FFFFFFFF", "71");
+    size_t n = strlen(text);
+    check("Hydrus: all flags, whole rows", n && text[n - 1] == '\n' && n < sizeof(text), text);
+
+    /* Real ones are encrypted. Mode 5, short header: IV = M A AccessNo x 8,
+     * the block taken from the CTR keystream over zeros. */
+    static const uint8_t plain[16] = {0x2F, 0x2F, 0x04, 0xFD, 0x17, 0x00, 0x00, 0x08,
+                                      0x00, 0x04, 0x13, 0xE8, 0x03, 0x00, 0x00, 0x2F};
+    static const uint8_t zero[16] = {0};
+    uint8_t fr[31] = {30, 0x44, 0xA5, 0x11, 0x78, 0x56, 0x34, 0x12, 0x76, 0x07,
+                      0x7A, 0x2A, 0x00, 0x10, 0x05};
+    uint8_t iv[16] = {0xA5, 0x11, 0x78, 0x56, 0x34, 0x12, 0x76, 0x07}, kb[16];
+    memset(iv + 8, 0x2A, 8);
+    for(int i = 0; i < 16; i++) iv[i] ^= plain[i];
+    hex2bin(k_bad, kb, 16);
+    wmbus_aes_ctr_xor(kb, iv, zero, 16, fr + 15);
+    char hex[63];
+    for(size_t i = 0; i < sizeof(fr); i++) snprintf(hex + 2 * i, 3, "%02X", fr[i]);
+    WmbusTelegram tg = decode(hex, k_bad);
+    check("Hydrus: flags named after decryption",
+          tg.dec_ok && !strcmp(text, "Decrypted OK\nVolume  1 m^3\nErrFlags  00080000\n"
+                                     "PastError  H05 leakage\n"), text);
+}
+
 static void test_rows(void) {
     decode(QUALCO, NULL);
     check("cooling energy is not crowded out", strstr(text, "EnergyRev  220"), text);
@@ -289,6 +382,9 @@ int main(void) {
     test_ell();
     test_ell_kinds();
     test_inner_address();
+    test_pipersberg();
+    test_sanxing();
+    test_hydrus();
     test_rows();
     if(failures) printf("%d failure(s)\n", failures);
     else printf("all telegram tests passed\n");

@@ -20,7 +20,7 @@ src/drivers/
     ├── kamstrup/       MULTICAL, MULTICAL 21 / flowIQ, OmniPower, Kampress
     ├── sensus/         iPERL, PolluCom F, Spanner-Pollux
     ├── itron/          BM+M, Cyble, heat, gas, eHCA
-    ├── apator/         amiplus, 162/172, 08, ELF, OP-041A, Ultrimis, Aquastream, NA-1, HCA
+    ├── apator/         amiplus, 162/172, 08, ELF, OP-041A, Ultrimis, Aquastream, NA-1, HCA, E-ITN 40
     ├── engelmann/      Sensostar, Waterstar, HCA-E2, Hydroclima (BMeters-branded, BMP), DWZ Waterstar M
     ├── zenner/         Minomess, IUWS, C5-ISF, CalToSe HCA, B.One
     ├── bmeters/        HYDRODIGIT, IWM-TX5, Hydrocal, Hydroclima (incl. version 0x34), RFM-AMB
@@ -34,7 +34,8 @@ src/drivers/
     ├── sensors/        Lansen, Weptech Munia, ELV/eQ-3, Elvaco CMa10w/12w,
     │                   pikkerton, EI and Hager smoke
     └── misc/           long-tail vendors (GWF water, BFW 240-Radio, Kaden water,
-                        Kayon modules, Orno water, Relay PadPuls M2, Metrona HCA, …)
+                        Kayon modules, Orno water, Pipersberg gas, Relay PadPuls M2,
+                        Metrona HCA, …)
 ```
 
 The engine has no geographic assumptions; drivers for other regions would go
@@ -53,6 +54,9 @@ in sibling folders such as `src/drivers/north_america/`.
   it splits the TPL header off into `tpl`, so `apdu` starts at the records.
   `wmbus_engine_decode(M, V, T, apdu, len, out, cap)` is the same without a
   frame (no CI, no header split).
+- `wmbus_engine_notes(M, V, T, records, len, out, cap)` — the rows a driver's
+  optional `notes` callback adds after the walker's. `decode_ctx` calls it
+  itself; `app/telegram.c` calls it for decrypted telegrams.
 - `wmbus_engine_model_name(M, V, T)` — the name shown in the meter list and
   detail header. It reads the same table as the dispatcher, so the list and
   the decoder always agree.
@@ -178,8 +182,7 @@ Known limitations:
 `qundis/hca_compact.c` registers one walker driver per brand (Qundis
 Q-Caloric, ista doprimo HCA, ista heat meter, Brunata Futura+), so the meter
 list shows the right name. Q-Caloric sends plain OMS records (wmbusmeters
-`qcaloric.xmq`); its `0DFF5F` WalkByDataSet block is manufacturer data the
-walker leaves undecoded, so those telegrams show the date-time only. ista
+`qcaloric.xmq`); its walk-by telegrams are read as described below. ista
 `IST,a9,04/0c` is a heat meter (`istaheat.xmq`). wmbusmeters has no ista or
 Brunata HCA driver to check a layout against.
 
@@ -188,12 +191,61 @@ are OMS-conformant and use the generic walker. Q-Water and Q-Smoke also go out
 with the LSE manufacturer code; Q-Heat v2 with LSE is routed to `qheat5`
 (`landis_gyr/landis_gyr.c`).
 
+Q-Water, Q-Heat and Q-Caloric also send walk-by telegrams with their readings
+in one manufacturer block (`0DFF5F`). `qundis/qundis_walkby.c` turns it into
+the rows of a standard telegram and adds the 12 monthly values as `YYYY-MM`
+rows, newest first; `meter.text` holds only the first few, the SD log all of
+them. Water months are in 10 l steps, and an allocator's first month after its
+set date is sent minus the value at that date (wmbusmeters PR #2212). Shown
+only for the layout, VIF and length seen in public telegrams; the history is
+also dropped when it does not add up to the two dated readings. Not read:
+blocks encrypted with the meter key (header byte 4 = `35`), heat in 100 Wh or
+MJ, and the header's other bytes. The error flags (`ErrFlags`) stay raw:
+wmbusmeters names their bits, but calls the heat meter's table uncertain and
+no public telegram has one set.
+
+### Apator E-ITN 40
+
+`apator/apator.c` (`apatoreitn40`, `APA`/`APT` versions 09, 0A, 0D, 0E, type
+08) is a port of wmbusmeters `drivers/src/apatoreitn40.xmq`: a proprietary
+CI 0xA0 payload of 27 words. Not OMS.
+
+- 0x0A and 0x0E are the AES firmware. Upstream does not document the
+  encryption and has no telegram of it, so they show no readings, whatever
+  key is set.
+- Only the seal values 0 (`OK`) and 0xFFFF (`BROKEN`) are named. The sensor,
+  battery and tamper bits upstream lists are unverified there; any other value
+  is shown raw as `Status 0x....`.
+- A meter row holds about 200 characters, so with large values the oldest
+  history rows are left out of the detail screen; **Log to SD** has them all.
+
+### Sanxing
+
+The S34U28 (`KPL,01,02`) sends `60 9B` where OMS puts the `2F 2F` that
+proves the key. For its mode 5 short-header telegrams
+`protocol/wmbus_tpl_crypto.c` asks instead for `60 9B` (or `2F 2F`) first and
+the `2F 2F` padding last, with every encrypted block present: a wrong key
+passes with probability 2^-31. No other meter is checked differently.
+
 ### Diehl
 
 Hydrus, Sharky and Aerius send OMS-conformant payloads and are plain
 descriptors in `diehl/diehl.c`. **IZAR** scrambles its payload with a 32-bit
 LFSR keystream (PRIOS); `diehl/izar.c` is a port of wmbusmeters'
 `src/driver_izar.cc` and decodes meters that use the two public default keys.
+HYDRUS 2.0 (`DME,61/76,07`) sends an error word, `04 FD 17`. Under its hex
+`ErrFlags` row each documented bit gets a row from the mask table of Diehl's
+product specification (FW 1.1.1, p. 37): `Error` for current (`E`) and
+continuous (`A`, kept 3 days) ones, `PastError` for historical (`H`, 15
+months). Bit 23 and bits 28–31 are not in the table. The specification is for
+0x76; 0x61 rests on one telegram whose `H05` matched the display (wmbusmeters
+issue #2204). Such rows come from the `notes` callback of `WmbusDriver`, which
+also runs on decrypted telegrams.
+
+The high-resolution volume (`0E 91 71`) needs nothing special: the VIF and
+its correction factor VIFE give the scale, and the walker applies both (shown
+with 6 decimals, as a second `Volume` row).
+
 Diehl-group frames (DME, EWT, HYD, SAP, SPL) may code the address field
 differently. `wmbus_link_parse` re-reads it as wmbusmeters
 `transformDiehlAddress` does: PRIOS frames (CI 0xA0..0xA7, 0xB1..0xB3),

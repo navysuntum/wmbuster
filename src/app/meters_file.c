@@ -2,6 +2,7 @@
  * the SD card. The line formats are in meters_store.c. */
 
 #include "wmbus_app_i.h"
+#include "meters_db.h"
 #include "meters_store.h"
 
 #include <datetime/datetime.h>
@@ -13,18 +14,19 @@
  * The line buffer is allocated only while a file is read or written. */
 #define LINE_CAP WMBUS_METER_LINE_MAX
 
-void wmbus_meters_load(Storage* storage, WmbusMeter* rows, size_t* count) {
-    *count = 0;
+void wmbus_meters_load(Storage* storage, MeterTable* table, const WmbusFavourites* pins) {
     File* file = storage_file_alloc(storage);
     if(!storage_file_open(file, WMBUS_APP_METERS_FILE, FSAM_READ, FSOM_OPEN_EXISTING)) {
         storage_file_free(file); /* no file yet: start with an empty list */
         return;
     }
     char* line = malloc(LINE_CAP);
+    /* A line is parsed here first: whether it gets a row depends on the heap. */
+    WmbusMeter* parsed = malloc(sizeof(*parsed));
     size_t len = 0;
     bool eof = false, skipping = false;
     unsigned version = 1; /* until a header says otherwise */
-    while(*count < WMBUS_MAX_METERS) {
+    while(table->count < WMBUS_MAX_METERS) {
         if(!eof && len < LINE_CAP) {
             size_t got = storage_file_read(file, line + len, LINE_CAP - len);
             if(got == 0) eof = true;
@@ -46,20 +48,21 @@ void wmbus_meters_load(Storage* storage, WmbusMeter* rows, size_t* count) {
         if(!skipping && line_len > 0 && line[0] == '#') {
             version = wmbus_meters_header_version(line, line_len);
         } else if(!skipping && line_len > 0 &&
-                  wmbus_meter_parse(line, line_len, version, &rows[*count])) {
-            (*count)++;
+                  wmbus_meter_parse(line, line_len, version, parsed)) {
+            meter_table_load(table, pins, meters_db_may_alloc(), parsed);
         }
         skipping = false;
         size_t used = nl ? line_len + 1 : line_len;
         memmove(line, line + used, len - used);
         len -= used;
     }
+    free(parsed);
     free(line);
     storage_file_close(file);
     storage_file_free(file);
 }
 
-bool wmbus_meters_save(Storage* storage, const WmbusMeter* rows, size_t count) {
+bool wmbus_meters_save(Storage* storage, const MeterTable* table) {
     storage_simply_mkdir(storage, WMBUS_APP_DATA_DIR);
     File* file = storage_file_alloc(storage);
     bool ok = storage_file_open(file, WMBUS_APP_METERS_FILE, FSAM_WRITE, FSOM_CREATE_ALWAYS);
@@ -67,8 +70,8 @@ bool wmbus_meters_save(Storage* storage, const WmbusMeter* rows, size_t count) {
         char* line = malloc(LINE_CAP);
         size_t hl = strlen(WMBUS_METERS_HEADER);
         ok = storage_file_write(file, WMBUS_METERS_HEADER, hl) == hl;
-        for(size_t i = 0; ok && i < count; i++) {
-            size_t n = wmbus_meter_format(&rows[i], line, LINE_CAP);
+        for(size_t i = 0; ok && i < table->count; i++) {
+            size_t n = wmbus_meter_format(table->rows[i], line, LINE_CAP);
             if(n) ok = storage_file_write(file, line, n) == n;
         }
         free(line);
@@ -109,8 +112,8 @@ int wmbus_meters_export(WmbusApp* app, char* name, size_t name_cap) {
     int written = 0;
     for(size_t i = 0; ok; i++) {
         furi_mutex_acquire(app->lock, FuriWaitForever);
-        bool have = i < app->meter_count;
-        if(have) *row = app->meters[i];
+        bool have = i < app->meters.count;
+        if(have) *row = *app->meters.rows[i];
         furi_mutex_release(app->lock);
         if(!have) break;
         size_t n = wmbus_meter_export_row(row, line, LINE_CAP);

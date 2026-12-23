@@ -133,8 +133,8 @@ const WmbusDriver wmbus_drv_ebeco500 = {
     .mvt = k_mvt_ebeco500, .decode = NULL,
 };
 
-/* Sanxing electricity meter (sanxing.xmq). Its cleartext has no 2F2F
- * marker, so our decrypt check rejects it: the title is what we add. */
+/* Sanxing electricity meter (sanxing.xmq). Its cleartext starts 60 9B, not
+ * 2F 2F; protocol/wmbus_tpl_crypto.c has the key check for it. */
 static const WmbusMVT k_mvt_sanxing[] = {
     {"KPL", 0x01, 0x02},
     { {0}, 0, 0 }

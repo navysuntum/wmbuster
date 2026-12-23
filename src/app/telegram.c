@@ -103,7 +103,8 @@ void wmbus_telegram_decode(WmbusLinkFrame* link, WmbusKeyLookup lookup, void* lo
     size_t plain_len = link->apdu_len;
 
     /* OMS security modes 5 (AES-CBC, static IV) and 7 (AES-CBC, CMAC-
-     * derived key): decrypt and verify the 2F 2F filler. Any other mode
+     * derived key): decrypt and verify the 2F 2F filler (Sanxing has its own
+     * check, see wmbus_tpl_crypto.c). Any other mode
      * stays locked. */
     bool tpl_dec = false;
     size_t enc_end = 0; /* end of the decrypted part of `plain` */
@@ -177,11 +178,22 @@ void wmbus_telegram_decode(WmbusLinkFrame* link, WmbusKeyLookup lookup, void* lo
         wmbus_compact_learn(compact, link->M, link->medium, rec, rec_len);
     }
 
+    /* No driver for the sender: take the one of the meter it sends for. */
+    const WmbusTplAddr* a = &out->inner;
+    bool by_inner = out->has_inner &&
+                    !wmbus_engine_model_name(link->M, link->version, link->medium) &&
+                    wmbus_engine_model_name(a->M, a->version, a->medium);
+
     if(tpl_dec) {
         /* A decrypted payload is OMS-standard by definition; manufacturer
          * drivers only apply to telegrams without TPL encryption. */
         size_t pos = (size_t)snprintf(text, cap, "Decrypted OK\n");
-        if(pos < cap) wmbus_app_render(rec, rec_len, text + pos, cap - pos);
+        if(pos < cap) pos += wmbus_app_render(rec, rec_len, text + pos, cap - pos);
+        if(pos < cap)
+            wmbus_engine_notes(by_inner ? a->M : link->M,
+                               by_inner ? a->version : link->version,
+                               by_inner ? a->medium : link->medium, rec, rec_len, text + pos,
+                               cap - pos);
         add_meter_row(link, out, false, text, cap);
         return;
     }
@@ -199,12 +211,8 @@ void wmbus_telegram_decode(WmbusLinkFrame* link, WmbusKeyLookup lookup, void* lo
     } else {
         wmbus_engine_ctx_init(&ctx, link, ci, plain, plain_len);
     }
-    /* No driver for the sender: take the one of the meter it sends for. */
-    const WmbusTplAddr* a = &out->inner;
     uint8_t a_raw[6];
-    if(out->has_inner &&
-       !wmbus_engine_model_name(link->M, link->version, link->medium) &&
-       wmbus_engine_model_name(a->M, a->version, a->medium)) {
+    if(by_inner) {
         for(int i = 0; i < 4; i++) a_raw[i] = (uint8_t)(a->id >> (8 * i));
         a_raw[4] = a->version;
         a_raw[5] = a->medium;

@@ -308,3 +308,15 @@ const WmbusDriver wmbus_drv_trinnityheat = {
     .id = "trinnityheat", .title = "Deltamess Trinnity",
     .mvt = k_mvt_trinnityheat, .decode = NULL,
 };
+
+/* Pipersberg gas meter (pipersberggas.xmq), sent by an Elster (version 0x3A)
+ * or Itron (0x00) radio module: PIP is only in the long TPL header. */
+static const WmbusMVT k_mvt_pipersberg[] = {
+    {"PIP", 0x3A, 0x03},
+    {"PIP", 0x00, 0x03},
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_pipersberggas = {
+    .id = "pipersberggas", .title = "Pipersberg gas",
+    .mvt = k_mvt_pipersberg, .decode = NULL,
+};

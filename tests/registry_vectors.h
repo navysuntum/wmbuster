@@ -13,6 +13,7 @@ extern const WmbusDriver wmbus_drv_apator_162;
 extern const WmbusDriver wmbus_drv_apator_172;
 extern const WmbusDriver wmbus_drv_apator_amiplus;
 extern const WmbusDriver wmbus_drv_apator_aquastream;
+extern const WmbusDriver wmbus_drv_apator_eitn40;
 extern const WmbusDriver wmbus_drv_apator_elf;
 extern const WmbusDriver wmbus_drv_apator_hca;
 extern const WmbusDriver wmbus_drv_apator_na1;
@@ -191,6 +192,18 @@ static const RegistryVector k_registry_vectors[] = {
      "25441486323737370408B60AFFFFF5450186F41B9D58A0A10000780900000000"
      "1F2D6416C819"
      , &wmbus_drv_apator_hca, NULL},
+    /* APA,09,08 */
+    {"apatoreitn40/HCA1",
+     "40440106139901000908A00000A10081016B013F00A2004E0000000000000000"
+     "0000000000000018001E0007007800100002002F01C700000000002D30060000"
+     "00"
+     , &wmbus_drv_apator_eitn40, NULL},
+    /* APA,0D,08 */
+    {"apatoreitn40/HCA2",
+     "40440106073238000D08A0000081000000F90007001000000000000000000000"
+     "000000000000000000000000000000000000001700000000000000A832040000"
+     "00"
+     , &wmbus_drv_apator_eitn40, NULL},
     /* APA,14,07 */
     {"apatorna1/ApNa1",
      "1C440106813591041407A0B000266A705474DDB80D9A0EB9AE2EF29D96"

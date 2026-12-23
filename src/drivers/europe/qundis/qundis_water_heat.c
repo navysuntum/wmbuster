@@ -1,9 +1,18 @@
 /* Qundis Q-Water v2 / Q-Heat v2 / Q-Smoke / Q-Caloric (already
  * covered by hca_compact.c). The non-HCA variants speak OMS so
- * the generic walker handles them.
+ * the generic walker handles them; water and heat meters also send a
+ * walk-by block (qundis_walkby.c).
  * wmbusmeters: drivers/src/{qwaterv2,qheatv2,qsmoke,qheat5us}.xmq. */
 
-#include "../../engine/driver.h"
+#include "qundis_walkby.h"
+
+static size_t decode_water(const WmbusDecodeCtx* ctx, char* out, size_t cap) {
+    return qundis_walkby_decode(ctx, "Qundis Q-Water", QUNDIS_WALKBY_WATER, out, cap);
+}
+
+static size_t decode_heat(const WmbusDecodeCtx* ctx, char* out, size_t cap) {
+    return qundis_walkby_decode(ctx, "Qundis Q-Heat", QUNDIS_WALKBY_HEAT, out, cap);
+}
 
 static const WmbusMVT k_mvt_water[] = {
     {"QDS", 0x16, 0x06}, {"QDS", 0x16, 0x07},
@@ -29,7 +38,7 @@ static const WmbusMVT k_mvt_water[] = {
 };
 const WmbusDriver wmbus_drv_qundis_water = {
     .id = "qwaterv2", .title = "Qundis Q-Water",
-    .mvt = k_mvt_water, .decode = NULL,
+    .mvt = k_mvt_water, .decode_ex = decode_water,
 };
 
 static const WmbusMVT k_mvt_heat[] = {
@@ -45,7 +54,7 @@ static const WmbusMVT k_mvt_heat[] = {
 };
 const WmbusDriver wmbus_drv_qundis_heat = {
     .id = "qheatv2", .title = "Qundis Q-Heat",
-    .mvt = k_mvt_heat, .decode = NULL,
+    .mvt = k_mvt_heat, .decode_ex = decode_heat,
 };
 
 static const WmbusMVT k_mvt_smoke[] = {

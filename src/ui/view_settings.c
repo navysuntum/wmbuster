@@ -75,8 +75,7 @@ static void on_enter_press(void* ctx, uint32_t index) {
  * stay, so a pinned meter is pinned again when it is next heard. */
 static void clear_meters(WmbusApp* app) {
     furi_mutex_acquire(app->lock, FuriWaitForever);
-    memset(app->meters, 0, sizeof(app->meters));
-    app->meter_count = 0;
+    meter_table_clear(&app->meters);
     app->selected = -1;
     furi_mutex_release(app->lock);
     wmbus_meters_clear(app->storage);

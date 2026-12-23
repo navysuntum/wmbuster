@@ -107,7 +107,7 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   offline analysis with `rtl_433` or `wmbusmeters`.
 - **Favourite meters** — press OK on a meter's Info page to pin it. Pinned
   meters sit at the top of the list with a pin mark, are never dropped
-  when the 32-meter table fills, and **Settings → Filter → Mine** hides
+  when the 32-meter table fills (or memory runs short), and **Settings → Filter → Mine** hides
   everyone else's. The pins are kept in
   `/ext/apps_data/wmbuster/favourites.csv`, one `MFR,ID` per line
   (`TCH,12345678`); a Top 10 / 5 / 3 filter always keeps the pinned

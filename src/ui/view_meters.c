@@ -1,4 +1,4 @@
-/* Meter list scene: sort and filter app->meters[] (meter_order.c) and
+/* Meter list scene: sort and filter app->meters (meter_order.c) and
  * write the rows into ScanCanvas, all under the lock. The widget owns its own
  * cursor/scroll state; we re-render row contents in place. */
 
@@ -91,19 +91,19 @@ static size_t fill_rows(ScanRow* rows, void* ctx) {
     WmbusApp* app = ctx;
     MeterOrderRow keys[WMBUS_MAX_METERS];
     uint16_t order[WMBUS_MAX_METERS];
-    for(size_t i = 0; i < app->meter_count; i++) {
-        const WmbusMeter* m = &app->meters[i];
+    for(size_t i = 0; i < app->meters.count; i++) {
+        const WmbusMeter* m = app->meters.rows[i];
         keys[i].rssi           = m->rssi;
         keys[i].pinned         = wmbus_favourites_contains(&app->favourites, m->manuf, m->id);
         keys[i].id             = m->id;
         keys[i].last_seen_tick = m->last_seen_tick;
         keys[i].telegram_count = m->telegram_count;
     }
-    size_t n = meter_order_build(keys, app->meter_count, app->settings.filter,
+    size_t n = meter_order_build(keys, app->meters.count, app->settings.filter,
                                  app->settings.sort, order);
 
     for(size_t i = 0; i < n; i++) {
-        const WmbusMeter* m = &app->meters[order[i]];
+        const WmbusMeter* m = app->meters.rows[order[i]];
         rows[i].meter_idx = order[i];
         rows[i].rssi = m->rssi;
         rows[i].lock = meter_lock(m);
@@ -130,7 +130,7 @@ static void rebuild(WmbusApp* app) {
     /* Short timeout — never block the GUI thread on the worker. */
     if(furi_mutex_acquire(app->lock, 25) != FuriStatusOk) return;
     scan_canvas_fill_rows(app->scan_canvas, fill_rows, app);
-    size_t total = app->meter_count;
+    size_t total = app->meters.count;
     uint32_t telegrams = app->total_telegrams;
     furi_mutex_release(app->lock);
 

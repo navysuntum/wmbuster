@@ -13,7 +13,7 @@
 
 typedef struct ScanCanvas ScanCanvas;
 
-/* `meter_idx` is the index into WmbusApp::meters[] passed to the on-tap
+/* `meter_idx` is the index into WmbusApp::meters.rows[] passed to the on-tap
  * callback. */
 typedef struct {
     uint16_t meter_idx;

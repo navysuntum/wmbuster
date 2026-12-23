@@ -75,6 +75,74 @@ static bool run(const uint8_t* fr, size_t n, const uint8_t key[16], const uint8_
     return wmbus_tpl_decrypt(&link, key, out, sizeof(out), p, pl, NULL);
 }
 
+/* wmbusmeters sanxing.xmq MyElectricity7 (synthetic upstream: real records,
+ * made-up key and ID): the cleartext starts 60 9B and ends 2F 2F. */
+#define SANXING_KEY "38852fe01b9427ffcdf549b50190721a"
+#define SANXING \
+    "5E440CAE4433221101027A01005005C86FBE60C581F909A1C76C4ADB96896111C7629254158644F874083D" \
+    "105C737F6F56812CE5E4F9B60CDFBE01CDB2A76E38FA17D0EF61F683FE189A57BF35D23C7B8631F22FB5DD" \
+    "64E41ACAC3DF2476A0"
+
+static bool try_frame(const uint8_t* fr, size_t n, const uint8_t key[16]) {
+    WmbusLinkFrame link;
+    uint8_t out[128];
+    const uint8_t* plain;
+    size_t plain_len;
+    return wmbus_link_parse(fr, n, &link) &&
+           wmbus_tpl_decrypt(&link, key, out, sizeof(out), &plain, &plain_len, NULL);
+}
+
+static void test_sanxing(void) {
+    uint8_t fr[128], key[16], out[128];
+    size_t n = hex2bin(SANXING, fr, sizeof(fr));
+    hex2bin(SANXING_KEY, key, sizeof(key));
+    WmbusLinkFrame link;
+    const uint8_t* plain = NULL;
+    size_t plain_len = 0, enc_end = 0;
+    bool ok = wmbus_link_parse(fr, n, &link) &&
+              wmbus_tpl_decrypt(&link, key, out, sizeof(out), &plain, &plain_len, &enc_end);
+    check("sanxing: right key", ok && out[0] == 0x60 && out[1] == 0x9B && plain == out + 2 &&
+                                    plain_len == 78 && enc_end == 78);
+
+    check("sanxing: right key through try_frame", try_frame(fr, n, key));
+
+    /* xorshift32 keys, the same on every run. */
+    uint32_t x = 2463534242u;
+    unsigned accepted = 0;
+    for(unsigned i = 0; i < 200000; i++) {
+        uint8_t bad[16];
+        for(int k = 0; k < 16; k++) {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            bad[k] = (uint8_t)x;
+        }
+        if(try_frame(fr, n, bad)) accepted++;
+    }
+    check("sanxing: 200000 wrong keys all rejected", accepted == 0);
+
+    /* Cut anywhere, with the L byte to match. */
+    bool cut_ok = true;
+    for(size_t len = 15; len < n; len++) {
+        uint8_t cut[128];
+        memcpy(cut, fr, len);
+        cut[0] = (uint8_t)(len - 1);
+        cut_ok &= !try_frame(cut, len, key);
+    }
+    check("sanxing: truncated payload rejected", cut_ok);
+
+    /* The same bytes from another version or medium still need 2F 2F. Both
+     * sit in IV bytes 6 and 7, so the plaintext still starts 60 9B. */
+    uint8_t other[128];
+    bool strict = true;
+    for(int field = 8; field <= 9; field++) {
+        memcpy(other, fr, n);
+        other[field] ^= 0x01;
+        strict &= !try_frame(other, n, key);
+    }
+    check("sanxing: exception is for KPL,01,02 only", strict);
+}
+
 int main(void) {
     uint8_t key[16], bad[16], fr[256], iv[16], kenc[16];
     hex2bin(KEY_HEX, key, 16);
@@ -146,6 +214,7 @@ int main(void) {
         check("mode 7 long header uses the TPL id", ok && pl == 30 && p[0] == 0x04);
     }
 
+    test_sanxing();
     if(failures) {
         printf("%d failure(s)\n", failures);
         return 1;

@@ -267,8 +267,8 @@ void wmbus_view_detail_enter(void* ctx) {
     const char* enc_text = NULL;
     bool valid = false, pinned = false;
     if(furi_mutex_acquire(app->lock, 50) == FuriStatusOk) {
-        if(app->selected >= 0 && (size_t)app->selected < app->meter_count) {
-            mt = app->meters[app->selected];
+        if(app->selected >= 0 && (size_t)app->selected < app->meters.count) {
+            mt = *app->meters.rows[app->selected];
             enc_text = copy_enc_text(app, &mt, enc_buf, sizeof(enc_buf));
             pinned = wmbus_favourites_contains(&app->favourites, mt.manuf, mt.id);
             valid = true;
@@ -291,7 +291,7 @@ void wmbus_view_detail_enter(void* ctx) {
     push_encrypted(app, &mt, enc_text);
 
     /* Live refresh from the GUI tick: by (M, ID), not by `selected`,
-     * because LRU eviction can hand this slot to another meter. */
+     * because LRU eviction can hand this row to another meter. */
     app->detail_manuf   = mt.manuf;
     app->detail_id      = mt.id;
     app->last_shown_seq = app->telegram_seq;
@@ -314,14 +314,12 @@ void wmbus_view_detail_refresh(WmbusApp* app) {
     bool found = false, pinned = false;
     if(furi_mutex_acquire(app->lock, 50) == FuriStatusOk) {
         pinned = wmbus_favourites_contains(&app->favourites, app->detail_manuf, app->detail_id);
-        for(size_t i = 0; i < app->meter_count; i++) {
-            if(app->meters[i].manuf == app->detail_manuf &&
-               app->meters[i].id    == app->detail_id) {
-                mt = app->meters[i];
-                enc_text = copy_enc_text(app, &mt, enc_buf, sizeof(enc_buf));
-                found = true;
-                break;
-            }
+        const WmbusMeter* row =
+            meter_table_find(&app->meters, app->detail_manuf, app->detail_id);
+        if(row) {
+            mt = *row;
+            enc_text = copy_enc_text(app, &mt, enc_buf, sizeof(enc_buf));
+            found = true;
         }
         furi_mutex_release(app->lock);
     }

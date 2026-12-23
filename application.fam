@@ -18,6 +18,7 @@ App(
         "src/app/logger.c",
         "src/app/log_buf.c",
         "src/app/meters_db.c",
+        "src/app/meter_table.c",
         "src/app/key_store.c",
         "src/app/key_line.c",
         "src/app/rssi_hist.c",
@@ -64,6 +65,7 @@ App(
         # Qundis / ista / Brunata HCA (shared 12-byte preamble).
         "src/drivers/europe/qundis/hca_compact.c",
         "src/drivers/europe/qundis/qundis_water_heat.c",
+        "src/drivers/europe/qundis/qundis_walkby.c",
         # OMS-walker drivers — one C file per manufacturer.
         "src/drivers/europe/diehl/diehl.c",
         "src/drivers/europe/diehl/izar.c",

@@ -3,7 +3,8 @@
  * Powogaz water (APT), Aquastream (IMT).
  *
  * wmbusmeters refs: drivers/src/{amiplus,apator08,apator162,
- *   apator172,aptmbusna,op041a,elf,elf2,ultrimisv2,aquastream}.xmq.
+ *   apator172,aptmbusna,op041a,elf,elf2,ultrimisv2,aquastream,
+ *   apatoreitn,apatoreitn40}.xmq.
  */
 
 #include "../../engine/driver.h"
@@ -125,11 +126,11 @@ static void apator_hca_date(uint16_t raw, char* buf, size_t cap) {
     snprintf(buf, cap, "%04u-%02u-%02u", year, month, day);
 }
 
-/* Locate the 15-byte direct frame inside the APDU, or NULL. */
-static const uint8_t* apator_hca_frame(const uint8_t* a, size_t len) {
-    if(len == 15) return a;
-    if(len == 16 && a[0] == 0xA0) return a + 1;
-    if(len >= 17 && a[0] <= 0x0F && len == (size_t)(2u + a[0] + 15u) && a[1 + a[0]] == 0xA0)
+/* Locate the n-byte direct frame inside the APDU, or NULL. */
+static const uint8_t* apator_hca_frame(const uint8_t* a, size_t len, size_t n) {
+    if(len == n) return a;
+    if(len == n + 1 && a[0] == 0xA0) return a + 1;
+    if(len >= n + 2 && a[0] <= 0x0F && len == n + 2u + a[0] && a[1 + a[0]] == 0xA0)
         return a + 2 + a[0];
     return NULL;
 }
@@ -168,7 +169,7 @@ static size_t decode_apator_hca(uint16_t m, uint8_t v, uint8_t med,
     (void)v;
     (void)med;
 
-    const uint8_t* p = apator_hca_frame(a, len);
+    const uint8_t* p = apator_hca_frame(a, len, 15);
     if(!p) return apator_hca_fallback(a, len, o, cap);
 
     const uint16_t previous_hca = apator_hca_le16(p + 3);
@@ -215,6 +216,90 @@ static const WmbusMVT k_mvt_apator_hca[] = {
 const WmbusDriver wmbus_drv_apator_hca = {
     .id = "apator-hca", .title = "Apator HCA",
     .mvt = k_mvt_apator_hca, .decode = decode_apator_hca,
+};
+
+/* Apator E-ITN 40 heat cost allocator — wmbusmeters
+ * drivers/src/apatoreitn40.xmq. Mfct-specific payload of 27 uint16 LE
+ * words, wrapped like the E.ITN frame above:
+ *   w1       season start date (packed, year bits 0)
+ *   w2, w3   radiator and room temperature, int16 /16 °C
+ *   w4       current month units
+ *   w5..w19  units of the 1..15 months before it
+ *   w20..w23 units: this billing period, previous, 2 and 3 ago
+ *   w24      meter date: day bits 0-4, month 5-8, year-2000 9-15
+ *   w26      seal: 0 intact, 0xFFFF broken (other bits unconfirmed)
+ * Versions 09 / 0D are clear. 0A / 0E are the AES firmware, whose
+ * encryption upstream neither documents nor has a telegram of: no
+ * readings. */
+static void apator_eitn40_temp(const uint8_t* p, char* buf, size_t cap) {
+    int raw = (int16_t)apator_hca_le16(p);
+    unsigned c = ((unsigned)(raw < 0 ? -raw : raw) * 100u + 8u) / 16u;
+    snprintf(buf, cap, "%s%u.%02u C", raw < 0 ? "-" : "", c / 100u, c % 100u);
+}
+
+static size_t decode_apator_eitn40(const WmbusDecodeCtx* ctx, char* o, size_t cap) {
+    const bool encrypted = ctx->version == 0x0A || ctx->version == 0x0E;
+    const uint8_t* p = NULL;
+    /* CI 0 is a caller without a frame. */
+    if(!encrypted && (ctx->ci == 0 || ctx->ci == 0xA0 || ctx->ci == 0xB6))
+        p = apator_hca_frame(ctx->apdu, ctx->apdu_len, 54);
+
+#define W(i) apator_hca_le16(p + 2 * (i))
+    /* A date that cannot be one means this is not the layout above. */
+    unsigned date = p ? W(24) : 0;
+    if((date & 31u) == 0 || ((date >> 5) & 15u) - 1u >= 12u) {
+        return (size_t)snprintf(o, cap, "Apator E-ITN 40\nBytes  %u\nStatus  no decoder\n%s",
+                                (unsigned)ctx->apdu_len,
+                                encrypted ? "Firmware  encrypted\n" : "");
+    }
+
+    char rad[12], room[12];
+    apator_eitn40_temp(p + 4, rad, sizeof(rad));
+    apator_eitn40_temp(p + 6, room, sizeof(room));
+
+    /* History comes last: a stored meter row keeps only what fits. */
+    size_t pos = (size_t)snprintf(o, cap,
+                                  "Apator E-ITN 40\n"
+                                  "Current %u\n"
+                                  "Previous %u\n"
+                                  "Date %04u-%02u-%02u\n",
+                                  W(20), W(21),
+                                  2000u + (date >> 9), (date >> 5) & 15u, date & 31u);
+    const unsigned seal = W(26);
+    if(pos < cap) {
+        if(seal == 0 || seal == 0xFFFF)
+            pos += (size_t)snprintf(o + pos, cap - pos, "Seal %s\n", seal ? "BROKEN" : "OK");
+        else
+            pos += (size_t)snprintf(o + pos, cap - pos, "Status 0x%04X\n", seal);
+    }
+    if(pos < cap)
+        pos += (size_t)snprintf(o + pos, cap - pos,
+                                "Month %u\nRad %s\nRoom %s\n2-3yAgo %u/%u\n",
+                                W(4), rad, room, W(22), W(23));
+    const unsigned day = W(1) & 31u, month = (W(1) >> 5) & 15u;
+    if(pos < cap && day && month - 1u < 12u)
+        pos += (size_t)snprintf(o + pos, cap - pos, "Season %02u-%02u\n", month, day);
+    for(unsigned i = 0; i < 15 && pos < cap; i += 3)
+        pos += (size_t)snprintf(o + pos, cap - pos, "M%u-%u %u/%u/%u\n",
+                                i + 1, i + 3, W(5 + i), W(6 + i), W(7 + i));
+#undef W
+    return pos < cap ? pos : cap - 1;
+}
+
+static const WmbusMVT k_mvt_apator_eitn40[] = {
+    {"APA", 0x09, 0x08},
+    {"APA", 0x0A, 0x08},
+    {"APA", 0x0D, 0x08},
+    {"APA", 0x0E, 0x08},
+    {"APT", 0x09, 0x08},
+    {"APT", 0x0A, 0x08},
+    {"APT", 0x0D, 0x08},
+    {"APT", 0x0E, 0x08},
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_apator_eitn40 = {
+    .id = "apatoreitn40", .title = "Apator E-ITN 40",
+    .mvt = k_mvt_apator_eitn40, .decode_ex = decode_apator_eitn40,
 };
 
 /* Ultrimis water (cold), wmbusmeters ultrimisv2.xmq */
