@@ -113,8 +113,14 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   `/ext/apps_data/wmbuster/favourites.csv`, one `MFR,ID` per line
   (`TCH,12345678`); a Top 10 / 5 / 3 filter always keeps the pinned
   meters too.
-- **Remembered settings** — Mode, Filter, Sort by, Module and the list's
-  type / manufacturer column are kept in
+- **Sound, vibration, LED** — on Scan and in a meter's details the LED blinks
+  cyan and each telegram beeps and buzzes; in the finder only the chosen
+  meter beeps, without a buzz. **Scan → Config** turns **Sound** (also the
+  finder tone), **Vibration** (also on Clear meters) and **Scan LED** off one
+  by one. Volume and silent mode follow the Flipper's own
+  settings.
+- **Remembered settings** — Mode, Filter, Sort by, Module, Sound, Vibration,
+  Scan LED and the list's type / manufacturer column are kept in
   `/ext/apps_data/wmbuster/settings.txt` across launches. **Log to SD**
   always starts Off, so a forgotten switch can't fill the card.
   **Scan → Config → Reset to default** (OK) restores the factory values and

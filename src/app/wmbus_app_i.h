@@ -110,6 +110,7 @@ struct WmbusApp {
 
     WmbusWorker*       worker;
     FuriMutex*         lock;
+    bool               alerts_active;  /* scan screens: telegrams beep / buzz */
     bool               led_active;     /* set while cyan blink is running */
     bool               on_meters_view; /* tick callback rebuilds list while true */
     bool               on_detail_view; /* tick callback refreshes the detail page */
@@ -162,15 +163,16 @@ void wmbus_app_on_telegram(
     const uint8_t* frame, size_t len,
     int8_t rssi);
 
-/* Idempotent helpers: start/stop the SubGHz worker + cyan scan LED.
+/* Idempotent helpers: start/stop the SubGHz worker + the scan cues (cyan
+ * LED and per-telegram alert, each as far as the settings allow).
  * Used by the Meters and Detail views so navigation between them does not
  * tear the radio down. */
 void wmbus_scanning_start(WmbusApp* app);
 void wmbus_scanning_stop(WmbusApp* app);
 
-/* LED-only control: pause/resume the scan LED without touching the radio
- * worker. Used by views that are not scan-related (Root, Settings) so the
- * user gets a clear visual cue of "are we listening?" without churning
- * CC1101 state. */
+/* Cues-only control: pause/resume the scan LED and the per-telegram alert
+ * without touching the radio worker. Used by views that are not
+ * scan-related (Root) so the user gets a clear cue of "are we listening?"
+ * without churning CC1101 state. */
 void wmbus_scanning_indicator_off(WmbusApp* app);
 void wmbus_scanning_indicator_on (WmbusApp* app);

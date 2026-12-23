@@ -20,7 +20,8 @@ static void parse_str(const char* text, WmbusSettings* s) {
 static int same(const WmbusSettings* a, const WmbusSettings* b) {
     return a->mode == b->mode && a->freq_hz == b->freq_hz && a->logging == b->logging &&
            a->auto_decrypt == b->auto_decrypt && a->filter == b->filter &&
-           a->sort == b->sort && a->module == b->module && a->show_brand == b->show_brand;
+           a->sort == b->sort && a->module == b->module && a->show_brand == b->show_brand &&
+           a->sound == b->sound && a->vibration == b->vibration && a->scan_led == b->scan_led;
 }
 
 static void test_defaults(void) {
@@ -33,6 +34,7 @@ static void test_defaults(void) {
     check("defaults: filter All", d.filter == WmbusFilterAll);
     check("defaults: sort Signal", d.sort == WmbusSortRssi);
     check("defaults: module Auto", d.module == WmbusModuleAuto);
+    check("defaults: sound, vibration and scan LED on", d.sound && d.vibration && d.scan_led);
 
     parse_str("", &s);
     check("empty file keeps defaults", same(&s, &d));
@@ -61,6 +63,56 @@ static void test_round_trip(void) {
                     if(n == 0 || !same(&in, &out)) all = 0;
                 }
     check("round trip of every value", all);
+}
+
+static void test_alert_toggles(void) {
+    WmbusSettings in, out, d;
+    char buf[256];
+    wmbus_settings_defaults(&d);
+
+    /* Every combination is stored, and each key changes only its own field. */
+    int all = 1;
+    for(int bits = 0; bits < 8; bits++) {
+        in = d;
+        in.sound = bits & 1;
+        in.vibration = bits & 2;
+        in.scan_led = bits & 4;
+        size_t n = wmbus_settings_format(&in, buf, sizeof(buf));
+        wmbus_settings_defaults(&out);
+        wmbus_settings_parse(buf, n, &out);
+        if(n == 0 || !same(&in, &out)) all = 0;
+    }
+    check("alerts: round trip of every combination", all);
+
+    parse_str("sound=Off\n", &out);
+    check("alerts: sound alone", !out.sound && out.vibration && out.scan_led);
+    parse_str("vibration=off\n", &out);
+    check("alerts: vibration alone", out.sound && !out.vibration && out.scan_led);
+    parse_str("LED=OFF\n", &out);
+    check("alerts: scan LED alone", out.sound && out.vibration && !out.scan_led);
+
+    /* settings.txt as written before these keys existed. */
+    parse_str("# wM-Buster settings\nmode=S1\nfilter=All\nsort=ID\nmodule=Auto\ncolumn=Type\n",
+              &out);
+    check("alerts: an older file leaves all on",
+          out.mode == WmbusModeS1 && out.sound && out.vibration && out.scan_led);
+
+    parse_str("sound=0\nvibration=\nled=Offf\n", &out);
+    check("alerts: bad values are ignored", same(&out, &d));
+}
+
+/* settings_file.c reads and writes through a 256-byte buffer. */
+static void test_longest_file_fits(void) {
+    char buf[256];
+    WmbusSettings s;
+    wmbus_settings_defaults(&s);
+    s.filter = WmbusFilterTop10;
+    s.sort = WmbusSortPackets;
+    s.module = WmbusModuleExternal;
+    s.show_brand = true;
+    s.sound = s.vibration = s.scan_led = false;
+    size_t n = wmbus_settings_format(&s, buf, sizeof(buf));
+    check("longest file is under 130 bytes", n > 0 && n < 130);
 }
 
 static void test_logging_not_stored(void) {
@@ -155,6 +207,8 @@ static void test_format_limits(void) {
 int main(void) {
     test_defaults();
     test_round_trip();
+    test_alert_toggles();
+    test_longest_file_fits();
     test_logging_not_stored();
     test_freq();
     test_tolerant_parse();

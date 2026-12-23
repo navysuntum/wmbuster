@@ -33,6 +33,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   (`A05 leakage`, or `Past  H05 leakage` for one that is over) instead
   of `MFCT 80`. Codes missing in the specification and other meters keep
   `MFCT xx`.
+- **Sound**, **Vibration** and **Scan LED** switches in Scan → Config, all On
+  by default and remembered across launches. Sound covers the beep per telegram
+  and the finder tone, Vibration the buzz per telegram and on Clear meters. They
+  work independently: with the LED off, telegrams still beep and buzz.
 
 ### Changed
 - Memory for a meter in the list is taken when the meter is first heard or

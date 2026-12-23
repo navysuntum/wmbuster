@@ -95,6 +95,11 @@ static void result_popup_done(void* ctx) {
     view_dispatcher_send_custom_event(app->view_dispatcher, MenuEventPopupDone);
 }
 
+static void vibrate_once(WmbusApp* app) {
+    if(app->settings.vibration)
+        notification_message(app->notifications, &sequence_single_vibro);
+}
+
 /* Title over s_popup_text, or the title alone when that is empty. */
 static void result_popup_show(WmbusApp* app, const char* title) {
     bool has_text = s_popup_text[0] != 0;
@@ -191,7 +196,7 @@ static void clear_meters(WmbusApp* app) {
         snprintf(s_popup_text, sizeof(s_popup_text), "Saved list not deleted");
     }
     result_popup_show(app, title);
-    notification_message(app->notifications, &sequence_single_vibro);
+    vibrate_once(app);
 }
 
 static void clear_enter(void* ctx) {
@@ -204,7 +209,7 @@ static void clear_enter(void* ctx) {
          * must not go without the question. */
         s_popup_text[0] = 0;
         result_popup_show(app, "No meters");
-        notification_message(app->notifications, &sequence_single_vibro);
+        vibrate_once(app);
         return;
     }
     DialogEx* d = app->clear_dialog = dialog_ex_alloc();
@@ -254,8 +259,8 @@ static void start_pick(void* ctx, uint32_t idx) {
 
 static void start_enter(void* ctx) {
     WmbusApp* app = ctx;
-    /* Keep the worker alive across navigation; only the LED is gated by
-     * scene so the user has a visual cue of whether scanning is active. */
+    /* Keep the worker alive across navigation; only the LED and the alert
+     * are gated by scene, so they tell whether scanning is on screen. */
     wmbus_scanning_indicator_off(app);
     submenu_reset(app->submenu);
     /* No Settings here: Scan opens them with Left (Config). */
@@ -425,17 +430,20 @@ void wmbus_app_free(WmbusApp* app) {
     free(app);
 }
 
-/* Scanning helpers: LED is the user-visible "actively listening"
- * indicator and is gated on scene; the worker stays running across
- * scenes so re-entering Scan is instant. */
+/* Scanning helpers: the LED and the per-telegram alert are the
+ * user-visible "actively listening" cues and are gated on scene; the
+ * worker stays running across scenes so re-entering Scan is instant. */
 
-static void led_on(WmbusApp* app) {
-    if(app->led_active) return;
+static void cues_on(WmbusApp* app) {
+    /* Not tied to the LED: with Scan LED off, telegrams still beep. */
+    app->alerts_active = true;
+    if(app->led_active || !app->settings.scan_led) return;
     furi_hal_light_blink_start(LightGreen | LightBlue, 0xC0, 25, 100);
     app->led_active = true;
 }
 
-static void led_off(WmbusApp* app) {
+static void cues_off(WmbusApp* app) {
+    app->alerts_active = false;
     if(!app->led_active) return;
     furi_hal_light_blink_stop();
     furi_hal_light_set(LightGreen | LightBlue, 0);
@@ -446,18 +454,18 @@ void wmbus_scanning_start(WmbusApp* app) {
     if(app->worker && !wmbus_worker_is_running(app->worker)) {
         wmbus_worker_start(app->worker, app->settings.mode);
     }
-    led_on(app);
+    cues_on(app);
 }
 
 void wmbus_scanning_stop(WmbusApp* app) {
-    led_off(app);
+    cues_off(app);
     if(app->worker && wmbus_worker_is_running(app->worker)) {
         wmbus_worker_stop(app->worker);
     }
 }
 
-void wmbus_scanning_indicator_off(WmbusApp* app) { led_off(app); }
-void wmbus_scanning_indicator_on (WmbusApp* app) { led_on(app); }
+void wmbus_scanning_indicator_off(WmbusApp* app) { cues_off(app); }
+void wmbus_scanning_indicator_on (WmbusApp* app) { cues_on(app); }
 
 /* ------------- Telegram callback (worker thread) ------------- */
 
@@ -561,7 +569,8 @@ row_done:
      * never races a sequence still playing. Volume and silent mode follow
      * the Flipper's own settings, as for every notification. */
     if(app->finder_active) {
-        if(link.M == app->detail_manuf && link.id == app->detail_id && app->notifications) {
+        if(app->settings.sound && link.M == app->detail_manuf && link.id == app->detail_id &&
+           app->notifications) {
             static NotificationMessage s_finder_note = {
                 .type = NotificationMessageTypeSoundOn,
                 .data.sound.frequency = RSSI_FINDER_BASE_HZ,
@@ -579,13 +588,15 @@ row_done:
         return;
     }
 
-    /* Beep+haptic per telegram, throttled to 800 ms, only on scan views. */
-    if(app->led_active) {
+    /* Beep and / or buzz per telegram, as set in the settings, throttled to
+     * 800 ms, only on scan views. */
+    const bool sound = app->settings.sound, vibration = app->settings.vibration;
+    if(app->alerts_active && (sound || vibration)) {
         static uint32_t last_alert_tick = 0;
         uint32_t now = furi_get_tick();
         if((uint32_t)(now - last_alert_tick) >= 800) {
             last_alert_tick = now;
-            static const NotificationSequence k_seq_telegram = {
+            static const NotificationSequence k_seq_both = {
                 &message_vibro_on,
                 &message_note_c5,
                 &message_delay_50,
@@ -593,7 +604,22 @@ row_done:
                 &message_vibro_off,
                 NULL,
             };
-            if(app->notifications) notification_message(app->notifications, &k_seq_telegram);
+            static const NotificationSequence k_seq_sound = {
+                &message_note_c5,
+                &message_delay_50,
+                &message_sound_off,
+                NULL,
+            };
+            static const NotificationSequence k_seq_vibro = {
+                &message_vibro_on,
+                &message_delay_50,
+                &message_vibro_off,
+                NULL,
+            };
+            const NotificationSequence* seq = &k_seq_both;
+            if(!vibration) seq = &k_seq_sound;
+            else if(!sound) seq = &k_seq_vibro;
+            if(app->notifications) notification_message(app->notifications, seq);
         }
     }
 }

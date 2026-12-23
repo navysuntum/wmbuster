@@ -13,7 +13,7 @@ static const char* k_module_names[] = { "Auto", "Internal", "External" };
 
 /* "Reset to default" is an action, not a value: it follows the settings
  * rows and reacts to OK. */
-#define SETTINGS_RESET_INDEX 5
+#define SETTINGS_RESET_INDEX 8
 #define SETTINGS_EVENT_RESET 1
 
 /* Settings as they were on entry: saved to SD on exit only if changed. */
@@ -59,6 +59,24 @@ static void on_module_change(VariableItem* it) {
     variable_item_set_current_value_text(it, k_module_names[i]);
 }
 
+static void on_sound_change(VariableItem* it) {
+    WmbusApp* app = variable_item_get_context(it);
+    app->settings.sound = variable_item_get_current_value_index(it) != 0;
+    variable_item_set_current_value_text(it, app->settings.sound ? "On" : "Off");
+}
+
+static void on_vibration_change(VariableItem* it) {
+    WmbusApp* app = variable_item_get_context(it);
+    app->settings.vibration = variable_item_get_current_value_index(it) != 0;
+    variable_item_set_current_value_text(it, app->settings.vibration ? "On" : "Off");
+}
+
+static void on_led_change(VariableItem* it) {
+    WmbusApp* app = variable_item_get_context(it);
+    app->settings.scan_led = variable_item_get_current_value_index(it) != 0;
+    variable_item_set_current_value_text(it, app->settings.scan_led ? "On" : "Off");
+}
+
 /* The list calls this from inside its own input handler, so leaving the
  * scene, which empties the list, is left to the scene event. */
 static void on_enter_press(void* ctx, uint32_t index) {
@@ -97,6 +115,20 @@ static void settings_build(WmbusApp* app) {
     variable_item_set_current_value_index(it, app->settings.module);
     variable_item_set_current_value_text(it, k_module_names[app->settings.module]);
 
+    /* No effect while this screen is open: the radio is stopped, and Scan
+     * applies them when it starts again. */
+    it = variable_item_list_add(app->var_list, "Sound", 2, on_sound_change, app);
+    variable_item_set_current_value_index(it, app->settings.sound ? 1 : 0);
+    variable_item_set_current_value_text(it, app->settings.sound ? "On" : "Off");
+
+    it = variable_item_list_add(app->var_list, "Vibration", 2, on_vibration_change, app);
+    variable_item_set_current_value_index(it, app->settings.vibration ? 1 : 0);
+    variable_item_set_current_value_text(it, app->settings.vibration ? "On" : "Off");
+
+    it = variable_item_list_add(app->var_list, "Scan LED", 2, on_led_change, app);
+    variable_item_set_current_value_index(it, app->settings.scan_led ? 1 : 0);
+    variable_item_set_current_value_text(it, app->settings.scan_led ? "On" : "Off");
+
     variable_item_list_add(app->var_list, "Reset to default", 1, NULL, NULL);
     variable_item_list_set_enter_callback(app->var_list, on_enter_press, app);
 }
@@ -131,6 +163,7 @@ void wmbus_view_settings_exit(void* ctx) {
     const WmbusSettings* s = &app->settings;
     if(s->mode != s_on_enter.mode || s->filter != s_on_enter.filter ||
        s->sort != s_on_enter.sort || s->module != s_on_enter.module ||
-       s->show_brand != s_on_enter.show_brand)
+       s->show_brand != s_on_enter.show_brand || s->sound != s_on_enter.sound ||
+       s->vibration != s_on_enter.vibration || s->scan_led != s_on_enter.scan_led)
         wmbus_settings_save(app->storage, s);
 }

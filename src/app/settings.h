@@ -65,6 +65,9 @@ typedef struct {
     WmbusSort   sort;      /* ordering of the meter list */
     bool        show_brand; /* list shows the manufacturer, not the type */
     WmbusModuleSetting module; /* internal vs external CC1101       */
+    bool        sound;     /* beep per telegram, Finder tone */
+    bool        vibration; /* buzz per telegram and on Clear meters */
+    bool        scan_led;  /* cyan blink while scanning */
 } WmbusSettings;
 
 /* Factory defaults (what a missing or empty settings.txt gives). */

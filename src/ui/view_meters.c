@@ -183,6 +183,7 @@ bool wmbus_view_meters_event(void* ctx, SceneManagerEvent ev) {
 void wmbus_view_meters_exit(void* ctx) {
     WmbusApp* app = ctx;
     app->on_meters_view = false;
-    /* Worker keeps running across navigation; only the LED/notification
-     * cue is gated by the led_active flag in wmbus_app.c. */
+    /* Worker keeps running across navigation; the LED and the
+     * per-telegram alert are gated by led_active / alerts_active in
+     * wmbus_app.c. */
 }
