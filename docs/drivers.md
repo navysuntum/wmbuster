@@ -165,9 +165,10 @@ The Info page of every meter's detail screen shows `V=xx T=yy CI=zz`
 (version, medium and CI byte in hex): for a meter no driver claims, that
 triple is what a new driver's MVT row needs.
 
-Vario heat (`vario_heat.c`) decodes only CI=A2 frames. `TCH,17,43` is not in
-wmbusmeters; it is mapped to Vario because its payload has the vario451
-layout. `TCH,17,04` (vario451mid) sends ELL + AFL + mode 7 frames: with the
+Vario heat (`vario_heat.c`) decodes only CI=A2 frames. `TCH,17,43` and
+`TCH,27,43` are not in wmbusmeters; they are mapped to Vario because their
+payload has the vario451 layout. `TCH,27,43` rests on one captured frame and
+is not checked against a meter's display. `TCH,17,04` (vario451mid) sends ELL + AFL + mode 7 frames: with the
 meter's key they are decrypted and read by the walker.
 
 Known limitations:

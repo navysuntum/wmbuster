@@ -253,6 +253,13 @@ int main(void) {
                                "Period 2729 kWh", "Last   3642 kWh", NULL },
         NULL);
 
+    /* Synthetic: TCH,27,43 with nothing used since the set date. */
+    fails += run("vario 27,43 heat, period 0",
+        "374468500000000027" "43" "A2" "129F25383300A8000000008200800A2AF862115175552877A36F26C9AB1CB24400000004000000000004908002",
+        (const char* const[]){ "Techem Vario heat\n", "Total  3642 kWh",
+                               "Period 0 kWh", "Last   3642 kWh", NULL },
+        NULL);
+
     /* Synthetic: prev = curr = 3 raw. Rounding each part gives 0 + 0;
      * one division gives 30 / 18 = 1 kWh. */
     fails += run("vario total single division",

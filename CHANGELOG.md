@@ -21,6 +21,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - Pipersberg gas meters behind an Elster or Itron radio module are named.
 - Sanxing S34U28 electricity meters decrypt with their key. They put `60 9B`
   where the `2F 2F` check bytes belong, so the right key was rejected.
+- Techem Vario heat meters with version 0x27 and medium 0x43 show their
+  readings. They came out as a hex dump.
 - Diehl HYDRUS 2.0 water meters (versions 0x61 and 0x76): the bits of the
   error word are named under it (`Error` current or continuous, `PastError`
   historical), after Diehl's product specification.
