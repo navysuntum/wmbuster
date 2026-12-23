@@ -12,6 +12,10 @@ static const WmbusMVT k_mvt[] = {
     {"TCH", 0x45, 0x43},
     {"TCH", 0x39, 0x43},
     {"TCH", 0x22, 0x43},
+    /* Vario 4 Typ 4.5.1 set to kWh. Not in the wmbusmeters driver; its
+     * issue #1203 reports that compact5 reads this meter correctly and
+     * vario451 (GJ) does not. */
+    {"TCH", 0x27, 0x43},
     { {0}, 0, 0 }
 };
 

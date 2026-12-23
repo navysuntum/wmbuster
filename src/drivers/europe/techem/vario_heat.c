@@ -10,9 +10,7 @@ static const WmbusMVT k_mvt[] = {
     /* mvt = TCH,27,04 / TCH,27,C3 (version 0x27). */
     {"TCH", 0x27, 0x04},
     {"TCH", 0x27, 0xC3},
-    /* Same version and CI=A2 layout, medium 0x43. Not in wmbusmeters:
-     * inferred from one captured frame, not checked against a display. */
-    {"TCH", 0x27, 0x43},
+    /* TCH,27,43 counts in kWh, not GJ: see compact5_heat.c. */
     /* Same CI=A2 layout under version 0x17, medium 0x43 (Techem's heat
      * code, as in compact5). Not in wmbusmeters: inferred from captures
      * whose payload matches vario451 byte for byte in structure. */

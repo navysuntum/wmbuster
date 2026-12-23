@@ -253,12 +253,13 @@ int main(void) {
                                "Period 2729 kWh", "Last   3642 kWh", NULL },
         NULL);
 
-    /* Synthetic: TCH,27,43 with nothing used since the set date. */
-    fails += run("vario 27,43 heat, period 0",
-        "374468500000000027" "43" "A2" "129F25383300A8000000008200800A2AF862115175552877A36F26C9AB1CB24400000004000000000004908002",
-        (const char* const[]){ "Techem Vario heat\n", "Total  3642 kWh",
-                               "Period 0 kWh", "Last   3642 kWh", NULL },
-        NULL);
+    /* wmbusmeters issue #1203, TCH,27,43, ID zeroed: the reporter confirms
+     * 41500 / 1942 / 39558 kWh. vario451 would read it as GJ x 1000. */
+    fails += run("vario 4.5.1 in kWh (27,43)",
+        "374468500000000027" "43" "A2" "129F2F869A0018960700000032C552EE35395E79DAC0F1061A168C61420A2EF4208B393675B596727A3DD76169",
+        (const char* const[]){ "Techem compact heat\n", "Total  41500 kWh",
+                               "Period 1942 kWh", "Last   39558 kWh", NULL },
+        "GJ");
 
     /* Synthetic: prev = curr = 3 raw. Rounding each part gives 0 + 0;
      * one division gives 30 / 18 = 1 kWh. */
