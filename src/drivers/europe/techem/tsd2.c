@@ -17,7 +17,6 @@ static size_t decode(uint16_t m, uint8_t v, uint8_t med,
 }
 
 const WmbusDriver wmbus_drv_techem_tsd2 = {
-    .id = "techem-tsd2",
     .title = "Techem TSD2 smoke",
     .mvt = k_mvt,
     .decode = decode,

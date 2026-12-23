@@ -10,7 +10,7 @@ static const WmbusMVT k_mvt_water[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_maddalena_water = {
-    .id = "maddalena-water", .title = "Maddalena water",
+    .title = "Maddalena water",
     .mvt = k_mvt_water, .decode = NULL,
 };
 
@@ -21,7 +21,7 @@ static const WmbusMVT k_mvt_microclima[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_maddalena_microclima = {
-    .id = "microclima", .title = "Maddalena Microclima",
+    .title = "Maddalena Microclima",
     .mvt = k_mvt_microclima, .decode = NULL,
 };
 
@@ -32,6 +32,6 @@ static const WmbusMVT k_mvt_evo868[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_maddalena_evo868 = {
-    .id = "evo868", .title = "Maddalena EVO868",
+    .title = "Maddalena EVO868",
     .mvt = k_mvt_evo868, .decode = NULL,
 };

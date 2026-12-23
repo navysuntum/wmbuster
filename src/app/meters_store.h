@@ -42,6 +42,24 @@ unsigned wmbus_meters_header_version(const char* line, size_t len);
  * history and no gaps. */
 bool wmbus_meter_parse(const char* line, size_t len, unsigned version, WmbusMeter* out);
 
+/* Reads meters.csv row by row from any source: `read` fills up to `n` bytes
+ * and returns how many, 0 at the end. Start with wmbus_meters_reader_init. */
+typedef size_t (*WmbusMetersReadFn)(void* ctx, void* buf, size_t n);
+typedef struct {
+    WmbusMetersReadFn read;
+    void*    ctx;
+    size_t   len;      /* bytes held in line[] */
+    unsigned version;  /* 1 until a header says otherwise */
+    bool     eof;
+    bool     skipping; /* inside a line longer than any we write */
+    char     line[WMBUS_METER_LINE_MAX];
+} WmbusMetersReader;
+
+void wmbus_meters_reader_init(WmbusMetersReader* r, WmbusMetersReadFn read, void* ctx);
+
+/* The next row that parses, into *out; false at the end. */
+bool wmbus_meters_reader_next(WmbusMetersReader* r, WmbusMeter* out);
+
 /* The interval of the telegram the row shows, else of the other kind, 0
  * while unknown: what meters.csv and the export carry. */
 uint32_t wmbus_meter_interval(const WmbusMeter* m);

@@ -349,7 +349,6 @@ static const WmbusMVT k_mvt_izar[] = {
 };
 
 const WmbusDriver wmbus_drv_diehl_izar = {
-    .id = "diehl-izar",
     .title = "Diehl IZAR water",
     .mvt = k_mvt_izar,
     .decode = NULL,

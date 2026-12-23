@@ -14,7 +14,7 @@ static const WmbusMVT k_mvt_lansendw[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_lansendw = {
-    .id = "lansendw", .title = "Lansen door/window",
+    .title = "Lansen door/window",
     .mvt = k_mvt_lansendw, .decode = NULL,
 };
 
@@ -24,7 +24,7 @@ static const WmbusMVT k_mvt_lansenth[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_lansenth = {
-    .id = "lansenth", .title = "Lansen TH sensor",
+    .title = "Lansen TH sensor",
     .mvt = k_mvt_lansenth, .decode = NULL,
 };
 
@@ -35,7 +35,7 @@ static const WmbusMVT k_mvt_lansenpu[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_lansenpu = {
-    .id = "lansenpu", .title = "Lansen pulse",
+    .title = "Lansen pulse",
     .mvt = k_mvt_lansenpu, .decode = NULL,
 };
 
@@ -44,7 +44,7 @@ static const WmbusMVT k_mvt_lansenrp[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_lansenrp = {
-    .id = "lansenrp", .title = "Lansen RP",
+    .title = "Lansen RP",
     .mvt = k_mvt_lansenrp, .decode = NULL,
 };
 
@@ -53,7 +53,7 @@ static const WmbusMVT k_mvt_lansensm[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_lansensm = {
-    .id = "lansensm", .title = "Lansen smoke",
+    .title = "Lansen smoke",
     .mvt = k_mvt_lansensm, .decode = NULL,
 };
 
@@ -65,7 +65,7 @@ static const WmbusMVT k_mvt_munia[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_munia = {
-    .id = "munia", .title = "Weptech Munia TH",
+    .title = "Weptech Munia TH",
     .mvt = k_mvt_munia, .decode = NULL,
 };
 
@@ -76,7 +76,7 @@ static const WmbusMVT k_mvt_piigth[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_piigth = {
-    .id = "piigth", .title = "PII GTH sensor",
+    .title = "PII GTH sensor",
     .mvt = k_mvt_piigth, .decode = NULL,
 };
 
@@ -91,7 +91,7 @@ static const WmbusMVT k_mvt_elvsense[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_elvsense = {
-    .id = "elvsense", .title = "ELV/eQ-3 sensor",
+    .title = "ELV/eQ-3 sensor",
     .mvt = k_mvt_elvsense, .decode = NULL,
 };
 
@@ -101,7 +101,7 @@ static const WmbusMVT k_mvt_ei6500[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_ei6500 = {
-    .id = "ei6500", .title = "EI6500 smoke",
+    .title = "EI6500 smoke",
     .mvt = k_mvt_ei6500, .decode = NULL,
 };
 
@@ -112,7 +112,7 @@ static const WmbusMVT k_mvt_cma10w[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_cma10w = {
-    .id = "cma10w", .title = "Elvaco CMa10w room",
+    .title = "Elvaco CMa10w room",
     .mvt = k_mvt_cma10w, .decode = NULL,
 };
 
@@ -124,7 +124,7 @@ static const WmbusMVT k_mvt_cma12w[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_cma12w = {
-    .id = "cma12w", .title = "Elvaco CMa12w temp",
+    .title = "Elvaco CMa12w temp",
     .mvt = k_mvt_cma12w, .decode = NULL,
 };
 
@@ -135,7 +135,7 @@ static const WmbusMVT k_mvt_piktemp[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_piktemp = {
-    .id = "piktemp", .title = "pikkerton thermometer",
+    .title = "pikkerton thermometer",
     .mvt = k_mvt_piktemp, .decode = NULL,
 };
 
@@ -146,7 +146,7 @@ static const WmbusMVT k_mvt_pikvolt[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_pikvolt = {
-    .id = "pikvolt", .title = "pikkerton voltmeter",
+    .title = "pikkerton voltmeter",
     .mvt = k_mvt_pikvolt, .decode = NULL,
 };
 
@@ -157,6 +157,6 @@ static const WmbusMVT k_mvt_hagersmoke[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_hagersmoke = {
-    .id = "hagersmoke", .title = "Hager smoke detector",
+    .title = "Hager smoke detector",
     .mvt = k_mvt_hagersmoke, .decode = NULL,
 };

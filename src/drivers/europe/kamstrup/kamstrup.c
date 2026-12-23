@@ -36,7 +36,7 @@ static const WmbusMVT k_mvt_multical[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_kamstrup_multical = {
-    .id = "kam-multical", .title = "Kamstrup MULTICAL",
+    .title = "Kamstrup MULTICAL",
     .mvt = k_mvt_multical, .decode = NULL,
 };
 
@@ -49,7 +49,7 @@ static const WmbusMVT k_mvt_flowiq[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_kamstrup_flowiq = {
-    .id = "kam-flowiq", .title = "Kamstrup flowIQ water",
+    .title = "Kamstrup flowIQ water",
     .mvt = k_mvt_flowiq, .decode = NULL,
 };
 
@@ -60,7 +60,7 @@ static const WmbusMVT k_mvt_omnipower[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_kamstrup_omnipower = {
-    .id = "kam-omnipower", .title = "Kamstrup OmniPower",
+    .title = "Kamstrup OmniPower",
     .mvt = k_mvt_omnipower, .decode = NULL,
 };
 
@@ -70,6 +70,6 @@ static const WmbusMVT k_mvt_kampress[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_kamstrup_kampress = {
-    .id = "kam-press", .title = "Kamstrup pressure",
+    .title = "Kamstrup pressure",
     .mvt = k_mvt_kampress, .decode = NULL,
 };

@@ -9,7 +9,7 @@ static const WmbusMVT k_mvt_topas[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_aquametro_topas = {
-    .id = "topaseskr", .title = "Aquametro Topas ESKR",
+    .title = "Aquametro Topas ESKR",
     .mvt = k_mvt_topas, .decode = NULL,
 };
 
@@ -18,7 +18,7 @@ static const WmbusMVT k_mvt_calec[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_aquametro_calec = {
-    .id = "calec", .title = "Aquametro CALEC heat",
+    .title = "Aquametro CALEC heat",
     .mvt = k_mvt_calec, .decode = NULL,
 };
 
@@ -28,6 +28,6 @@ static const WmbusMVT k_mvt_topaseskr2[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_topaseskr2 = {
-    .id = "topaseskr2", .title = "Integra Topas ESKR 2",
+    .title = "Integra Topas ESKR 2",
     .mvt = k_mvt_topaseskr2, .decode = NULL,
 };

@@ -16,7 +16,7 @@ static const WmbusMVT k_mvt_abb[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_abb_b23 = {
-    .id = "abbb23", .title = "ABB B23 elec",
+    .title = "ABB B23 elec",
     .mvt = k_mvt_abb, .decode = NULL,
 };
 
@@ -26,7 +26,7 @@ static const WmbusMVT k_mvt_ebz[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_ebzwmbe = {
-    .id = "ebzwmbe", .title = "EBZ wMBus elec",
+    .title = "EBZ wMBus elec",
     .mvt = k_mvt_ebz, .decode = NULL,
 };
 
@@ -40,7 +40,7 @@ static const WmbusMVT k_mvt_emh[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_emh_ehzp = {
-    .id = "ehzp", .title = "EMH eHZ elec",
+    .title = "EMH eHZ elec",
     .mvt = k_mvt_emh, .decode = NULL,
 };
 
@@ -52,7 +52,7 @@ static const WmbusMVT k_mvt_esys[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_esys_wm = {
-    .id = "esyswm", .title = "EasyMeter elec",
+    .title = "EasyMeter elec",
     .mvt = k_mvt_esys, .decode = NULL,
 };
 
@@ -64,7 +64,7 @@ static const WmbusMVT k_mvt_em24[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_em24 = {
-    .id = "em24", .title = "Carlo Gavazzi EM24",
+    .title = "Carlo Gavazzi EM24",
     .mvt = k_mvt_em24, .decode = NULL,
 };
 
@@ -76,7 +76,7 @@ static const WmbusMVT k_mvt_iem3000[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_iem3000 = {
-    .id = "iem3000", .title = "Schneider iEM3000",
+    .title = "Schneider iEM3000",
     .mvt = k_mvt_iem3000, .decode = NULL,
 };
 
@@ -88,7 +88,7 @@ static const WmbusMVT k_mvt_ime[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_ime = {
-    .id = "ime-nemo", .title = "IME elec",
+    .title = "IME elec",
     .mvt = k_mvt_ime, .decode = NULL,
 };
 
@@ -99,7 +99,7 @@ static const WmbusMVT k_mvt_eltako[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_eltako = {
-    .id = "eltako", .title = "Eltako elec",
+    .title = "Eltako elec",
     .mvt = k_mvt_eltako, .decode = NULL,
 };
 
@@ -109,7 +109,7 @@ static const WmbusMVT k_mvt_gss[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_gransystems = {
-    .id = "gransystems", .title = "Gran-Systems elec",
+    .title = "Gran-Systems elec",
     .mvt = k_mvt_gss, .decode = NULL,
 };
 
@@ -119,7 +119,7 @@ static const WmbusMVT k_mvt_develco[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_develco = {
-    .id = "develco", .title = "Develco electricity",
+    .title = "Develco electricity",
     .mvt = k_mvt_develco, .decode = NULL,
 };
 
@@ -129,7 +129,7 @@ static const WmbusMVT k_mvt_ebeco500[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_ebeco500 = {
-    .id = "ebeco500", .title = "Ebeco 500 thermostat",
+    .title = "Ebeco 500 thermostat",
     .mvt = k_mvt_ebeco500, .decode = NULL,
 };
 
@@ -140,7 +140,7 @@ static const WmbusMVT k_mvt_sanxing[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_sanxing = {
-    .id = "sanxing", .title = "Sanxing electricity",
+    .title = "Sanxing electricity",
     .mvt = k_mvt_sanxing, .decode = NULL,
 };
 
@@ -150,7 +150,7 @@ static const WmbusMVT k_mvt_iometer[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_iometer = {
-    .id = "iometer", .title = "IOmeter elec reader",
+    .title = "IOmeter elec reader",
     .mvt = k_mvt_iometer, .decode = NULL,
 };
 
@@ -162,6 +162,6 @@ static const WmbusMVT k_mvt_xeeny[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_xeeny = {
-    .id = "xeeny", .title = "XEEny elec reader",
+    .title = "XEEny elec reader",
     .mvt = k_mvt_xeeny, .decode = NULL,
 };

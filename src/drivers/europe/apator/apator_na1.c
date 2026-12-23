@@ -40,6 +40,6 @@ static const WmbusMVT k_mvt[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_apator_na1 = {
-    .id = "apatorna1", .title = "Apator NA-1 water",
+    .title = "Apator NA-1 water",
     .mvt = k_mvt, .decode = decode_na1,
 };

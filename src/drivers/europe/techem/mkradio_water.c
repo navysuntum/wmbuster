@@ -26,7 +26,6 @@ static size_t decode_mk3(uint16_t m, uint8_t v, uint8_t med,
     return techem_decode_water(TECHEM_WATER_MKRADIO3, med, a, l, o, cap);
 }
 const WmbusDriver wmbus_drv_techem_mkradio3 = {
-    .id = "techem-mkradio3",
     .title = "Techem MK-Radio3 water",
     .mvt = k_mvt_mk3,
     .decode = decode_mk3,
@@ -49,7 +48,6 @@ static size_t decode_mk4(uint16_t m, uint8_t v, uint8_t med,
     return techem_decode_water(TECHEM_WATER_NO_DATES, med, a, l, o, cap);
 }
 const WmbusDriver wmbus_drv_techem_mkradio4 = {
-    .id = "techem-mkradio4",
     .title = "Techem MK-Radio4 water",
     .mvt = k_mvt_mk4,
     .decode = decode_mk4,
@@ -65,7 +63,6 @@ static const WmbusMVT k_mvt_mk4a[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_techem_mkradio4a = {
-    .id = "techem-mkradio4a",
     .title = "Techem MK-Radio4a water",
     .mvt = k_mvt_mk4a,
     .decode = NULL,

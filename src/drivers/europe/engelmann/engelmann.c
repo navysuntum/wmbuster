@@ -12,7 +12,7 @@ static const WmbusMVT k_mvt_sensostar[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_engelmann_sensostar = {
-    .id = "sensostar", .title = "Engelmann Sensostar",
+    .title = "Engelmann Sensostar",
     .mvt = k_mvt_sensostar, .decode = NULL,
 };
 
@@ -22,7 +22,7 @@ static const WmbusMVT k_mvt_faw[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_engelmann_faw = {
-    .id = "engelmann-faw", .title = "Engelmann Waterstar",
+    .title = "Engelmann Waterstar",
     .mvt = k_mvt_faw, .decode = NULL,
 };
 
@@ -33,7 +33,7 @@ static const WmbusMVT k_mvt_hcae2[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_engelmann_hcae2 = {
-    .id = "hcae2", .title = "Engelmann HCA-E2",
+    .title = "Engelmann HCA-E2",
     .mvt = k_mvt_hcae2, .decode = NULL,
 };
 
@@ -49,6 +49,6 @@ static const WmbusMVT k_mvt_waterstarm[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_waterstarm = {
-    .id = "waterstarm", .title = "DWZ Waterstar M",
+    .title = "DWZ Waterstar M",
     .mvt = k_mvt_waterstarm, .decode = NULL,
 };

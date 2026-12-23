@@ -141,7 +141,7 @@ static const WmbusMVT k_mvt_hydrus[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_diehl_hydrus = {
-    .id = "diehl-hydrus", .title = "Diehl Hydrus water",
+    .title = "Diehl Hydrus water",
     .mvt = k_mvt_hydrus, .decode = NULL, .notes = hydrus_notes,
     .status = hydrus_status,
 };
@@ -160,7 +160,7 @@ static const WmbusMVT k_mvt_sharky[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_diehl_sharky = {
-    .id = "diehl-sharky", .title = "Diehl Sharky heat",
+    .title = "Diehl Sharky heat",
     .mvt = k_mvt_sharky, .decode = NULL,
 };
 
@@ -170,7 +170,7 @@ static const WmbusMVT k_mvt_aerius[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_diehl_aerius = {
-    .id = "diehl-aerius", .title = "Diehl Aerius gas",
+    .title = "Diehl Aerius gas",
     .mvt = k_mvt_aerius, .decode = NULL,
 };
 
@@ -184,7 +184,7 @@ static const WmbusMVT k_mvt_diehl_water[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_diehl_water = {
-    .id = "diehl-water", .title = "Diehl water",
+    .title = "Diehl water",
     .mvt = k_mvt_diehl_water, .decode = NULL,
 };
 

@@ -57,7 +57,6 @@ static size_t decode_unknown_oms(uint16_t m, uint8_t v, uint8_t med,
 }
 static const WmbusMVT k_unknown_mvt[] = { { {0}, 0, 0 } };
 static const WmbusDriver k_unknown_driver = {
-    .id = "unknown-oms",
     .title = "OMS payload",
     .mvt = k_unknown_mvt,
     .decode = decode_unknown_oms,

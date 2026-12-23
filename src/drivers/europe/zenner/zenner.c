@@ -13,7 +13,7 @@ static const WmbusMVT k_mvt_minomess[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_zenner_minomess = {
-    .id = "minomess", .title = "Zenner Minomess water",
+    .title = "Zenner Minomess water",
     .mvt = k_mvt_minomess, .decode = NULL,
 };
 
@@ -24,7 +24,7 @@ static const WmbusMVT k_mvt_uiws[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_zenner_uiws = {
-    .id = "uiws", .title = "Zenner IUWS water",
+    .title = "Zenner IUWS water",
     .mvt = k_mvt_uiws, .decode = NULL,
 };
 
@@ -35,7 +35,7 @@ static const WmbusMVT k_mvt_c5isf[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_zenner_c5isf = {
-    .id = "c5isf", .title = "Zenner C5-ISF heat",
+    .title = "Zenner C5-ISF heat",
     .mvt = k_mvt_c5isf, .decode = NULL,
 };
 
@@ -49,6 +49,6 @@ static const WmbusMVT k_mvt_zenhca[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_zenner_hca = {
-    .id = "zenner-hca", .title = "Zenner HCA",
+    .title = "Zenner HCA",
     .mvt = k_mvt_zenhca, .decode = NULL,
 };

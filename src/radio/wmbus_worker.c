@@ -28,7 +28,7 @@ struct WmbusWorker {
     FuriThread*     thread;
     volatile bool   running;
     WmbusMode       mode;
-    bool            is_external;  /* set at thread start after radio probe */
+    const SubGhzDevice* ext;  /* external CC1101 in use; NULL = internal */
 
     WmbusSlicer     slicer;
 };
@@ -36,7 +36,7 @@ struct WmbusWorker {
 _Static_assert(WMBUS_SLICER_FRAME_MAX == WMBUS_MAX_FRAME, "slicer frame size");
 
 bool wmbus_worker_is_external(const WmbusWorker* w) {
-    return w ? w->is_external : false;
+    return w && w->ext;
 }
 
 static int32_t worker_thread(void* ctx);
@@ -60,6 +60,9 @@ void wmbus_worker_free(WmbusWorker* w) {
 void wmbus_worker_start(WmbusWorker* w, WmbusMode mode) {
     if(w->running) return;
     w->mode = mode;
+    /* Here and not in the thread: loading the plugin needs more stack than
+     * the worker has to spare. */
+    w->ext = wmbus_radio_open_external(w->app->settings.module);
     w->running = true;
     furi_thread_start(w->thread);
 }
@@ -68,6 +71,8 @@ void wmbus_worker_stop(WmbusWorker* w) {
     if(!w->running) return;
     w->running = false;
     furi_thread_join(w->thread);
+    wmbus_radio_close_external(w->ext);
+    w->ext = NULL;
 }
 
 bool wmbus_worker_is_running(const WmbusWorker* w) { return w->running; }
@@ -76,16 +81,10 @@ static int32_t worker_thread(void* ctx) {
     WmbusWorker* w = (WmbusWorker*)ctx;
     wmbus_slicer_init(&w->slicer, w->mode);
 
-    /* wmbus_radio_select handles Auto / Internal / External:
-     *   Auto     – probes external CC1101 via SPI, uses it when present.
-     *   Internal – always internal.
-     *   External – attempts external, falls back to internal if absent.
-     * The result tells us which radio is active for the rest of the
-     * session (RSSI reads, FIFO drains, teardown). */
-    const SubGhzDevice* dev =
-        wmbus_radio_select(NULL, w->app->settings.module);
-    bool is_external = dev && wmbus_radio_is_external(dev);
-    w->is_external = is_external;
+    /* Which radio is active until the thread ends (RSSI reads, FIFO
+     * drains, teardown); wmbus_worker_start picked it. */
+    const SubGhzDevice* dev = w->ext;
+    const bool is_external = dev != NULL;
 
     uint32_t f = w->app->settings.freq_hz;
     if(f < 868000000 || f > 869500000) f = wmbus_freq_for(w->mode);
@@ -99,7 +98,6 @@ static int32_t worker_thread(void* ctx) {
         subghz_devices_flush_rx(dev);
         subghz_devices_set_rx(dev);
     } else {
-        if(dev && !is_external) { wmbus_radio_release(dev); dev = NULL; }
         furi_hal_subghz_reset();
         furi_hal_subghz_load_custom_preset((uint8_t*)wmbus_preset_for(w->mode));
         furi_hal_subghz_set_frequency_and_path(f);
@@ -140,7 +138,6 @@ static int32_t worker_thread(void* ctx) {
     if(is_external) {
         subghz_devices_idle(dev);
         subghz_devices_sleep(dev);
-        wmbus_radio_release(dev);
     } else {
         furi_hal_subghz_idle();
         furi_hal_subghz_sleep();

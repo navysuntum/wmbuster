@@ -128,7 +128,8 @@ on the 868 MHz band using only the CC1101 — internal or external module.
 - **Remembered meters** — the meter list, with each meter's last reading,
   is saved to `/ext/apps_data/wmbuster/meters.csv` when you leave the app
   and comes back on the next launch, transmit interval included. Until a meter is heard again a
-  clock mark stands in place of its signal bars. **Clear meters** in the main menu asks for
+  clock mark stands in place of its signal bars. Meters that find no free memory
+  at launch are not listed but stay in the file for the next one. **Clear meters** in the main menu asks for
   confirmation, then empties the list and the file and says how many
   meters went; pins stay. It also stops the radio until you open Scan.
 - **CSV export** — **Export CSV** in the main menu writes the list to

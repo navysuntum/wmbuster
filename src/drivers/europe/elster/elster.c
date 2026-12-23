@@ -11,6 +11,6 @@ static const WmbusMVT k_mvt[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_elster = {
-    .id = "elster", .title = "Elster meter",
+    .title = "Elster meter",
     .mvt = k_mvt, .decode = NULL,
 };

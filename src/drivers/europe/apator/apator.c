@@ -24,7 +24,7 @@ static const WmbusMVT k_mvt_amiplus[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_apator_amiplus = {
-    .id = "amiplus", .title = "Apator amiplus elec",
+    .title = "Apator amiplus elec",
     .mvt = k_mvt_amiplus, .decode = NULL,
 };
 
@@ -35,7 +35,7 @@ static const WmbusMVT k_mvt_a162[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_apator_162 = {
-    .id = "apator162", .title = "Apator 162 water",
+    .title = "Apator 162 water",
     .mvt = k_mvt_a162, .decode = NULL,
 };
 
@@ -45,7 +45,7 @@ static const WmbusMVT k_mvt_a172[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_apator_172 = {
-    .id = "apator172", .title = "Apator 172 water",
+    .title = "Apator 172 water",
     .mvt = k_mvt_a172, .decode = NULL,
 };
 
@@ -56,7 +56,7 @@ static const WmbusMVT k_mvt_a08[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_apator_08 = {
-    .id = "apator08", .title = "Apator 08 gas",
+    .title = "Apator 08 gas",
     .mvt = k_mvt_a08, .decode = NULL,
 };
 
@@ -69,7 +69,7 @@ static const WmbusMVT k_mvt_na1_oms[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_apator_na1_oms = {
-    .id = "apator-na1-oms", .title = "Apator NA-1 water",
+    .title = "Apator NA-1 water",
     .mvt = k_mvt_na1_oms, .decode = NULL,
 };
 
@@ -79,7 +79,7 @@ static const WmbusMVT k_mvt_op041a[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_apator_op041a = {
-    .id = "apator-op041a", .title = "Apator OP-041A water",
+    .title = "Apator OP-041A water",
     .mvt = k_mvt_op041a, .decode = NULL,
 };
 
@@ -92,7 +92,7 @@ static const WmbusMVT k_mvt_elf[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_apator_elf = {
-    .id = "apator-elf", .title = "Apator ELF heat",
+    .title = "Apator ELF heat",
     .mvt = k_mvt_elf, .decode = NULL,
 };
 
@@ -214,7 +214,7 @@ static const WmbusMVT k_mvt_apator_hca[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_apator_hca = {
-    .id = "apator-hca", .title = "Apator HCA",
+    .title = "Apator HCA",
     .mvt = k_mvt_apator_hca, .decode = decode_apator_hca,
 };
 
@@ -298,7 +298,7 @@ static const WmbusMVT k_mvt_apator_eitn40[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_apator_eitn40 = {
-    .id = "apatoreitn40", .title = "Apator E-ITN 40",
+    .title = "Apator E-ITN 40",
     .mvt = k_mvt_apator_eitn40, .decode_ex = decode_apator_eitn40,
 };
 
@@ -309,7 +309,7 @@ static const WmbusMVT k_mvt_ultrimis[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_apator_ultrimis = {
-    .id = "ultrimis", .title = "Apator Ultrimis water",
+    .title = "Apator Ultrimis water",
     .mvt = k_mvt_ultrimis, .decode = NULL,
 };
 
@@ -320,6 +320,6 @@ static const WmbusMVT k_mvt_aquastream[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_apator_aquastream = {
-    .id = "aquastream", .title = "Apator Aquastream",
+    .title = "Apator Aquastream",
     .mvt = k_mvt_aquastream, .decode = NULL,
 };

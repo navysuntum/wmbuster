@@ -11,7 +11,7 @@ static const WmbusMVT k_mvt_iperl[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_sensus_iperl = {
-    .id = "sensus-iperl", .title = "Sensus iPERL water",
+    .title = "Sensus iPERL water",
     .mvt = k_mvt_iperl, .decode = NULL,
 };
 
@@ -21,7 +21,7 @@ static const WmbusMVT k_mvt_pollucom[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_sensus_pollucom = {
-    .id = "sensus-pollucom", .title = "Sensus PolluCom F heat",
+    .title = "Sensus PolluCom F heat",
     .mvt = k_mvt_pollucom, .decode = NULL,
 };
 
@@ -31,6 +31,6 @@ static const WmbusMVT k_mvt_spx[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_sensus_spx = {
-    .id = "sensus-spx", .title = "Sensus/Spanner water",
+    .title = "Sensus/Spanner water",
     .mvt = k_mvt_spx, .decode = NULL,
 };

@@ -141,11 +141,15 @@ void wmbus_favourites_load(Storage* storage, WmbusFavourites* f);
 bool wmbus_favourites_save(Storage* storage, const WmbusFavourites* f);
 
 /* meters.csv on the SD card (meters_file.c): the meter table kept across
- * launches. load adds the rows read (marked `restored`) to an empty table,
+ * launches. load adds the rows read (marked `restored`) to the empty table,
  * fewer when the heap is short (meter_table_load); a missing file adds
- * none. clear removes the file. */
-void wmbus_meters_load(Storage* storage, MeterTable* table, const WmbusFavourites* pins);
-bool wmbus_meters_save(Storage* storage, const MeterTable* table);
+ * none. save keeps the rows of the file that the table does not have
+ * (meters_merge.h). saved_only counts those rows for `table`. clear removes
+ * the file. All but clear use the table without the lock: call them while
+ * the worker is stopped, or saved_only with a table of your own. */
+void wmbus_meters_load(WmbusApp* app);
+bool wmbus_meters_save(WmbusApp* app);
+size_t wmbus_meters_saved_only(WmbusApp* app, const MeterTable* table);
 bool wmbus_meters_clear(Storage* storage);
 
 /* Write the meter table to WMBUS_APP_EXPORT_DIR/meters_<date>_<time>.csv

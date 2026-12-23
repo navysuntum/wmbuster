@@ -211,6 +211,6 @@ static const WmbusMVT k_mvt_mc21[] = {
 };
 
 const WmbusDriver wmbus_drv_kamstrup_multical21 = {
-    .id = "kam-multical21", .title = "Kamstrup MULTICAL 21",
+    .title = "Kamstrup MULTICAL 21",
     .mvt = k_mvt_mc21, .decode = NULL, .decode_ex = mc21_decode,
 };

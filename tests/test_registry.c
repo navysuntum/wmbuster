@@ -55,12 +55,12 @@ int main(void) {
         if(got != v->want && v->gap) {
             printf("gap  %s: %s,%02X,%02X -> %s, want %s (%s)\n",
                    v->name, code, link.version, link.medium,
-                   got->id, v->want->id, v->gap);
+                   got->title, v->want->title, v->gap);
             gaps++;
         } else if(got != v->want) {
-            printf("FAIL %s: %s,%02X,%02X -> %s (%s), want %s (%s)\n",
+            printf("FAIL %s: %s,%02X,%02X -> %s, want %s\n",
                    v->name, code, link.version, link.medium,
-                   got->id, got->title, v->want->id, v->want->title);
+                   got->title, v->want->title);
             fails++;
         } else if(v->gap) {
             printf("FAIL %s: known gap now passes, drop it from KNOWN_GAPS in "
@@ -76,7 +76,7 @@ int main(void) {
         bool found = false;
         for(size_t i = 0; i < n && !found; i++) found = k_registry_vectors[i].want == d;
         if(!found) {
-            printf("note: no vector for %s (%s)\n", d->id, d->title);
+            printf("note: no vector for %s\n", d->title);
             missing++;
         }
     }

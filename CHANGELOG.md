@@ -44,6 +44,16 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   in, about 9 KB more than in 1.14.0 stays free with an empty list and the
   same with 22 meters. When memory runs short, a new meter takes the place of
   the one heard longest ago, pinned meters last, before the list reaches 32.
+  Meters that find no memory at launch stay in `meters.csv` and come back on a
+  launch with room for them; **Clear meters** deletes and counts them too.
+- `meters.csv` is written to a copy first, so a failed save keeps the old list.
+- The driver of the external CC1101 (about 6 KB of memory) is loaded when Scan
+  starts the radio, not at launch, and only stays while the module is in use.
+  With Module set to Internal it is never loaded. If memory is too short for
+  it, the internal radio is used and Scan shows `INT`.
+- Scan names the radio in use (`INT` / `EXT`) at once, not after the first
+  telegram.
+- Internal driver names that were never shown are gone, which frees 1.9 KB of memory.
 - Main menu: Scan, Keys, Export CSV, Clear meters, About, without the app name
   above them. Settings open only with Left (`Config`) on Scan.
 - **Clear meters** moved from Settings to the main menu. It asks for

@@ -30,6 +30,7 @@ App(
         "src/app/favourites.c",
         "src/app/favourites_file.c",
         "src/app/meters_store.c",
+        "src/app/meters_merge.c",
         "src/app/meters_file.c",
         "src/app/meter_order.c",
         "src/protocol/wmbus_3of6.c",

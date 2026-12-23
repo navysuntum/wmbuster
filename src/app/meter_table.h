@@ -47,7 +47,8 @@ WmbusMeter* meter_table_insert(
 
 /* Add a row read from meters.csv. A full table ignores it. Without
  * `may_alloc` it replaces the loaded row heard longest ago (by last_rtc,
- * pinned last) if it ranks above that one, and is dropped otherwise. */
+ * pinned last) if it ranks above that one, and is left out otherwise.
+ * Rows left out stay in the file: see meters_merge.h. */
 void meter_table_load(
     MeterTable* t,
     const WmbusFavourites* pins,

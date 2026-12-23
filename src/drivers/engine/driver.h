@@ -108,10 +108,8 @@ typedef const char* (*WmbusStatusFn)(uint8_t version, uint8_t medium, uint8_t st
 /* One row per logical meter family. Drivers live in their own .c
  * files under `src/drivers/europe/<manufacturer>/`; they expose a
  * `const WmbusDriver` global that `engine/registry.c`
- * references via `extern`. Keep `id` short and stable — it shows
- * up in log lines and is the recommended PR title prefix. */
+ * references via `extern`. */
 typedef struct {
-    const char*       id;       /* short kebab-case id (e.g. "iperl")     */
     const char*       title;    /* user-visible (e.g. "Sensus iPERL water") */
     const WmbusMVT*   mvt;      /* null-terminated MVT list                 */
     WmbusDecodeFn     decode;   /* NULL → generic OMS walker + `title`     */

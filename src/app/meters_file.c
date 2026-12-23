@@ -3,6 +3,7 @@
 
 #include "wmbus_app_i.h"
 #include "meters_db.h"
+#include "meters_merge.h"
 #include "meters_store.h"
 
 #include <datetime/datetime.h>
@@ -11,79 +12,99 @@
 #include <string.h>
 
 /* One line at a time: the table is ~20 KB as text, too big to buffer.
- * The line buffer is allocated only while a file is read or written. */
+ * The buffers are allocated only while a file is read or written. */
 #define LINE_CAP WMBUS_METER_LINE_MAX
 
-void wmbus_meters_load(Storage* storage, MeterTable* table, const WmbusFavourites* pins) {
-    File* file = storage_file_alloc(storage);
+/* A save is written here and then takes the place of meters.csv, which
+ * holds rows the table may not have (meters_merge.h). */
+#define METERS_TMP_FILE WMBUS_APP_METERS_FILE ".tmp"
+
+static size_t file_read(void* ctx, void* buf, size_t n) {
+    return storage_file_read(ctx, buf, n);
+}
+
+static bool file_rewind(void* ctx) {
+    return storage_file_seek(ctx, 0, true);
+}
+
+static bool file_write(void* ctx, const void* buf, size_t n) {
+    return storage_file_write(ctx, buf, n) == n;
+}
+
+void wmbus_meters_load(WmbusApp* app) {
+    /* The last save was cut short after it removed the old file. */
+    if(!storage_file_exists(app->storage, WMBUS_APP_METERS_FILE) &&
+       storage_file_exists(app->storage, METERS_TMP_FILE))
+        storage_common_rename(app->storage, METERS_TMP_FILE, WMBUS_APP_METERS_FILE);
+
+    File* file = storage_file_alloc(app->storage);
     if(!storage_file_open(file, WMBUS_APP_METERS_FILE, FSAM_READ, FSOM_OPEN_EXISTING)) {
         storage_file_free(file); /* no file yet: start with an empty list */
         return;
     }
-    char* line = malloc(LINE_CAP);
+    WmbusMetersReader* reader = malloc(sizeof(*reader));
     /* A line is parsed here first: whether it gets a row depends on the heap. */
     WmbusMeter* parsed = malloc(sizeof(*parsed));
-    size_t len = 0;
-    bool eof = false, skipping = false;
-    unsigned version = 1; /* until a header says otherwise */
-    while(table->count < WMBUS_MAX_METERS) {
-        if(!eof && len < LINE_CAP) {
-            size_t got = storage_file_read(file, line + len, LINE_CAP - len);
-            if(got == 0) eof = true;
-            len += got;
-        }
-        if(len == 0) break;
-        char* nl = memchr(line, '\n', len);
-        size_t line_len;
-        if(nl) {
-            line_len = (size_t)(nl - line);
-        } else if(eof) {
-            line_len = len;
-        } else {
-            /* Longer than any line we write: drop it up to its newline. */
-            len = 0;
-            skipping = true;
-            continue;
-        }
-        if(!skipping && line_len > 0 && line[0] == '#') {
-            version = wmbus_meters_header_version(line, line_len);
-        } else if(!skipping && line_len > 0 &&
-                  wmbus_meter_parse(line, line_len, version, parsed)) {
-            meter_table_load(table, pins, meters_db_may_alloc(), parsed);
-        }
-        skipping = false;
-        size_t used = nl ? line_len + 1 : line_len;
-        memmove(line, line + used, len - used);
-        len -= used;
-    }
+    wmbus_meters_reader_init(reader, file_read, file);
+    while(app->meters.count < WMBUS_MAX_METERS && wmbus_meters_reader_next(reader, parsed))
+        meter_table_load(&app->meters, &app->favourites, meters_db_may_alloc(app), parsed);
     free(parsed);
-    free(line);
+    free(reader);
     storage_file_close(file);
     storage_file_free(file);
 }
 
-bool wmbus_meters_save(Storage* storage, const MeterTable* table) {
-    storage_simply_mkdir(storage, WMBUS_APP_DATA_DIR);
-    File* file = storage_file_alloc(storage);
-    bool ok = storage_file_open(file, WMBUS_APP_METERS_FILE, FSAM_WRITE, FSOM_CREATE_ALWAYS);
+bool wmbus_meters_save(WmbusApp* app) {
+    storage_simply_mkdir(app->storage, WMBUS_APP_DATA_DIR);
+    File* in = storage_file_alloc(app->storage);
+    File* out = storage_file_alloc(app->storage);
+    const WmbusMetersOld old = {.read = file_read, .rewind = file_rewind, .ctx = in};
+    bool have_old =
+        storage_file_open(in, WMBUS_APP_METERS_FILE, FSAM_READ, FSOM_OPEN_EXISTING);
+    /* A file that is there but can't be read is left alone. */
+    bool ok = have_old || storage_file_get_error(in) == FSE_NOT_EXIST;
+    ok = ok && storage_file_open(out, METERS_TMP_FILE, FSAM_WRITE, FSOM_CREATE_ALWAYS);
     if(ok) {
-        char* line = malloc(LINE_CAP);
-        size_t hl = strlen(WMBUS_METERS_HEADER);
-        ok = storage_file_write(file, WMBUS_METERS_HEADER, hl) == hl;
-        for(size_t i = 0; ok && i < table->count; i++) {
-            size_t n = wmbus_meter_format(table->rows[i], line, LINE_CAP);
-            if(n) ok = storage_file_write(file, line, n) == n;
-        }
-        free(line);
+        ok = wmbus_meters_merge(
+            have_old ? &old : NULL, &app->meters, &app->favourites, file_write, out);
+        /* A read error looks like the end of the file. */
+        if(have_old && storage_file_get_error(in) != FSE_OK) ok = false;
+        if(!storage_file_close(out)) ok = false;
+    }
+    if(have_old) storage_file_close(in);
+    storage_file_free(out);
+    storage_file_free(in);
+
+    if(!ok) {
+        storage_common_remove(app->storage, METERS_TMP_FILE);
+        return false;
+    }
+    if(storage_common_rename(app->storage, METERS_TMP_FILE, WMBUS_APP_METERS_FILE) == FSE_OK)
+        return true;
+    /* The firmware renames by copying, so meters.csv may be cut short now.
+     * The next load takes the complete copy instead. */
+    if(storage_file_exists(app->storage, METERS_TMP_FILE))
+        storage_common_remove(app->storage, WMBUS_APP_METERS_FILE);
+    return false;
+}
+
+size_t wmbus_meters_saved_only(WmbusApp* app, const MeterTable* table) {
+    File* file = storage_file_alloc(app->storage);
+    size_t n = 0;
+    if(storage_file_open(file, WMBUS_APP_METERS_FILE, FSAM_READ, FSOM_OPEN_EXISTING)) {
+        const WmbusMetersOld old = {.read = file_read, .rewind = file_rewind, .ctx = file};
+        n = wmbus_meters_left_out(&old, table, &app->favourites);
         storage_file_close(file);
     }
     storage_file_free(file);
-    return ok;
+    return n;
 }
 
 bool wmbus_meters_clear(Storage* storage) {
+    /* The copy first: alone, it would be taken for the list on the next load. */
+    FS_Error tmp = storage_common_remove(storage, METERS_TMP_FILE);
     FS_Error e = storage_common_remove(storage, WMBUS_APP_METERS_FILE);
-    return e == FSE_OK || e == FSE_NOT_EXIST;
+    return (tmp == FSE_OK || tmp == FSE_NOT_EXIST) && (e == FSE_OK || e == FSE_NOT_EXIST);
 }
 
 int wmbus_meters_export(WmbusApp* app, char* name, size_t name_cap) {

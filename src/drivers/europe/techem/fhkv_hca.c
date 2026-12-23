@@ -36,7 +36,6 @@ static size_t decode(const WmbusDecodeCtx* ctx, char* o, size_t cap) {
 }
 
 const WmbusDriver wmbus_drv_techem_fhkv = {
-    .id = "techem-fhkv",
     .title = "Techem FHKV HCA",
     .mvt = k_mvt,
     .decode_ex = decode,

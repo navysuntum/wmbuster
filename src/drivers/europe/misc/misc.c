@@ -13,7 +13,7 @@ static const WmbusMVT k_mvt_aventies[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_aventies = {
-    .id = "aventies", .title = "Aventies meter",
+    .title = "Aventies meter",
     .mvt = k_mvt_aventies, .decode = NULL,
 };
 
@@ -24,7 +24,7 @@ static const WmbusMVT k_mvt_unismart[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_unismart = {
-    .id = "unismart", .title = "Amrest Unismart gas",
+    .title = "Amrest Unismart gas",
     .mvt = k_mvt_unismart, .decode = NULL,
 };
 
@@ -37,7 +37,7 @@ static const WmbusMVT k_mvt_eurisii[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_eurisii = {
-    .id = "eurisii", .title = "Innotas Eurisii HCA",
+    .title = "Innotas Eurisii HCA",
     .mvt = k_mvt_eurisii, .decode = NULL,
 };
 
@@ -49,7 +49,7 @@ static const WmbusMVT k_mvt_gwf[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_gwf = {
-    .id = "gwf", .title = "GWF meter",
+    .title = "GWF meter",
     .mvt = k_mvt_gwf, .decode = NULL,
 };
 
@@ -61,7 +61,7 @@ static const WmbusMVT k_mvt_elr[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_elr = {
-    .id = "elr", .title = "ELR meter",
+    .title = "ELR meter",
     .mvt = k_mvt_elr, .decode = NULL,
 };
 
@@ -72,7 +72,7 @@ static const WmbusMVT k_mvt_werhle[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_werhle = {
-    .id = "werhle", .title = "Werhle MOD-WM",
+    .title = "Werhle MOD-WM",
     .mvt = k_mvt_werhle, .decode = NULL,
 };
 
@@ -83,7 +83,7 @@ static const WmbusMVT k_mvt_wtt[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_watertech = {
-    .id = "watertech", .title = "Watertech water",
+    .title = "Watertech water",
     .mvt = k_mvt_wtt, .decode = NULL,
 };
 
@@ -95,7 +95,7 @@ static const WmbusMVT k_mvt_weh[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_weh = {
-    .id = "weh07", .title = "WEH 07 water",
+    .title = "WEH 07 water",
     .mvt = k_mvt_weh, .decode = NULL,
 };
 
@@ -109,7 +109,7 @@ static const WmbusMVT k_mvt_axis[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_axis = {
-    .id = "axis-q400", .title = "UAB Axis water/heat",
+    .title = "UAB Axis water/heat",
     .mvt = k_mvt_axis, .decode = NULL,
 };
 
@@ -120,7 +120,7 @@ static const WmbusMVT k_mvt_vip[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_vipa_kaden = {
-    .id = "kaden", .title = "VIPA Kaden HCA",
+    .title = "VIPA Kaden HCA",
     .mvt = k_mvt_vip, .decode = NULL,
 };
 
@@ -131,7 +131,7 @@ static const WmbusMVT k_mvt_rel[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_relay = {
-    .id = "relay", .title = "Relay gateway",
+    .title = "Relay gateway",
     .mvt = k_mvt_rel, .decode = NULL,
 };
 
@@ -142,7 +142,7 @@ static const WmbusMVT k_mvt_ecm[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_picoflux = {
-    .id = "picoflux", .title = "Ecomess Picoflux",
+    .title = "Ecomess Picoflux",
     .mvt = k_mvt_ecm, .decode = NULL,
 };
 
@@ -153,7 +153,7 @@ static const WmbusMVT k_mvt_fio[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_fiotech = {
-    .id = "fiotech", .title = "Fiotech water",
+    .title = "Fiotech water",
     .mvt = k_mvt_fio, .decode = NULL,
 };
 
@@ -164,7 +164,7 @@ static const WmbusMVT k_mvt_sap[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_sappel = {
-    .id = "sappel", .title = "Sappel water",
+    .title = "Sappel water",
     .mvt = k_mvt_sap, .decode = NULL,
 };
 
@@ -175,7 +175,7 @@ static const WmbusMVT k_mvt_hyd[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_hydrometer = {
-    .id = "hydrometer", .title = "Hydrometer meter",
+    .title = "Hydrometer meter",
     .mvt = k_mvt_hyd, .decode = NULL,
 };
 
@@ -189,7 +189,7 @@ static const WmbusMVT k_mvt_brunatawm[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_brunatawm = {
-    .id = "brunatawm", .title = "Brunata water",
+    .title = "Brunata water",
     .mvt = k_mvt_brunatawm, .decode = NULL,
 };
 
@@ -203,7 +203,7 @@ static const WmbusMVT k_mvt_padpulsm2[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_padpulsm2 = {
-    .id = "padpulsm2", .title = "Relay PadPuls M2",
+    .title = "Relay PadPuls M2",
     .mvt = k_mvt_padpulsm2, .decode = NULL,
 };
 
@@ -216,7 +216,7 @@ static const WmbusMVT k_mvt_kadenwater[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_kadenwater = {
-    .id = "kadenwater", .title = "Kaden water",
+    .title = "Kaden water",
     .mvt = k_mvt_kadenwater, .decode = NULL,
 };
 
@@ -229,7 +229,7 @@ static const WmbusMVT k_mvt_kayonwater[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_kayonwater = {
-    .id = "kayonwater", .title = "Kayon water",
+    .title = "Kayon water",
     .mvt = k_mvt_kayonwater, .decode = NULL,
 };
 
@@ -241,7 +241,7 @@ static const WmbusMVT k_mvt_ornwater[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_ornwater = {
-    .id = "ornwater", .title = "Orno water",
+    .title = "Orno water",
     .mvt = k_mvt_ornwater, .decode = NULL,
 };
 
@@ -251,7 +251,7 @@ static const WmbusMVT k_mvt_actislink[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_actislink = {
-    .id = "actislink", .title = "Actis Link water",
+    .title = "Actis Link water",
     .mvt = k_mvt_actislink, .decode = NULL,
 };
 
@@ -261,7 +261,7 @@ static const WmbusMVT k_mvt_baylanheat[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_baylanheat = {
-    .id = "baylanheat", .title = "Baylan heat",
+    .title = "Baylan heat",
     .mvt = k_mvt_baylanheat, .decode = NULL,
 };
 
@@ -271,7 +271,7 @@ static const WmbusMVT k_mvt_janzeregister[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_janzeregister = {
-    .id = "janzeregister", .title = "Janz eRegister water",
+    .title = "Janz eRegister water",
     .mvt = k_mvt_janzeregister, .decode = NULL,
 };
 
@@ -283,7 +283,7 @@ static const WmbusMVT k_mvt_joyh100[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_joyh100 = {
-    .id = "joyh100", .title = "Joy H100 HCA",
+    .title = "Joy H100 HCA",
     .mvt = k_mvt_joyh100, .decode = NULL,
 };
 
@@ -295,7 +295,7 @@ static const WmbusMVT k_mvt_metrona_hca[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_metrona_hca = {
-    .id = "metrona-hca", .title = "Metrona HCA",
+    .title = "Metrona HCA",
     .mvt = k_mvt_metrona_hca, .decode = NULL,
 };
 
@@ -305,7 +305,7 @@ static const WmbusMVT k_mvt_trinnityheat[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_trinnityheat = {
-    .id = "trinnityheat", .title = "Deltamess Trinnity",
+    .title = "Deltamess Trinnity",
     .mvt = k_mvt_trinnityheat, .decode = NULL,
 };
 
@@ -317,6 +317,6 @@ static const WmbusMVT k_mvt_pipersberg[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_pipersberggas = {
-    .id = "pipersberggas", .title = "Pipersberg gas",
+    .title = "Pipersberg gas",
     .mvt = k_mvt_pipersberg, .decode = NULL,
 };

@@ -26,7 +26,6 @@ static size_t decode(uint16_t m, uint8_t v, uint8_t med,
 }
 
 const WmbusDriver wmbus_drv_techem_compact5 = {
-    .id = "techem-compact5",
     .title = "Techem compact5 heat",
     .mvt = k_mvt,
     .decode = decode,

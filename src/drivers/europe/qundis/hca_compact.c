@@ -31,7 +31,6 @@ static const WmbusMVT k_mvt_qds[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_qundis_hca = {
-    .id = "qundis-hca",
     .title = "Qundis HCA",
     .mvt = k_mvt_qds,
     .decode_ex = decode_qds,
@@ -43,7 +42,6 @@ static const WmbusMVT k_mvt_ist[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_ista_hca = {
-    .id = "ista-hca",
     .title = "ista doprimo HCA",
     .mvt = k_mvt_ist,
     .decode = NULL,
@@ -56,7 +54,6 @@ static const WmbusMVT k_mvt_ist_heat[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_ista_heat = {
-    .id = "ista-heat",
     .title = "ista heat meter",
     .mvt = k_mvt_ist_heat,
     .decode = NULL,
@@ -68,7 +65,6 @@ static const WmbusMVT k_mvt_bra[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_brunata_hca = {
-    .id = "brunata-hca",
     .title = "Brunata Futura+ HCA",
     .mvt = k_mvt_bra,
     .decode = NULL,

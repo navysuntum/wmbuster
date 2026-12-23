@@ -136,6 +136,18 @@ METERS_STORE_SRC = test_meters_store.c \
 test_meters_store: $(METERS_STORE_SRC)
 	$(CC) $(CFLAGS) $(METERS_STORE_SRC) -o $@
 
+METERS_MERGE_SRC = test_meters_merge.c \
+                   ../src/app/meters_merge.c \
+                   ../src/app/meters_store.c \
+                   ../src/app/meter_table.c \
+                   ../src/app/favourites.c \
+                   ../src/app/text_rows.c \
+                   ../src/protocol/wmbus_manuf.c \
+                   ../src/protocol/wmbus_medium.c
+
+test_meters_merge: $(METERS_MERGE_SRC)
+	$(CC) $(CFLAGS) $(METERS_MERGE_SRC) -o $@
+
 METER_KINDS_SRC = test_meter_kinds.c \
                   ../src/app/meter_kinds.c \
                   ../src/app/meter_interval.c \
@@ -269,7 +281,7 @@ QUNDIS_SRC = test_qundis.c \
 test_qundis: $(QUNDIS_SRC)
 	$(CC) $(CFLAGS) $(QUNDIS_SRC) -o $@
 
-check: test_meter_table test_qundis test_telegram test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer test_presets test_log_buf
+check: test_meter_table test_qundis test_telegram test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meters_merge test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer test_presets test_log_buf
 	./test_link
 	./test_izar
 	./test_apator_hca
@@ -282,6 +294,7 @@ check: test_meter_table test_qundis test_telegram test_crc test_link test_izar t
 	./test_settings
 	./test_favourites
 	./test_meters_store
+	./test_meters_merge
 	./test_meter_kinds
 	./test_value_short
 	./test_meter_interval
@@ -298,6 +311,6 @@ check: test_meter_table test_qundis test_telegram test_crc test_link test_izar t
 	./test_qundis
 
 clean:
-	rm -f test_meter_table test_qundis test_telegram test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer test_presets test_log_buf
+	rm -f test_meter_table test_qundis test_telegram test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meters_merge test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer test_presets test_log_buf
 
 .PHONY: check clean

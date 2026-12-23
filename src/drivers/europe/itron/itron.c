@@ -15,7 +15,7 @@ static const WmbusMVT k_mvt_itron[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_itron_water = {
-    .id = "itron-water", .title = "Itron BM+M water",
+    .title = "Itron BM+M water",
     .mvt = k_mvt_itron, .decode = NULL,
 };
 
@@ -26,7 +26,7 @@ static const WmbusMVT k_mvt_itron_heat[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_itron_heat = {
-    .id = "itron-heat", .title = "Itron heat",
+    .title = "Itron heat",
     .mvt = k_mvt_itron_heat, .decode = NULL,
 };
 
@@ -35,7 +35,7 @@ static const WmbusMVT k_mvt_itron_gas[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_itron_gas = {
-    .id = "itron-gas", .title = "Itron gas",
+    .title = "Itron gas",
     .mvt = k_mvt_itron_gas, .decode = NULL,
 };
 
@@ -45,6 +45,6 @@ static const WmbusMVT k_mvt_itron_hca[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_itron_hca = {
-    .id = "itron-hca", .title = "Itron eHCA",
+    .title = "Itron eHCA",
     .mvt = k_mvt_itron_hca, .decode = NULL,
 };

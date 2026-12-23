@@ -163,9 +163,10 @@ void wmbus_view_meters_enter(void* ctx) {
     WmbusApp* app = ctx;
     scan_canvas_set_tap_callback(app->scan_canvas, on_pick, app);
     scan_canvas_set_button_callback(app->scan_canvas, on_button, app);
+    /* First, as it picks the radio the header names. */
+    wmbus_scanning_start(app);
     rebuild(app);
     view_dispatcher_switch_to_view(app->view_dispatcher, WmbusViewScan);
-    wmbus_scanning_start(app);
     app->on_meters_view = true;
     app->last_shown_seq = app->telegram_seq;
 }

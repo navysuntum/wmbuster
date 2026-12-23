@@ -22,7 +22,6 @@
 #include <furi_hal_light.h>
 #include <furi_hal_rtc.h>
 #include <furi_hal_resources.h>
-#include <lib/subghz/devices/devices.h>
 
 #include "../protocol/wmbus_link.h"
 #include "../protocol/wmbus_app_layer.h"
@@ -176,14 +175,16 @@ static void clear_dialog_free(WmbusApp* app) {
     app->clear_dialog = NULL;
 }
 
-/* Drop every meter from the table and meters.csv. Pins (favourites.csv)
+/* Drop every meter from the table and meters.csv, also those that are only
+ * in the file because the heap was short. Pins (favourites.csv)
  * stay, so a pinned meter is pinned again when it is next heard. */
 static void clear_meters(WmbusApp* app) {
     /* The radio may still run from Scan and would refill the list at once;
      * Scan starts it again. */
     wmbus_scanning_stop(app);
+    size_t saved_only = wmbus_meters_saved_only(app, &app->meters);
     furi_mutex_acquire(app->lock, FuriWaitForever);
-    size_t count = app->meters.count;
+    size_t count = app->meters.count + saved_only;
     meter_table_clear(&app->meters);
     app->selected = -1;
     furi_mutex_release(app->lock);
@@ -204,7 +205,8 @@ static void clear_enter(void* ctx) {
     furi_mutex_acquire(app->lock, FuriWaitForever);
     size_t count = app->meters.count;
     furi_mutex_release(app->lock);
-    if(count == 0) {
+    static const MeterTable k_empty = {0};
+    if(count == 0 && wmbus_meters_saved_only(app, &k_empty) == 0) {
         /* Nothing is deleted here: a meter heard since the count was read
          * must not go without the question. */
         s_popup_text[0] = 0;
@@ -338,8 +340,6 @@ WmbusApp* wmbus_app_alloc(void) {
     wmbus_settings_defaults(&app->settings);
     app->selected = -1;
 
-    subghz_devices_init();
-
     app->lock = furi_mutex_alloc(FuriMutexTypeNormal);
 
     app->gui = furi_record_open(RECORD_GUI);
@@ -381,7 +381,7 @@ WmbusApp* wmbus_app_alloc(void) {
     app->worker = wmbus_worker_alloc(app);
     /* Last, so the free heap that limits the rows loaded already has the
      * views and the worker taken out. */
-    wmbus_meters_load(app->storage, &app->meters, &app->favourites);
+    wmbus_meters_load(app);
     return app;
 }
 
@@ -393,7 +393,7 @@ void wmbus_app_free(WmbusApp* app) {
     wmbus_worker_free(app->worker);
     wmbus_log_free();
     /* The worker is gone, so the table is ours without the lock. */
-    wmbus_meters_save(app->storage, &app->meters);
+    wmbus_meters_save(app);
     meter_table_clear(&app->meters);
     meters_db_enc_text_free(app);
 
@@ -420,8 +420,6 @@ void wmbus_app_free(WmbusApp* app) {
     view_dispatcher_free(app->view_dispatcher);
 
     if(app->key_store) key_store_free(app->key_store);
-
-    subghz_devices_deinit();
 
     furi_record_close(RECORD_NOTIFICATION);
     furi_record_close(RECORD_STORAGE);

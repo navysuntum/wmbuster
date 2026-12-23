@@ -9,7 +9,7 @@ static const WmbusMVT k_mvt_868[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_sontex_868 = {
-    .id = "sontex-868", .title = "Sontex 868 HCA",
+    .title = "Sontex 868 HCA",
     .mvt = k_mvt_868, .decode = NULL,
 };
 
@@ -19,7 +19,7 @@ static const WmbusMVT k_mvt_supercal[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_sontex_supercal = {
-    .id = "sontex-supercal", .title = "Sontex Supercal heat",
+    .title = "Sontex Supercal heat",
     .mvt = k_mvt_supercal, .decode = NULL,
 };
 
@@ -29,7 +29,7 @@ static const WmbusMVT k_mvt_supercom[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_sontex_supercom = {
-    .id = "sontex-supercom", .title = "Sontex Supercom 587",
+    .title = "Sontex Supercom 587",
     .mvt = k_mvt_supercom, .decode = NULL,
 };
 
@@ -40,6 +40,6 @@ static const WmbusMVT k_mvt_sontexwater[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_sontex_water = {
-    .id = "sontexwater", .title = "Sontex warm water",
+    .title = "Sontex warm water",
     .mvt = k_mvt_sontexwater, .decode = NULL,
 };

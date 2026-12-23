@@ -224,6 +224,47 @@ bool wmbus_meter_parse(const char* line, size_t len, unsigned version, WmbusMete
     return true;
 }
 
+void wmbus_meters_reader_init(WmbusMetersReader* r, WmbusMetersReadFn read, void* ctx) {
+    memset(r, 0, sizeof(*r));
+    r->read = read;
+    r->ctx = ctx;
+    r->version = 1;
+}
+
+bool wmbus_meters_reader_next(WmbusMetersReader* r, WmbusMeter* out) {
+    for(;;) {
+        if(!r->eof && r->len < sizeof(r->line)) {
+            size_t got = r->read(r->ctx, r->line + r->len, sizeof(r->line) - r->len);
+            if(got == 0) r->eof = true;
+            r->len += got;
+        }
+        if(r->len == 0) return false;
+        char* nl = memchr(r->line, '\n', r->len);
+        if(!nl && !r->eof) {
+            /* A short read, or a line longer than any we write: drop that
+             * one up to its newline. */
+            if(r->len == sizeof(r->line)) {
+                r->len = 0;
+                r->skipping = true;
+            }
+            continue;
+        }
+        size_t line_len = nl ? (size_t)(nl - r->line) : r->len;
+        bool row = false;
+        if(!r->skipping && line_len > 0) {
+            if(r->line[0] == '#')
+                r->version = wmbus_meters_header_version(r->line, line_len);
+            else
+                row = wmbus_meter_parse(r->line, line_len, r->version, out);
+        }
+        r->skipping = false;
+        size_t used = nl ? line_len + 1 : line_len;
+        memmove(r->line, r->line + used, r->len - used);
+        r->len -= used;
+        if(row) return true;
+    }
+}
+
 uint32_t wmbus_meter_interval(const WmbusMeter* m) {
     uint32_t s = m->interval_s[m->encrypted ? MeterKindEncrypted : MeterKindClear];
     return s ? s : m->interval_s[m->encrypted ? MeterKindClear : MeterKindEncrypted];

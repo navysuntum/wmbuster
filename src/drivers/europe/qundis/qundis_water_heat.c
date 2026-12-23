@@ -37,7 +37,7 @@ static const WmbusMVT k_mvt_water[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_qundis_water = {
-    .id = "qwaterv2", .title = "Qundis Q-Water",
+    .title = "Qundis Q-Water",
     .mvt = k_mvt_water, .decode_ex = decode_water,
 };
 
@@ -53,7 +53,7 @@ static const WmbusMVT k_mvt_heat[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_qundis_heat = {
-    .id = "qheatv2", .title = "Qundis Q-Heat",
+    .title = "Qundis Q-Heat",
     .mvt = k_mvt_heat, .decode_ex = decode_heat,
 };
 
@@ -66,6 +66,6 @@ static const WmbusMVT k_mvt_smoke[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_qundis_smoke = {
-    .id = "qsmoke", .title = "Qundis Q-Smoke",
+    .title = "Qundis Q-Smoke",
     .mvt = k_mvt_smoke, .decode = NULL,
 };

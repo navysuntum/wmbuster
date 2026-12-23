@@ -41,7 +41,6 @@ static size_t decode(const WmbusDecodeCtx* ctx, char* o, size_t cap) {
 }
 
 const WmbusDriver wmbus_drv_techem_vario = {
-    .id = "techem-vario",
     .title = k_title,
     .mvt = k_mvt,
     .decode_ex = decode,

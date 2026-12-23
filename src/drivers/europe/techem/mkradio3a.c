@@ -61,6 +61,6 @@ static const WmbusMVT k_mvt[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_techem_mkradio3a = {
-    .id = "mkradio3a", .title = "Techem MK-Radio 3a",
+    .title = "Techem MK-Radio 3a",
     .mvt = k_mvt, .decode = decode_mk3a,
 };

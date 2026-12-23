@@ -15,7 +15,7 @@ static const WmbusMVT k_mvt_ultraheat[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_lg_ultraheat = {
-    .id = "ultraheat", .title = "Landis+Gyr Ultraheat",
+    .title = "Landis+Gyr Ultraheat",
     .mvt = k_mvt_ultraheat, .decode = NULL,
 };
 
@@ -32,7 +32,7 @@ static const WmbusMVT k_mvt_lse[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_lse_water = {
-    .id = "lse-water", .title = "Landis+Staefa water",
+    .title = "Landis+Staefa water",
     .mvt = k_mvt_lse, .decode = NULL,
 };
 
@@ -50,7 +50,7 @@ static const WmbusMVT k_mvt_qheat5[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_qheat5 = {
-    .id = "qheat5", .title = "Qundis Q-Heat 5",
+    .title = "Qundis Q-Heat 5",
     .mvt = k_mvt_qheat5, .decode = NULL,
 };
 
@@ -61,6 +61,6 @@ static const WmbusMVT k_mvt_lg_fallback[] = {
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_lg_fallback = {
-    .id = "landis-gyr", .title = "Landis+Gyr meter",
+    .title = "Landis+Gyr meter",
     .mvt = k_mvt_lg_fallback, .decode = NULL,
 };

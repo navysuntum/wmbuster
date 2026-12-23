@@ -71,8 +71,7 @@ static const WmbusMVT k_mvt[] = {
 };
 
 const WmbusDriver wmbus_drv_sensus_iperl = {
-    .id     = "sensus-iperl",    /* short kebab-case id, used in logs */
-    .title  = "Sensus iPERL water",
+    .title  = "Sensus iPERL water", /* shown on screen and in the SD log */
     .mvt    = k_mvt,
     .decode = NULL,              /* NULL → generic OMS DIF/VIF walker */
 };
