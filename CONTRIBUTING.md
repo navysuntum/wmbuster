@@ -41,7 +41,7 @@ A typical driver is one C file of 25–50 lines.
 Each driver matches on the link-header triple: manufacturer code (3 letters),
 version byte and medium byte.
 
-- **From your meter:** enable **Settings → Log to SD** (it starts Off on
+- **From your meter:** enable **Scan → Config → Log to SD** (it starts Off on
   every launch), wait for a frame, and
   open `/ext/apps_data/wmbuster/log/session_YYYY-MM-DD_HH-MM-SS.log`
   (`session_noclock_<tick>.log` when the Flipper clock is not set). Every telegram is a

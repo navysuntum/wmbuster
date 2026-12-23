@@ -75,18 +75,6 @@ static void on_tick_event(void* ctx) {
     else                    wmbus_view_detail_refresh(app);
 }
 
-/* ------------- Start (root menu) scene ------------- */
-enum { StartIdxScan = 0, StartIdxSettings, StartIdxKeys, StartIdxExport, StartIdxAbout };
-
-static void start_pick(void* ctx, uint32_t idx) {
-    WmbusApp* app = ctx;
-    if(idx == StartIdxScan)          scene_manager_next_scene(app->scene_manager, WmbusSceneMeters);
-    else if(idx == StartIdxSettings) scene_manager_next_scene(app->scene_manager, WmbusSceneSettings);
-    else if(idx == StartIdxKeys)     scene_manager_next_scene(app->scene_manager, WmbusSceneKeys);
-    else if(idx == StartIdxExport)   scene_manager_next_scene(app->scene_manager, WmbusSceneExport);
-    else if(idx == StartIdxAbout)    scene_manager_next_scene(app->scene_manager, WmbusSceneAbout);
-}
-
 /* ------------- About scene ------------- */
 static void about_enter(void* ctx) {
     WmbusApp* app = ctx;
@@ -95,20 +83,37 @@ static void about_enter(void* ctx) {
 static bool about_event(void* ctx, SceneManagerEvent e) { (void)ctx; (void)e; return false; }
 static void about_exit(void* ctx) { (void)ctx; }
 
-/* ------------- Export scene ------------- *
- * Writes the meter table to export/meters_<date>_<time>.csv and says how
- * it went in a popup that closes itself after 2 s (or on Back). */
-#define EXPORT_EVENT_DONE 1
+/* ------------- Result popup (Export, Clear meters) ------------- *
+ * Closes itself after 2 s, or on Back. */
+enum { MenuEventPopupDone = 1, MenuEventClear, MenuEventCancel };
 
-static void export_popup_done(void* ctx) {
+/* The popup keeps the pointer, so its text has to outlive the call. */
+static char s_popup_text[96];
+
+static void result_popup_done(void* ctx) {
     WmbusApp* app = ctx;
-    view_dispatcher_send_custom_event(app->view_dispatcher, EXPORT_EVENT_DONE);
+    view_dispatcher_send_custom_event(app->view_dispatcher, MenuEventPopupDone);
 }
 
+/* Title over s_popup_text, or the title alone when that is empty. */
+static void result_popup_show(WmbusApp* app, const char* title) {
+    bool has_text = s_popup_text[0] != 0;
+    popup_reset(app->popup);
+    popup_set_header(app->popup, title, 64, has_text ? 12 : 32, AlignCenter, AlignCenter);
+    if(has_text) popup_set_text(app->popup, s_popup_text, 64, 38, AlignCenter, AlignCenter);
+    popup_set_context(app->popup, app);
+    popup_set_callback(app->popup, result_popup_done);
+    popup_set_timeout(app->popup, 2000);
+    popup_enable_timeout(app->popup);
+    view_dispatcher_switch_to_view(app->view_dispatcher, WmbusViewPopup);
+}
+
+/* ------------- Export scene ------------- *
+ * Writes the meter table to export/meters_<date>_<time>.csv and says how
+ * it went. */
 static void export_enter(void* ctx) {
     WmbusApp* app = ctx;
     static char name[40];
-    static char text[96];
     furi_mutex_acquire(app->lock, FuriWaitForever);
     size_t count = app->meters.count;
     furi_mutex_release(app->lock);
@@ -116,30 +121,24 @@ static void export_enter(void* ctx) {
     const char* title;
     if(count == 0) {
         title = "No meters";
-        snprintf(text, sizeof(text), "Nothing to export yet");
+        snprintf(s_popup_text, sizeof(s_popup_text), "Nothing to export yet");
     } else {
         int n = wmbus_meters_export(app, name, sizeof(name));
         if(n < 0) {
             title = "SD card error";
-            snprintf(text, sizeof(text), "Export failed");
+            snprintf(s_popup_text, sizeof(s_popup_text), "Export failed");
         } else {
             title = "Exported";
-            snprintf(text, sizeof(text), "%d meter%s to\nexport/%s", n, n == 1 ? "" : "s", name);
+            snprintf(s_popup_text, sizeof(s_popup_text), "%d meter%s to\nexport/%s", n,
+                     n == 1 ? "" : "s", name);
         }
     }
-    popup_reset(app->popup);
-    popup_set_header(app->popup, title, 64, 12, AlignCenter, AlignCenter);
-    popup_set_text(app->popup, text, 64, 38, AlignCenter, AlignCenter);
-    popup_set_context(app->popup, app);
-    popup_set_callback(app->popup, export_popup_done);
-    popup_set_timeout(app->popup, 2000);
-    popup_enable_timeout(app->popup);
-    view_dispatcher_switch_to_view(app->view_dispatcher, WmbusViewPopup);
+    result_popup_show(app, title);
 }
 
 static bool export_event(void* ctx, SceneManagerEvent e) {
     WmbusApp* app = ctx;
-    if(e.type == SceneManagerEventTypeCustom && e.event == EXPORT_EVENT_DONE) {
+    if(e.type == SceneManagerEventTypeCustom && e.event == MenuEventPopupDone) {
         scene_manager_previous_scene(app->scene_manager);
         return true;
     }
@@ -148,19 +147,125 @@ static bool export_event(void* ctx, SceneManagerEvent e) {
 
 static void export_exit(void* ctx) { WmbusApp* app = ctx; popup_reset(app->popup); }
 
+/* ------------- Clear meters scene ------------- *
+ * Asks first, as it can't be undone, then says how many meters went. An
+ * empty list goes straight to the result. */
+
+/* Called from the dialog's own input handler: the scene event does the
+ * work, as it frees the dialog. */
+static void clear_dialog_result(DialogExResult result, void* ctx) {
+    WmbusApp* app = ctx;
+    if(result == DialogExResultRight)
+        view_dispatcher_send_custom_event(app->view_dispatcher, MenuEventClear);
+    else if(result == DialogExResultLeft)
+        view_dispatcher_send_custom_event(app->view_dispatcher, MenuEventCancel);
+}
+
+/* The dialog exists only while it is needed, to save heap. Call this once
+ * another view is on screen: removing the current one stops the dispatcher,
+ * which closes the app. */
+static void clear_dialog_free(WmbusApp* app) {
+    if(!app->clear_dialog) return;
+    view_dispatcher_remove_view(app->view_dispatcher, WmbusViewClearDialog);
+    dialog_ex_free(app->clear_dialog);
+    app->clear_dialog = NULL;
+}
+
+/* Drop every meter from the table and meters.csv. Pins (favourites.csv)
+ * stay, so a pinned meter is pinned again when it is next heard. */
+static void clear_meters(WmbusApp* app) {
+    /* The radio may still run from Scan and would refill the list at once;
+     * Scan starts it again. */
+    wmbus_scanning_stop(app);
+    furi_mutex_acquire(app->lock, FuriWaitForever);
+    size_t count = app->meters.count;
+    meter_table_clear(&app->meters);
+    app->selected = -1;
+    furi_mutex_release(app->lock);
+
+    const char* title = "Cleared";
+    snprintf(s_popup_text, sizeof(s_popup_text), "%u meter%s", (unsigned)count,
+             count == 1 ? "" : "s");
+    if(!wmbus_meters_clear(app->storage)) {
+        title = "SD card error";
+        snprintf(s_popup_text, sizeof(s_popup_text), "Saved list not deleted");
+    }
+    result_popup_show(app, title);
+    notification_message(app->notifications, &sequence_single_vibro);
+}
+
+static void clear_enter(void* ctx) {
+    WmbusApp* app = ctx;
+    furi_mutex_acquire(app->lock, FuriWaitForever);
+    size_t count = app->meters.count;
+    furi_mutex_release(app->lock);
+    if(count == 0) {
+        /* Nothing is deleted here: a meter heard since the count was read
+         * must not go without the question. */
+        s_popup_text[0] = 0;
+        result_popup_show(app, "No meters");
+        notification_message(app->notifications, &sequence_single_vibro);
+        return;
+    }
+    DialogEx* d = app->clear_dialog = dialog_ex_alloc();
+    dialog_ex_set_header(d, "Clear meters?", 64, 12, AlignCenter, AlignCenter);
+    dialog_ex_set_text(d, "The list will be deleted.\nPins stay.", 64, 32, AlignCenter,
+                       AlignCenter);
+    dialog_ex_set_left_button_text(d, "Cancel");
+    dialog_ex_set_right_button_text(d, "Clear");
+    dialog_ex_set_context(d, app);
+    dialog_ex_set_result_callback(d, clear_dialog_result);
+    view_dispatcher_add_view(app->view_dispatcher, WmbusViewClearDialog, dialog_ex_get_view(d));
+    view_dispatcher_switch_to_view(app->view_dispatcher, WmbusViewClearDialog);
+}
+
+static bool clear_event(void* ctx, SceneManagerEvent e) {
+    WmbusApp* app = ctx;
+    if(e.type != SceneManagerEventTypeCustom) return false;
+    if(e.event == MenuEventClear) {
+        /* A second press queued before the first was handled finds no dialog. */
+        if(app->clear_dialog) {
+            clear_meters(app);
+            clear_dialog_free(app);
+        }
+        return true;
+    }
+    if(e.event == MenuEventCancel || e.event == MenuEventPopupDone) {
+        scene_manager_previous_scene(app->scene_manager);
+        return true;
+    }
+    return false;
+}
+
+/* The dialog, if Cancel or Back closed it, is freed by start_enter. */
+static void clear_exit(void* ctx) { WmbusApp* app = ctx; popup_reset(app->popup); }
+
+/* ------------- Start (root menu) scene ------------- */
+enum { StartIdxScan = 0, StartIdxKeys, StartIdxExport, StartIdxClear, StartIdxAbout };
+
+static void start_pick(void* ctx, uint32_t idx) {
+    WmbusApp* app = ctx;
+    if(idx == StartIdxScan)        scene_manager_next_scene(app->scene_manager, WmbusSceneMeters);
+    else if(idx == StartIdxKeys)   scene_manager_next_scene(app->scene_manager, WmbusSceneKeys);
+    else if(idx == StartIdxExport) scene_manager_next_scene(app->scene_manager, WmbusSceneExport);
+    else if(idx == StartIdxClear)  scene_manager_next_scene(app->scene_manager, WmbusSceneClear);
+    else if(idx == StartIdxAbout)  scene_manager_next_scene(app->scene_manager, WmbusSceneAbout);
+}
+
 static void start_enter(void* ctx) {
     WmbusApp* app = ctx;
     /* Keep the worker alive across navigation; only the LED is gated by
      * scene so the user has a visual cue of whether scanning is active. */
     wmbus_scanning_indicator_off(app);
     submenu_reset(app->submenu);
-    submenu_set_header(app->submenu, WMBUS_APP_NAME);
-    submenu_add_item(app->submenu, "Scan",     StartIdxScan,     start_pick, app);
-    submenu_add_item(app->submenu, "Settings", StartIdxSettings, start_pick, app);
-    submenu_add_item(app->submenu, "Keys",     StartIdxKeys,     start_pick, app);
-    submenu_add_item(app->submenu, "Export CSV", StartIdxExport, start_pick, app);
-    submenu_add_item(app->submenu, "About",    StartIdxAbout,    start_pick, app);
+    /* No Settings here: Scan opens them with Left (Config). */
+    submenu_add_item(app->submenu, "Scan",         StartIdxScan,   start_pick, app);
+    submenu_add_item(app->submenu, "Keys",         StartIdxKeys,   start_pick, app);
+    submenu_add_item(app->submenu, "Export CSV",   StartIdxExport, start_pick, app);
+    submenu_add_item(app->submenu, "Clear meters", StartIdxClear,  start_pick, app);
+    submenu_add_item(app->submenu, "About",        StartIdxAbout,  start_pick, app);
     view_dispatcher_switch_to_view(app->view_dispatcher, WmbusViewSubmenu);
+    clear_dialog_free(app);
 }
 
 static bool start_event(void* ctx, SceneManagerEvent e) { (void)ctx; (void)e; return false; }
@@ -175,6 +280,7 @@ static void (* const k_on_enter[])(void*) = {
     [WmbusSceneAbout]    = about_enter,
     [WmbusSceneKeys]     = wmbus_view_keys_enter,
     [WmbusSceneExport]   = export_enter,
+    [WmbusSceneClear]    = clear_enter,
     [WmbusSceneKeyEntry] = wmbus_view_key_entry_enter,
 };
 static bool (* const k_on_event[])(void*, SceneManagerEvent) = {
@@ -185,6 +291,7 @@ static bool (* const k_on_event[])(void*, SceneManagerEvent) = {
     [WmbusSceneAbout]    = about_event,
     [WmbusSceneKeys]     = wmbus_view_keys_event,
     [WmbusSceneExport]   = export_event,
+    [WmbusSceneClear]    = clear_event,
     [WmbusSceneKeyEntry] = wmbus_view_key_entry_event,
 };
 static void (* const k_on_exit[])(void*) = {
@@ -195,6 +302,7 @@ static void (* const k_on_exit[])(void*) = {
     [WmbusSceneAbout]    = about_exit,
     [WmbusSceneKeys]     = wmbus_view_keys_exit,
     [WmbusSceneExport]   = export_exit,
+    [WmbusSceneClear]    = clear_exit,
     [WmbusSceneKeyEntry] = wmbus_view_key_entry_exit,
 };
 static const SceneManagerHandlers k_scene_handlers = {
@@ -284,6 +392,7 @@ void wmbus_app_free(WmbusApp* app) {
     meter_table_clear(&app->meters);
     meters_db_enc_text_free(app);
 
+    clear_dialog_free(app); /* closed from outside while it was open */
     view_dispatcher_remove_view(app->view_dispatcher, WmbusViewSubmenu);
     view_dispatcher_remove_view(app->view_dispatcher, WmbusViewSettings);
     view_dispatcher_remove_view(app->view_dispatcher, WmbusViewDetail);

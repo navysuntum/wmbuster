@@ -11,6 +11,7 @@
 #include <gui/modules/text_box.h>
 #include <gui/modules/popup.h>
 #include <gui/modules/byte_input.h>
+#include <gui/modules/dialog_ex.h>
 #include <storage/storage.h>
 #include <notification/notification.h>
 #include <notification/notification_messages.h>
@@ -22,7 +23,6 @@
 #include "favourites.h"
 #include "settings.h"
 
-#define WMBUS_APP_NAME           "wM-Buster"
 #define WMBUS_APP_DATA_DIR       EXT_PATH("apps_data/wmbuster")
 #define WMBUS_APP_KEYS_FILE      WMBUS_APP_DATA_DIR "/keys.csv"
 #define WMBUS_APP_SETTINGS_FILE  WMBUS_APP_DATA_DIR "/settings.txt"
@@ -41,6 +41,7 @@ typedef enum {
     WmbusSceneAbout,
     WmbusSceneKeys,
     WmbusSceneExport,
+    WmbusSceneClear,          /* Clear meters: confirmation, then result */
     WmbusSceneKeyEntry,       /* ByteInput for the detail meter's AES key */
     WmbusScene_Count,
 } WmbusScene;
@@ -55,6 +56,7 @@ typedef enum {
     WmbusViewDetailCanvas,    /* canvas-based detail view (custom) */
     WmbusViewAbout,           /* canvas-based about page (custom)  */
     WmbusViewByteInput,       /* hex keypad for key entry          */
+    WmbusViewClearDialog,     /* added only while it asks          */
     WmbusView_Count,
 } WmbusView;
 
@@ -85,6 +87,7 @@ struct WmbusApp {
     TextBox*           text_box;
     Popup*             popup;
     ByteInput*         byte_input;
+    DialogEx*          clear_dialog; /* NULL unless Clear meters is asking */
     struct ScanCanvas*   scan_canvas;
     struct DetailCanvas* detail_canvas;
     struct AboutCanvas*  about_canvas;

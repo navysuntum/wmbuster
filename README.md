@@ -83,7 +83,7 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   fit, open: decrypted) and the reading, shortened to about 8 characters
   (`4260 kWh`, `15.3 MWh`); the detail screen has the full value. Right
   (`Brand` / `Type`) switches the type column to the manufacturer and
-  back, Left (`Config`) opens Settings, and Up / Down wrap around at the
+  back, Left (`Config`) opens Settings (the only way there), and Up / Down wrap around at the
   ends of the list. A filter other than All is named in the header.
 - **Detail screen** — three pages per meter, and a fourth for one that
   also sends encrypted: Info with the model, frame type
@@ -108,7 +108,7 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   offline analysis with `rtl_433` or `wmbusmeters`.
 - **Favourite meters** — press OK on a meter's Info page to pin it. Pinned
   meters sit at the top of the list with a pin mark, are never dropped
-  when the 32-meter table fills (or memory runs short), and **Settings → Filter → Mine** hides
+  when the 32-meter table fills (or memory runs short), and **Scan → Config → Filter → Mine** hides
   everyone else's. The pins are kept in
   `/ext/apps_data/wmbuster/favourites.csv`, one `MFR,ID` per line
   (`TCH,12345678`); a Top 10 / 5 / 3 filter always keeps the pinned
@@ -117,13 +117,14 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   type / manufacturer column are kept in
   `/ext/apps_data/wmbuster/settings.txt` across launches. **Log to SD**
   always starts Off, so a forgotten switch can't fill the card.
-  **Settings → Reset to default** (OK) restores the factory values;
-  pinned meters and keys stay.
+  **Scan → Config → Reset to default** (OK) restores the factory values and
+  goes straight back to Scan with them; pinned meters and keys stay.
 - **Remembered meters** — the meter list, with each meter's last reading,
   is saved to `/ext/apps_data/wmbuster/meters.csv` when you leave the app
   and comes back on the next launch, transmit interval included. Until a meter is heard again a
-  clock mark stands in place of its signal bars. **Settings → Clear meter list** (OK) empties
-  the list and the file; pins stay.
+  clock mark stands in place of its signal bars. **Clear meters** in the main menu asks for
+  confirmation, then empties the list and the file and says how many
+  meters went; pins stay. It also stops the radio until you open Scan.
 - **CSV export** — **Export CSV** in the main menu writes the list to
   `/ext/apps_data/wmbuster/export/meters_<date>_<time>.csv`: one row per
   meter with manufacturer, ID, medium, version, dBm, packets, transmit
@@ -254,7 +255,7 @@ reading appears.
 ## External CC1101
 
 If you have a GPIO-attached CC1101 module wired to the standard Flipper
-pin-out, switch **Settings → Module → External**. If no module is
+pin-out, switch **Scan → Config → Module → External**. If no module is
 detected the app falls back to the internal radio.
 
 ## Documentation

@@ -11,12 +11,10 @@ static const char* k_filter_names[] = { "All", "Top 10", "Top 5", "Top 3", "Mine
 static const char* k_sort_names[]   = { "Signal", "Recent", "ID", "Packets" };
 static const char* k_module_names[] = { "Auto", "Internal", "External" };
 
-/* "Reset to default" and "Clear meter list" are actions, not values:
- * they follow the settings rows and react to OK. */
+/* "Reset to default" is an action, not a value: it follows the settings
+ * rows and reacts to OK. */
 #define SETTINGS_RESET_INDEX 5
-#define SETTINGS_CLEAR_INDEX 6
 #define SETTINGS_EVENT_RESET 1
-#define SETTINGS_EVENT_CLEAR 2
 
 /* Settings as they were on entry: saved to SD on exit only if changed. */
 static WmbusSettings s_on_enter;
@@ -61,27 +59,15 @@ static void on_module_change(VariableItem* it) {
     variable_item_set_current_value_text(it, k_module_names[i]);
 }
 
-/* The list calls this from inside its own input handler, so the rebuild
- * is left to the scene event. */
+/* The list calls this from inside its own input handler, so leaving the
+ * scene, which empties the list, is left to the scene event. */
 static void on_enter_press(void* ctx, uint32_t index) {
     WmbusApp* app = ctx;
     if(index == SETTINGS_RESET_INDEX)
         view_dispatcher_send_custom_event(app->view_dispatcher, SETTINGS_EVENT_RESET);
-    else if(index == SETTINGS_CLEAR_INDEX)
-        view_dispatcher_send_custom_event(app->view_dispatcher, SETTINGS_EVENT_CLEAR);
 }
 
-/* Drop every meter from the table and meters.csv. Pins (favourites.csv)
- * stay, so a pinned meter is pinned again when it is next heard. */
-static void clear_meters(WmbusApp* app) {
-    furi_mutex_acquire(app->lock, FuriWaitForever);
-    meter_table_clear(&app->meters);
-    app->selected = -1;
-    furi_mutex_release(app->lock);
-    wmbus_meters_clear(app->storage);
-}
-
-/* (Re)fill the list from app->settings. */
+/* Fill the list from app->settings. */
 static void settings_build(WmbusApp* app) {
     variable_item_list_reset(app->var_list);
 
@@ -112,7 +98,6 @@ static void settings_build(WmbusApp* app) {
     variable_item_set_current_value_text(it, k_module_names[app->settings.module]);
 
     variable_item_list_add(app->var_list, "Reset to default", 1, NULL, NULL);
-    variable_item_list_add(app->var_list, "Clear meter list", 1, NULL, NULL);
     variable_item_list_set_enter_callback(app->var_list, on_enter_press, app);
 }
 
@@ -132,13 +117,9 @@ bool wmbus_view_settings_event(void* ctx, SceneManagerEvent ev) {
     if(ev.event == SETTINGS_EVENT_RESET) {
         wmbus_settings_defaults(&app->settings);
         wmbus_log_set(app->storage, app->settings.logging);
-        settings_build(app);
-        variable_item_list_set_selected_item(app->var_list, SETTINGS_RESET_INDEX);
-        return true;
-    }
-    if(ev.event == SETTINGS_EVENT_CLEAR) {
-        clear_meters(app);
-        notification_message(app->notifications, &sequence_single_vibro);
+        /* Settings open only from Scan, so this goes back there with the new
+         * values; the scene exit saves them. */
+        scene_manager_previous_scene(app->scene_manager);
         return true;
     }
     return false;

@@ -40,6 +40,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   in, about 9 KB more than in 1.14.0 stays free with an empty list and the
   same with 22 meters. When memory runs short, a new meter takes the place of
   the one heard longest ago, pinned meters last, before the list reaches 32.
+- Main menu: Scan, Keys, Export CSV, Clear meters, About, without the app name
+  above them. Settings open only with Left (`Config`) on Scan.
+- **Clear meters** moved from Settings to the main menu. It asks for
+  confirmation and shows how many meters were cleared; before, it only
+  vibrated. Pins stay.
+- **Reset to default** saves the settings and goes straight to Scan.
 
 ## [1.14.0] — 2026-12-23
 
