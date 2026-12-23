@@ -51,6 +51,7 @@ PORTS_SRC = test_ports.c \
             ../src/drivers/engine/driver.c \
             ../src/drivers/engine/oms_split.c \
             ../src/protocol/wmbus_link.c \
+            ../src/protocol/wmbus_aes.c \
             ../src/protocol/wmbus_manuf.c \
             ../src/protocol/wmbus_medium.c \
             ../src/protocol/wmbus_app_layer.c
@@ -260,6 +261,7 @@ QUNDIS_SRC = test_qundis.c \
              ../src/drivers/europe/qundis/qundis_walkby.c \
              ../src/drivers/engine/driver.c \
              ../src/protocol/wmbus_link.c \
+             ../src/protocol/wmbus_aes.c \
              ../src/protocol/wmbus_manuf.c \
              ../src/protocol/wmbus_medium.c \
              ../src/protocol/wmbus_app_layer.c

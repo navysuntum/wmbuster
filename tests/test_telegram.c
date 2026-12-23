@@ -344,6 +344,149 @@ static void test_hydrus(void) {
                                      "PastError  H05 leakage\n"), text);
 }
 
+/* Synthetic Qundis walk-by telegrams (CI 78, ID 12345678), the block
+ * encrypted with k_bad. */
+typedef struct {
+    uint8_t ver, medium;   /* link header */
+    bool identity;         /* a 07 79 record: version 3C, type 04 */
+    uint8_t b3, mark;      /* block bytes 3 and 4 */
+    uint8_t iv_ver, iv_medium;
+    uint8_t body[48];      /* block bytes 5..52 in clear */
+} Walkby;
+
+/* Total 12.345 m^3, 9.000 on 2025-12-31, 12.000 on 2026-03-31. */
+static const uint8_t k_wb_water[48] = {
+    0x60, 0x01, 0x07, 0xC1, 0x13, 0xFF, 0xFF, 0x45, 0x23, 0x01, 0x00, 0x3F, 0x3C, 0x00, 0x90, 0x00,
+    0x00, 0x5F, 0x33, 0x00, 0x20, 0x01, 0x00, 0x00, 0x80, 0x00, 0x80, 0x00, 0x80, 0x00, 0x80, 0x00,
+    0x80, 0x00, 0x80, 0x00, 0x80, 0x00, 0x80, 0x32, 0x00, 0x64, 0x00, 0x64, 0x00, 0x64, 0x00, 0x2F};
+
+static Walkby wb_water(void) {
+    Walkby w = {.ver = 0x1A, .medium = 0x07, .mark = 0x35, .iv_ver = 0x1A, .iv_medium = 0x07};
+    memcpy(w.body, k_wb_water, 48);
+    return w;
+}
+
+static WmbusTelegram decode_walkby(const Walkby* w, char* key) {
+    uint8_t fr[128] = {0, 0x44, 0x93, 0x44, 0x78, 0x56, 0x34, 0x12, w->ver, w->medium, 0x78};
+    size_t n = 11;
+    if(w->identity) {
+        memcpy(fr + n, "\x07\x79\x78\x56\x34\x12\x93\x44\x3C\x04", 10);
+        n += 10;
+    }
+    memcpy(fr + n, "\x0D\xFF\x5F\x35\x00\x82\x5A", 7);
+    n += 7;
+    fr[n++] = w->b3;
+    fr[n++] = w->mark;
+    uint8_t kb[16], prev[16] = {0x93, 0x44, 0x78, 0x56, 0x34, 0x12, w->iv_ver, w->iv_medium};
+    memset(prev + 8, 0x5A, 8);
+    hex2bin(k_bad, kb, 16);
+    for(int i = 0; i < 48; i += 16) {
+        for(int k = 0; k < 16; k++) prev[k] ^= w->body[i + k];
+        wmbus_aes128_encrypt_block(kb, prev, prev);
+        memcpy(fr + n, prev, 16);
+        n += 16;
+    }
+    memcpy(fr + n, "\x04\x6D\x0F\x11\x4B\x38", 6);
+    n += 6;
+    fr[0] = (uint8_t)(n - 1);
+    char hex[257];
+    for(size_t i = 0; i < n; i++) snprintf(hex + 2 * i, 3, "%02X", fr[i]);
+    return decode(hex, key);
+}
+
+static void test_qundis_walkby(void) {
+    static char wrong[] = "0F0E0D0C0B0A09080706050403020100";
+    Walkby w = wb_water();
+    WmbusTelegram tg = decode_walkby(&w, k_bad);
+    check("walk-by water decrypts",
+          tg.encrypted && tg.key_found && tg.dec_ok && lf.enc_mode == 5 &&
+              !strcmp(text, "Qundis Q-Water\nVolume  12.345 m^3\nDateTime  2026-08-11 17:15\n"
+                            "Date#1  2025-12-31\nVolume#1  9 m^3\n"
+                            "Date#17  2026-03-31\nVolume#17  12 m^3\n"
+                            "2026-03  1.00 m^3\n2026-02  1.00 m^3\n2026-01  1.00 m^3\n"
+                            "2025-12  0.50 m^3\n"), text);
+    tg = decode_walkby(&w, NULL);
+    check("walk-by without a key is locked",
+          tg.encrypted && !tg.key_found && !tg.dec_ok &&
+              !strcmp(text, "Locked (mode 5)\nNo key on file\nOK: enter key\n"), text);
+    tg = decode_walkby(&w, wrong);
+    check("walk-by with a wrong key is locked",
+          tg.encrypted && tg.key_found && !tg.dec_ok &&
+              !strcmp(text, "Locked (mode 5)\nKey found, decrypt failed\nWrong key? OK: edit\n"),
+          text);
+
+    /* Behind a radio converter the IV has the meter's identity. The link
+     * header's would open all but the low byte of the total. */
+    Walkby h = wb_water();
+    h.ver = 0x3C;
+    h.medium = 0x37;
+    h.identity = true;
+    h.iv_ver = 0x3C;
+    h.iv_medium = 0x04;
+    h.body[3] = 0xC0;
+    h.body[4] = 0x06;
+    tg = decode_walkby(&h, k_bad);
+    check("walk-by heat behind a converter",
+          tg.dec_ok && strstr(text, "Qundis Q-Heat\n") && strstr(text, "Energy  12345000 Wh\n") &&
+              strstr(text, "DateTime  2026-08-11 17:15\n"), text);
+    h.identity = false;
+    tg = decode_walkby(&h, k_bad);
+    check("converter without the meter's identity is locked",
+          !tg.dec_ok && locked("mode 5") && !strstr(text, "Energy"), text);
+
+    /* The right key, but units no public telegram shows: no readings. */
+    h.identity = true;
+    h.body[4] = 0x0E;
+    tg = decode_walkby(&h, k_bad);
+    check("walk-by heat in MJ", tg.dec_ok && !strstr(text, "Energy") && !strstr(text, "\n20"),
+          text);
+
+    /* Allocator: byte 3 is not fixed. */
+    Walkby a = wb_water();
+    a.ver = a.iv_ver = 0x35;
+    a.medium = a.iv_medium = 0x08;
+    a.b3 = 0x18;
+    a.body[3] = 0xB0;
+    a.body[4] = 0x6E;
+    tg = decode_walkby(&a, k_bad);
+    check("walk-by allocator", tg.dec_ok && strstr(text, "Qundis HCA\nHCA  12345 u\n"), text);
+
+    /* A byte of the decrypted header that does not fit is a wrong key. */
+    static const struct { int at; uint8_t v; } k_body[] = {
+        {2, 0x06}, {3, 0xC2}, {3, 0xC0}, {4, 0x14}, {47, 0x00}};
+    for(size_t i = 0; i < sizeof(k_body) / sizeof(k_body[0]); i++) {
+        w = wb_water();
+        w.body[k_body[i].at] = k_body[i].v;
+        tg = decode_walkby(&w, k_bad);
+        check("walk-by: decrypted header", !tg.dec_ok && locked("mode 5"), text);
+    }
+    /* Digits that are no digits are not shown. */
+    w = wb_water();
+    w.body[8] = 0xFA;
+    tg = decode_walkby(&w, k_bad);
+    check("walk-by: total not BCD", tg.dec_ok && !strstr(text, "Volume"), text);
+
+    /* Not the encrypted header: ciphertext gives no readings, key or not. */
+    for(int mark = 0; mark < 256; mark++) {
+        w = wb_water();
+        w.mark = (uint8_t)mark;
+        if(mark == 0x35) w.b3 = 0x01;
+        if(mark == 0x00) continue; /* that is a block in clear */
+        tg = decode_walkby(&w, k_bad);
+        if(tg.encrypted || strstr(text, "Volume") || strstr(text, "\n20"))
+            check("walk-by: unknown header", false, text);
+    }
+    /* Any key but the right one, and none, over many ciphertexts. */
+    for(int i = 0; i < 2000; i++) {
+        w = wb_water();
+        w.body[0] = (uint8_t)i;
+        w.body[1] = (uint8_t)(i >> 8);
+        tg = decode_walkby(&w, i & 1 ? wrong : NULL);
+        if(tg.dec_ok || !locked("mode 5") || strstr(text, "Volume"))
+            check("walk-by: ciphertext stays locked", false, text);
+    }
+}
+
 static void test_rows(void) {
     decode(QUALCO, NULL);
     check("cooling energy is not crowded out", strstr(text, "EnergyRev  220"), text);
@@ -385,6 +528,7 @@ int main(void) {
     test_pipersberg();
     test_sanxing();
     test_hydrus();
+    test_qundis_walkby();
     test_rows();
     if(failures) printf("%d failure(s)\n", failures);
     else printf("all telegram tests passed\n");

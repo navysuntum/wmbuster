@@ -30,7 +30,8 @@ typedef struct {
 /* Decode `link` into `text`: a title line, then "Label  Value" rows, or the
  * reason why there are no values. A "Meter" row names the meter of a long
  * TPL header when another device sends for it. `link` is updated to describe the TPL
- * found inside an ELL (wmbus_link_enter_ell). `lookup` may be NULL. Not
+ * found inside an ELL (wmbus_link_enter_ell); its `enc_mode` is 5 for a Qundis
+ * walk-by block, encrypted without a TPL header. `lookup` may be NULL. Not
  * reentrant: the decrypted payload is in static buffers. */
 void wmbus_telegram_decode(WmbusLinkFrame* link, WmbusKeyLookup lookup, void* lookup_ctx,
                            WmbusCompactCache* compact, char* text, size_t cap,

@@ -1,6 +1,7 @@
 #include "telegram.h"
 
 #include "../drivers/engine/driver.h"
+#include "../drivers/europe/qundis/qundis_walkby.h"
 #include "../protocol/wmbus_app_layer.h"
 #include "../protocol/wmbus_ell.h"
 #include "../protocol/wmbus_manuf.h"
@@ -119,6 +120,14 @@ void wmbus_telegram_decode(WmbusLinkFrame* link, WmbusKeyLookup lookup, void* lo
             plain_len = link->apdu_len;
         }
         out->dec_ok = tpl_dec;
+    } else if(ell_ok && qundis_walkby_is_encrypted(link)) {
+        /* No TPL header, but an encrypted block among the records. Once it is
+         * open, the telegram goes to the driver like one sent in clear. */
+        link->enc_mode = 5;
+        out->encrypted = true;
+        if(!out->key_found && lookup) out->key_found = find_key(link, out, lookup, lookup_ctx, key);
+        out->dec_ok = out->key_found && qundis_walkby_decrypt(link, key, s_b, sizeof(s_b));
+        if(out->dec_ok) plain = s_b;
     }
     memset(key, 0, sizeof(key));
 

@@ -190,7 +190,9 @@ Newer EU meters (Techem v0x6A, Kamstrup MULTICAL, etc.) ship with AES-128
 enabled: OMS security mode 5 (AES-CBC), OMS mode 7 on newer OMS 4 meters
 (AES-CBC with a per-message key that the app derives from the meter key
 with AES-CMAC) or, on Kamstrup MULTICAL 21 / flowIQ, AES-CTR in the
-extended link layer (CI 0x8D). All three use the same key file. Operators are not legally required to give you the key for the radio
+extended link layer (CI 0x8D). Newer Qundis meters encrypt only the
+readings inside their walk-by telegrams (AES-CBC, shown as mode 5). All use
+the same key file. Operators are not legally required to give you the key for the radio
 interface; some hand it over on request (ask the meter's supplier or your
 building manager), but getting it is up to you.
 

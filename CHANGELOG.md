@@ -16,8 +16,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   reading, the values at the last set date and month end, and the error date.
   They showed only date and time.
 - Monthly consumption from the same telegrams, newest month first. The detail
-  view holds the newest few months, the SD log all 12. Encrypted walk-by
-  blocks, unknown layouts and heat meters in 100 Wh or MJ show none of this.
+  view holds the newest few months, the SD log all 12. Unknown layouts and heat
+  meters in 100 Wh or MJ show none of this.
+- Encrypted Qundis walk-by telegrams (water, heat, heat cost allocator) are
+  decrypted with the meter's key and show the same rows. Without the key, or with a wrong
+  one, the meter is locked (`ENC` / `BAD`) like any other encrypted meter.
 - Pipersberg gas meters behind an Elster or Itron radio module are named.
 - Sanxing S34U28 electricity meters decrypt with their key. They put `60 9B`
   where the `2F 2F` check bytes belong, so the right key was rejected.

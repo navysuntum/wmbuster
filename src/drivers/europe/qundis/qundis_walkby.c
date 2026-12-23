@@ -18,11 +18,18 @@
  * VIF. An allocator restarts from 0 after its set date, so the month after
  * it is sent minus the value at that date.
  *
- * An encrypted block (byte 4 = 35) and any other layout, VIF or length show
- * nothing from the block. */
+ * Any other layout, VIF or length shows nothing from the block.
+ *
+ * Encrypted block: byte 4 is 35 and bytes 5-52 are AES-128-CBC with the
+ * meter key; decrypted, they are the layout above. The IV is that of mode 5,
+ * with byte 2 as the access number and the identity of the meter: behind a
+ * radio converter that is the 07 79 record, not the link header (wmbusmeters
+ * src/manufacturer_specificities.cc, tryDecodeQundisWalkByAes; issues #2025
+ * and #2100). */
 
 #include "qundis_walkby.h"
 
+#include "../../../protocol/wmbus_aes.h"
 #include "../../../protocol/wmbus_app_layer.h"
 
 #include <stdio.h>
@@ -32,8 +39,17 @@
 #define MONTHS    12
 #define NO_DATA   (-32768)
 
+#define ENC_MARK  0x35 /* byte 4 of an encrypted block, 00 in clear */
+#define ENC_AT    5
+#define ENC_LEN   48
+#define ENC_PAD   0x2F /* byte 52, in every public telegram */
+
+#define MEDIUM_HCA       0x08
+#define MEDIUM_CONVERTER 0x37
+
 typedef struct {
     const uint8_t* block;
+    const uint8_t* identity; /* ID(4) M(2) Ver Type */
 } Find;
 
 static void find_cb(const WmbusRecord* r, void* ctx) {
@@ -41,6 +57,9 @@ static void find_cb(const WmbusRecord* r, void* ctx) {
     if(!f->block && r->hdr_len == 3 && r->hdr[0] == 0x0D && r->hdr[1] == 0xFF &&
        r->hdr[2] == 0x5F && r->raw_len == BLOCK_LEN)
         f->block = r->raw;
+    if(!f->identity && r->hdr_len == 2 && r->hdr[0] == 0x07 && r->hdr[1] == 0x79 &&
+       r->raw_len == 8)
+        f->identity = r->raw;
 }
 
 /* 8 BCD digits, least significant byte first; -1 if a nibble is no digit. */
@@ -65,14 +84,64 @@ static int month_end(const uint8_t* p) {
     return (int)(yr * 12 + mon - 1);
 }
 
-static bool layout_known(const uint8_t* b, uint8_t type) {
-    if(b[0] != 0x00 || b[1] != 0x82 || b[4] != 0x00 || b[8] != type) return false;
-    if(type == QUNDIS_WALKBY_HCA) return b[7] == 0x07 && b[9] == 0x6E;
+/* The fixed bytes of a block in clear, with any VIF its meter type has. */
+static bool header_known(const uint8_t* b) {
+    if(b[0] != 0x00 || b[1] != 0x82 || b[4] != 0x00) return false;
+    if(b[8] == QUNDIS_WALKBY_HCA) return b[7] == 0x07 && b[9] == 0x6E;
     if(b[3] != 0x00) return false;
-    if(type == QUNDIS_WALKBY_WATER) return (b[7] == 0x07 || b[7] == 0x00) && b[9] == 0x13;
-    /* kWh and 100 kJ. Upstream also lists 100 Wh (05) and MJ (0E), but no
-     * public telegram shows the unit of their monthly values. */
-    return b[7] == 0x07 && (b[9] == 0x06 || b[9] == 0x0D);
+    if(b[8] == QUNDIS_WALKBY_WATER) return (b[7] == 0x07 || b[7] == 0x00) && b[9] == 0x13;
+    return b[8] == QUNDIS_WALKBY_HEAT && b[7] == 0x07 &&
+           (b[9] == 0x05 || b[9] == 0x06 || b[9] == 0x0D || b[9] == 0x0E);
+}
+
+static bool layout_known(const uint8_t* b, uint8_t type) {
+    /* Heat in 100 Wh (05) or MJ (0E): no public telegram shows the unit of
+     * the monthly values. */
+    return header_known(b) && b[8] == type && b[9] != 0x05 && b[9] != 0x0E;
+}
+
+static Find find(const uint8_t* apdu, size_t len) {
+    Find f = {NULL, NULL};
+    wmbus_app_parse(apdu, len, find_cb, &f);
+    return f;
+}
+
+static bool encrypted(const uint8_t* b, uint8_t medium) {
+    return b && b[0] == 0x00 && b[1] == 0x82 && b[4] == ENC_MARK &&
+           (b[3] == 0x00 || medium == MEDIUM_HCA);
+}
+
+bool qundis_walkby_is_encrypted(const WmbusLinkFrame* link) {
+    return link->ci == 0x78 && encrypted(find(link->apdu, link->apdu_len).block, link->medium);
+}
+
+bool qundis_walkby_decrypt(const WmbusLinkFrame* link, const uint8_t key[16], uint8_t* out,
+                           size_t cap) {
+    if(link->ci != 0x78 || link->apdu_len > cap) return false;
+    Find f = find(link->apdu, link->apdu_len);
+    if(!encrypted(f.block, link->medium)) return false;
+
+    WmbusCryptoIvCtx ivx = {.m_field = link->M, .access_no = f.block[2]};
+    if(f.identity) {
+        ivx.m_field = (uint16_t)(f.identity[4] | (f.identity[5] << 8));
+        memcpy(ivx.a_field, f.identity, 4);
+        memcpy(ivx.a_field + 4, f.identity + 6, 2);
+    } else {
+        /* The type byte of the IV only changes the low byte of the total,
+         * which no check below can tell from a right one. */
+        if(link->medium == MEDIUM_CONVERTER) return false;
+        memcpy(ivx.a_field, link->a_raw, 6);
+    }
+    uint8_t iv[16];
+    wmbus_aes_build_iv5(&ivx, iv);
+
+    size_t at = (size_t)(f.block - link->apdu);
+    memcpy(out, link->apdu, link->apdu_len);
+    if(!wmbus_aes_cbc_decrypt(key, iv, f.block + ENC_AT, ENC_LEN, out + at + ENC_AT)) return false;
+    out[at + 4] = 0x00;
+    /* A wrong key gives random bytes: these four fit by chance once in 600
+     * million telegrams, and readings also need their digits to be BCD. */
+    return header_known(out + at) && out[at + BLOCK_LEN - 1] == ENC_PAD;
 }
 
 /* Append record `dif.. vif` with `n` data bytes. */
@@ -183,9 +252,7 @@ size_t qundis_walkby_decode(const WmbusDecodeCtx* ctx, const char* title,
     if(ctx->ci != 0 && !wmbus_ci_is_oms(ctx->ci))
         return wmbus_engine_render_proprietary(ctx, out, cap);
 
-    Find f = {NULL};
-    wmbus_app_parse(ctx->apdu, ctx->apdu_len, find_cb, &f);
-    const uint8_t* b = f.block;
+    const uint8_t* b = find(ctx->apdu, ctx->apdu_len).block;
 
     /* The block's records, then the telegram's others (time, error flags).
      * Walk-by telegrams carry under 20 bytes of those. */

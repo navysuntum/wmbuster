@@ -201,11 +201,22 @@ rows, newest first; `meter.text` holds only the first few, the SD log all of
 them. Water months are in 10 l steps, and an allocator's first month after its
 set date is sent minus the value at that date (wmbusmeters PR #2212). Shown
 only for the layout, VIF and length seen in public telegrams; the history is
-also dropped when it does not add up to the two dated readings. Not read:
-blocks encrypted with the meter key (header byte 4 = `35`), heat in 100 Wh or
-MJ, and the header's other bytes. The error flags (`ErrFlags`) stay raw:
+also dropped when it does not add up to the two dated readings. Not read: heat
+in 100 Wh or MJ, and the header's other bytes. The error flags (`ErrFlags`) stay raw:
 wmbusmeters names their bits, but calls the heat meter's table uncertain and
 no public telegram has one set.
+
+Newer meters encrypt the block (header byte 4 = `35`) although the telegram has
+no TPL header: bytes 5-52 are AES-128-CBC with the meter key and a mode 5 IV
+whose access number is header byte 2. `app/telegram.c` opens it before the
+driver runs and reports it as mode 5. Behind a radio converter (type 37) the IV
+needs the meter's own address, from the `07 79` record; with the converter's
+only the low byte of the total would be wrong, so without that record the
+telegram stays locked (wmbusmeters issues #2025, #2100). A key is accepted when
+the decrypted header and filler bytes are those of the plain layout. The scheme
+is confirmed for water and heat. Allocators send the same encrypted header
+(`qcaloric.xmq`, test HCA4), but no public key opens one; they are read the
+same way.
 
 ### Apator E-ITN 40
 
