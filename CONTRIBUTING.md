@@ -11,7 +11,10 @@ Contributions are welcome: bug reports, driver ports, UI fixes, docs.
 3. **Run** `make -C tests check && scripts/ufbt` locally (or a global `ufbt`);
    both must pass. `scripts/ufbt` needs no install: it sets itself up in `.ufbt/`.
    A change that adds buffers or per-meter fields: check `scripts/ram static`
-   before and after (the app runs close to the Flipper's heap limit).
+   before and after (the app runs close to the Flipper's heap limit) and, with
+   a Flipper at hand, `scripts/flipper worst-case --fap dist/wmbuster.fap`: your build with 32
+   meters and a USB session; your files on the card are restored afterwards.
+   A change to `scripts/flipper*` or `scripts/ram*`: `make -C tests check-flipper`.
    `git config core.hooksPath .githooks` runs the tests before every commit
    and both checks before every push.
 4. **Never commit real AES keys, real meter IDs, or decrypted captures of

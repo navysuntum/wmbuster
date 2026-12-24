@@ -1,0 +1,13 @@
+#!/bin/sh
+# Drive wM-Buster on the connected Flipper: guarded key presses, screenshots,
+# free heap, snapshot and restore of the owner's files, the worst memory case.
+# Runs scripts/flipper_tool.py with the toolchain's python3 from .ufbt/, like
+# scripts/ram. `scripts/flipper -h` lists the commands.
+set -eu
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+for PY in "$ROOT"/.ufbt/toolchain/*/bin/python3; do
+    [ -x "$PY" ] && exec "$PY" -B "$ROOT/scripts/flipper_tool.py" "$@"
+done
+echo "scripts/flipper: no toolchain in .ufbt/; run scripts/ufbt first" >&2
+exit 1

@@ -11,7 +11,7 @@ set -eu
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 for PY in "$ROOT"/.ufbt/toolchain/*/bin/python3; do
-    [ -x "$PY" ] && exec "$PY" "$ROOT/scripts/ram.py" "$@"
+    [ -x "$PY" ] && exec "$PY" -B "$ROOT/scripts/ram.py" "$@"
 done
 echo "scripts/ram: no toolchain in .ufbt/; run scripts/ufbt first" >&2
 exit 1

@@ -37,6 +37,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   by default and remembered across launches. Sound covers the beep per telegram
   and the finder tone, Vibration the buzz per telegram and on Clear meters. They
   work independently: with the LED off, telegrams still beep and buzz.
+- For developers: `scripts/flipper` drives the app on a connected Flipper (key
+  presses that go out only on the expected screen, screenshots, crash popup,
+  backup and restore of the app's files) and measures the worst memory case
+  with `scripts/flipper worst-case`.
 
 ### Changed
 - Memory for a meter in the list is taken when the meter is first heard or

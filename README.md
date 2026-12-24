@@ -175,6 +175,7 @@ cd wmbuster
 scripts/ufbt          # produces dist/wmbuster.fap
 scripts/ufbt launch   # flash + start on a connected Flipper
 scripts/ram device    # free heap with the app closed and open
+scripts/flipper -h    # drive the app over USB: keys, screenshots, worst-case memory
 ```
 
 With ufbt (Flipper's build tool) installed globally, against your own

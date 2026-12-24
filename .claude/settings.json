@@ -4,7 +4,8 @@
       "Bash(make -C tests *)",
       "Bash(ufbt)",
       "Bash(scripts/ufbt)",
-      "Bash(scripts/ufbt *)"
+      "Bash(scripts/ufbt *)",
+      "Bash(scripts/flipper clear-meters)"
     ]
   },
   "hooks": {

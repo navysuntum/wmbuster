@@ -1,6 +1,6 @@
 ---
 name: ram-check
-description: Measure the app's RAM use from the build (scripts/ram static) and on a Flipper (scripts/ram device), compare before and after a change, and find what to cut. Use when a change adds per-meter fields, static buffers or tables, before a release, or when the app crashes, reboots the Flipper or reports out of memory on launch.
+description: Measure the app's RAM use from the build (scripts/ram static) and on a Flipper (scripts/flipper worst-case, scripts/ram device), compare before and after a change, and find what to cut. Use when a change adds per-meter fields, static buffers or tables, before you set a memory threshold, before a release, or when the app crashes, reboots the Flipper or reports out of memory on launch.
 ---
 
 # RAM check
@@ -19,23 +19,52 @@ scripts/ram static [--top N]
 
 It prints the sections the loader puts in RAM, `sizeof` of `WmbusApp`, `WmbusMeter` and `DetailModel`, and the biggest static buffers. A field in `WmbusMeter` costs its size once per meter in the list, 32 times with a full table. The APDU and text are not in it: they take their real length, up to 280 bytes, plus 8 bytes of heap header per block. The rows are not part of `sizeof(WmbusApp)`, so compare `scripts/ram device` runs with the same `meters.csv`. A new row, or a larger block for the text of one, is taken from the heap only while `METER_TABLE_HEAP_RESERVE` stays free (`meter_table.h`): raise it if the app gains a large allocation after launch. While `meters.csv` is loaded, the open file and its buffers count as free (`meter_table_held`, at most 2 KB), so up to that much of the reserve is in use until they are given back; keep that limit in step with the buffers in `wmbus_meters_load`. What is created only when needed (the worker, the Scan and Detail screens) is set aside on top by `wmbus_app_pending_heap` (`wmbus_app.c`) until it exists: add a new one there, and check the heap before creating it as `wmbus_scan_view_open` does. With Module on Auto or External, `wmbus_radio_pending_heap` (`wmbus_radio.c`) sets aside another 6.5 KB until the external CC1101's plugin is loaded, so compare runs with the same Module setting too.
 
-To compare with the code before your change, run `git stash`, then `scripts/ufbt && scripts/ram static`, then `git stash pop`, and rebuild.
+To compare with another version, build it beside the project; `.ufbt/build/` and `dist/` stay as they are. `<ref>` is a commit or branch, `W` a new directory, about 9 MB, which you delete afterwards (in a session with a scratchpad, write `mktemp -d <scratchpad>/build.XXXX` in the first line instead). Shell variables don't survive between Bash calls, so run this in one:
+
+```sh
+R="$PWD"; W="$(mktemp -d)"; mkdir "$W/src" "$W/ufbt"; echo "$W"
+git archive <ref> | tar -x -C "$W/src"
+ln -s "$R/.ufbt/current" "$R/.ufbt/toolchain" "$W/ufbt/"
+(cd "$W/src" && UFBT_HOME="$W/ufbt" "$R/.ufbt/venv/bin/ufbt")   # -> $W/src/dist/wmbuster.fap
+scripts/ram static --elf "$W/ufbt/build/wmbuster_d.elf"
+```
+
+For a build with changes of its own, such as one with extra logging, edit the files in `$W/src` after the second line.
 
 ## 2. On the Flipper
 
-Ask the owner first (the `build` skill: only the owner has the Flipper). The port must be free: qFlipper, lab.flipper.net and `scripts/ufbt cli` hold it.
+Ask the owner first (the `build` skill: only the owner has the Flipper). The port must be free: qFlipper, lab.flipper.net, the Sidefin panel and `scripts/ufbt cli` hold it.
+
+### The worst case
 
 ```sh
-scripts/ufbt launch           # install the build to test
-scripts/ram device --reboot   # clean minimum; omit to skip the reboot
+scripts/flipper worst-case --fap dist/wmbuster.fap --runs 3 --do export
 ```
 
-It closes the app, reads `free`, opens the `.fap` with `loader open`, reads `free` again and closes the app (`--keep-open` leaves it running). It finds the `.fap` under `/ext/apps/<fap_category>/`, one folder deep included; `--app PATH` overrides that. `--min-free KB` exits 1 when less heap stays free while the app runs.
+One run takes about 50 s, and the snapshot and restore 15 s more: reboot, synthetic meters (32; `--meters N`) in mode S1, launch from the Apps menu, open and leave Scan so that reception goes on, then an RPC session with the screen shown, as qFlipper and lab.flipper.net open it. `--do export` or `--do keys` opens that screen three times in the session (`--times N`). It takes a snapshot of the owner's files first and restores them afterwards, also after an error, a crash or Ctrl-C. Exit code 1 when a run failed. For several runs use `run_in_background`; if it is killed all the same, `scripts/flipper restore` puts the files back.
 
-- Compare builds only with the same launch method and in the same session: free heap with the app closed varies by 10 KB or more (for example while qFlipper is connected), and by 30 KB from one reboot to the next on 2026-12-23. Compare "free, app open", not "app uses".
-- Stacks are heap too. `top` in the Flipper CLI (`scripts/ufbt cli`) shows each thread's size and the least it had left ("Stack Min"); open every screen first. The app thread peaked at 1.4 KB of its 4 KB (`stack_size` in `application.fam`).
+- It prints free heap, the largest block and the lowest value since boot. The lowest "with the screen on RPC" is the number that counts: at 0 the Flipper reboots, and the run says so with the text of the crash popup.
+- Run the build to test and `main` (section 1 says how to build it) one after the other with the same options. Three runs each are the least: one run proves nothing.
+- `--keep` leaves the app open in that state for more steps, such as `scripts/flipper clear-meters`; then `scripts/flipper restore`.
+- `main` 2b5d211, 2026-12-24, unlshd-098, 32 meters, `--do export`: 19.0–19.4 KB free in the menu, 13.9–14.3 KB on Scan, 15.0–15.4 KB back in the menu, lowest 1.2–1.5 KB; 9 of 9 exports in 3 runs, each with 32 rows.
+
+What the USB side takes, which no build can change: the CLI 6 KB and 4 KB more while a command runs, so every reading here is about 10 KB lower than without USB; an RPC session 14 KB; the screen on top of it 3 KB.
+
+### `scripts/ram device`
+
+```sh
+scripts/flipper snapshot                    # the app rewrites its files when it closes
+scripts/flipper install dist/wmbuster.fap   # the build to test
+scripts/ram device --reboot                 # clean minimum; omit to skip the reboot
+scripts/flipper restore
+```
+
+Quick, for one number per build. It starts the app with `loader open`, which leaves 11.5 KB more than the Apps menu a user goes through, and uses the meters on the card, so it says nothing about the worst case. It closes the app, reads `free`, opens the `.fap`, reads `free` again and closes the app (`--keep-open` leaves it running). It finds the `.fap` under `/ext/apps/<fap_category>/`, one folder deep included; `--app PATH` overrides that. `--min-free KB` exits 1 when less heap stays free while the app runs.
+
+- Compare builds only with the same launch method and in the same session. Compare "free, app open", not "app uses": free heap with the app closed varies by up to 35 KB from one reboot to the next, because the desktop shows another animation each time; it is freed when an app opens.
+- Stacks are heap too. `scripts/flipper cli top 0` shows each thread's size and the least it had left ("Stack Min"); open every screen first. The app thread peaked at 1.4 KB of its 4 KB (`stack_size` in `application.fam`).
 - A low "lowest since boot" number together with normal running numbers means the load itself ran short.
-- `scripts/ufbt launch` installs to `/ext/apps/<fap_category>/`. If the owner keeps the app elsewhere (for example in `Sensors/`), don't leave a second copy behind: ask which one to keep.
+- `scripts/ufbt launch` installs to `/ext/apps/<fap_category>/`. If the owner keeps the app elsewhere (for example in `Sensors/`), it leaves a second copy; `scripts/flipper install` replaces the installed one.
 
 ## 3. Cutting
 

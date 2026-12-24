@@ -13,7 +13,7 @@ cd "$ROOT" || exit 0
 . "$ROOT/scripts/hooks/ufbt-gate.sh"
 
 tree_hash() {
-    git ls-files -co --exclude-standard -z -- src tests application.fam assets \
+    git ls-files -co --exclude-standard -z -- src tests scripts application.fam assets \
         | sort -z | xargs -0 shasum -a 256 2>&1 | shasum -a 256 | cut -d' ' -f1
 }
 

@@ -338,8 +338,15 @@ check: test_meter_table test_scan_scroll test_qundis test_telegram test_crc test
 	./test_meter_table
 	./test_scan_scroll
 	./test_qundis
+	@if [ -f ../scripts/hooks/test_guard_bash.py ] && command -v python3 >/dev/null && command -v jq >/dev/null; then \
+		python3 -B ../scripts/hooks/test_guard_bash.py; \
+	else echo "guard: skipped (needs scripts/, python3 and jq)"; fi
+
+# scripts/flipper against a fake Flipper. Needs .ufbt/, takes about 25 s.
+check-flipper:
+	../.ufbt/toolchain/current/bin/python3 -B ../scripts/test_flipper.py
 
 clean:
 	rm -f test_meter_table test_scan_scroll test_qundis test_telegram test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meters_merge test_meters_swap test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer test_presets test_log_buf
 
-.PHONY: check clean
+.PHONY: check check-flipper clean

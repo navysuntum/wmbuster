@@ -1,0 +1,639 @@
+"""Tests of scripts/flipper against a fake Flipper on a pseudo-terminal.
+
+No device is touched. Needs the toolchain and the firmware of .ufbt/ (pyserial,
+the fonts), like the tool itself. Run it with `make -C tests check-flipper`; it
+takes about 25 s, so it is not part of `check`.
+"""
+
+import contextlib
+import hashlib
+import io
+import os
+import pty
+import re
+import select
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import termios
+import threading
+import time
+import traceback
+import tty
+
+import flipper_link as link
+import flipper_screen as screen
+import flipper_tool as tool
+
+FAP = "/ext/apps/Sub-GHz/Sensors/wmbuster.fap"
+KEYS_FILE = link.DATA + "/keys.csv"
+MENU = list(screen.MENU)
+FW_MENU = ["Apps", "Sub-GHz", "NFC"]
+
+
+# ---------- the fake ----------
+
+class Canvas:
+    """Draws the fake's screens with the firmware's fonts."""
+
+    def __init__(self):
+        self.rows = [0] * screen.H
+
+    def text(self, x, base, text, name="secondary", inverted=False):
+        cursor = x
+        for ch in text:
+            advance, dots = screen.font(name).glyphs[ch]
+            for gx, gy in dots:
+                bit = 1 << (screen.W - 1 - cursor - gx)
+                self.rows[base + gy] = self.rows[base + gy] & ~bit if inverted else self.rows[base + gy] | bit
+            cursor += advance
+
+    def bar(self, x, y, w, h):
+        for row in range(y, y + h):
+            self.rows[row] |= ((1 << w) - 1) << (screen.W - x - w)
+
+    def data(self):
+        out = bytearray(screen.W * screen.H // 8)
+        for y, row in enumerate(self.rows):
+            for x in range(screen.W):
+                if row >> (screen.W - 1 - x) & 1:
+                    out[y // 8 * screen.W + x] |= 1 << y % 8
+        return bytes(out)
+
+
+class Fake:
+    """The CLI, the card, RPC, the desktop, the Apps menu and wM-Buster's main
+    screens, as far as scripts/flipper uses them. `keys` is every key it got,
+    with the place it arrived at."""
+
+    def __init__(self, folder):
+        self.files = {KEYS_FILE: b"ABC,90000001,secret\n", link.DATA + "/meters.csv": b"# wM-Buster meters v2\n",
+                      link.DATA + "/log/old.log": b"x" * 9000, FAP: b"\x7fELF owner's build",
+                      "/ext/subghz/gate.sub": b"Filetype: Flipper SubGhz\n"}
+        self.dirs = {"/ext", "/ext/apps", "/ext/apps/Games", "/ext/apps/Sub-GHz", "/ext/apps/Sub-GHz/Analyzers",
+                     "/ext/apps/Sub-GHz/Sensors", "/ext/apps_data", link.DATA, link.DATA + "/log", "/ext/subghz"}
+        self.keys, self.exports, self.exit_after = [], 0, None
+        self.app, self.place, self.cursor, self.path = None, "desktop", 0, "/ext/apps"
+        self.crash, self.popup_until, self.worker, self.popup = None, 0, False, "Exported"
+        self.crash_on, self.booted = None, time.time()
+        self.lock, self.alive, self.rpc, self.stream, self.sent = threading.RLock(), True, False, False, None
+        # The tool waits for the port to go and come back: a link can do that.
+        self.port = os.path.join(folder, "flipper")
+        self.plug_in()
+        threading.Thread(target=self.serve, daemon=True).start()
+
+    def plug_in(self):
+        self.master, self.slave = pty.openpty()
+        tty.setraw(self.slave)
+        self.buffer = b""
+        os.symlink(os.ttyname(self.slave), self.port)
+
+    # ---- what it shows ----
+
+    def rows_here(self):
+        """The rows of the file browser."""
+        names = {p[len(self.path) + 1:].split("/")[0] for p in [*self.dirs, *self.files]
+                 if p.startswith(self.path + "/")}
+        folders = sorted(n for n in names if f"{self.path}/{n}" in self.dirs)
+        apps = sorted(n for n in names if f"{self.path}/{n}" in self.files)
+        return [".."] + folders + ["wM-Buster" if n == "wmbuster.fap" else n for n in apps]
+
+    def draw(self):
+        c = Canvas()
+        if self.place == "popup" and time.time() > self.popup_until:
+            self.place, self.cursor = "menu", 0
+        if self.place in ("desktop", "crash"):
+            c.bar(98, 0, 30, 10)
+            if self.place == "crash":
+                c.text(20, 24, "Flipper crashed", "primary")
+                c.text(20, 48, self.crash)
+        elif self.place == "fwmenu":
+            c.text(40, 12, FW_MENU[self.cursor], "primary")
+        elif self.place in ("browser", "menu", "config"):
+            rows = {"browser": self.rows_here, "menu": lambda: MENU,
+                    "config": lambda: list(screen.CONFIG)}[self.place]()
+            top = max(0, min(self.cursor - 1, len(rows) - 4))
+            for i, name in enumerate(rows[top:top + 4]):
+                here = top + i == self.cursor
+                if here:
+                    c.bar(0, 16 * i, 123, 15)
+                c.text(8, 16 * i + 11, name, inverted=here)
+        elif self.place == "scan":
+            c.bar(0, 52, 40, 12)
+            c.text(8, 62, "Config", inverted=True)
+        elif self.place == "keys":
+            c.text(2, 12, "ABC 90000001")
+        elif self.place == "popup":
+            c.text(30, 14, self.popup, "primary")
+        elif self.place == "dialog":
+            c.text(30, 14, "Clear meters?", "primary")
+        elif self.place == "nowhere":
+            c.bar(10, 10, 5, 5)
+        return c.data()
+
+    # ---- what the keys do ----
+
+    def press(self, key):
+        self.keys.append((self.place, key))
+        self.draw()
+        was, self.sent = self.place, None
+        if self.place == "crash":
+            self.place, self.crash = "desktop", None
+        elif self.place == "desktop" and key == "ok":
+            self.place, self.cursor = "fwmenu", 0
+        elif self.place == "fwmenu":
+            if key == "ok":
+                self.place, self.cursor, self.path = "browser", 0, "/ext/apps"
+            else:
+                self.cursor = (self.cursor + (1 if key == "down" else -1)) % len(FW_MENU)
+        elif self.place == "browser":
+            rows = self.rows_here()
+            if key == "ok" and rows[self.cursor] == "wM-Buster":
+                self.app, self.place, self.cursor = "wM-Buster", "menu", 0
+            elif key == "ok":
+                self.path, self.cursor = f"{self.path}/{rows[self.cursor]}", 0
+            else:
+                self.cursor = (self.cursor + (1 if key == "down" else -1)) % len(rows)
+        elif self.place == "menu":
+            if key in ("up", "down"):
+                self.cursor = (self.cursor + (1 if key == "down" else -1)) % len(MENU)
+            elif key == "back":
+                self.close_app()
+            elif key == "ok":
+                row = MENU[self.cursor]
+                if row == self.crash_on:
+                    return self.do_crash("out of memory")
+                if row == self.exit_after:
+                    return self.close_app()
+                if row == "Export CSV":
+                    self.exports += 1
+                    self.dirs.add(link.DATA + "/export")
+                    rows = self.files[link.DATA + "/meters.csv"].count(b"\nABC,")
+                    self.files[f"{link.DATA}/export/meters_{self.exports}.csv"] = b"row\n" * (rows + 1)
+                    self.show_popup("Exported")
+                self.place = {"Scan": "scan", "Keys": "keys", "Export CSV": "popup",
+                              "Clear meters": "dialog"}.get(row, "nowhere")
+                self.worker = self.worker or row == "Scan"
+        elif self.place == "dialog" and key == "right":
+            del self.files[link.DATA + "/meters.csv"]
+            self.show_popup("Cleared")
+        elif self.place == "scan" and key == "left":
+            self.place, self.cursor = "config", 0
+        elif self.place == "config" and key == "back":
+            self.place = "scan"
+        elif key in ("back", "left"):
+            self.place, self.cursor = "menu", 0
+
+    def show_popup(self, title):
+        self.place, self.popup, self.popup_until = "popup", title, time.time() + 1
+
+    def close_app(self):
+        if self.app:
+            meters = link.DATA + "/meters.csv"
+            self.files[meters] = self.files.get(meters, b"") + b"# saved on exit\n"
+        self.app, self.place, self.worker = None, "desktop", False
+
+    def do_crash(self, why):
+        self.crash = why
+        self.reboot()
+
+    def reboot(self):
+        self.rpc = self.stream = False
+        self.app, self.worker, self.booted = None, False, time.time()
+        self.place = "crash" if self.crash else "desktop"
+        os.unlink(self.port)  # gone from USB; back a little later
+        os.close(self.slave)
+        os.close(self.master)
+        time.sleep(0.3)
+        self.plug_in()
+
+    # ---- the wire ----
+
+    def write(self, data):
+        while data:
+            data = data[os.write(self.master, data[:512]):]
+
+    def take(self, n):
+        while len(self.buffer) < n:
+            self.buffer += os.read(self.master, 4096)
+        out, self.buffer = self.buffer[:n], self.buffer[n:]
+        return out
+
+    def serve(self):
+        while self.alive:
+            if select.select([self.master], [], [], 0.01)[0]:
+                self.buffer += os.read(self.master, 65536)
+            with self.lock:
+                if self.rpc:
+                    self.serve_rpc()
+                while not self.rpc and b"\r" in self.buffer:
+                    line, self.buffer = self.buffer.split(b"\r", 1)
+                    self.command(line.replace(b"\x03", b"").decode(errors="replace"))
+
+    def serve_rpc(self):
+        while self.rpc and self.buffer and len(self.buffer) > self.buffer[0]:
+            got = link.message(self.take(self.take(1)[0]))
+            kind = next(k for k in got if k > 3)
+            if kind == link.START_STREAM:
+                self.stream, self.sent = True, None
+            elif kind == link.STOP_SESSION:
+                self.rpc = self.stream = False
+            elif kind == link.APP_LOCK_REQUEST:
+                self.message(link.APP_LOCK_RESPONSE, b"\x08\x01" if self.app else b"")
+            elif kind == link.SEND_INPUT:
+                press = link.message(got[kind])
+                if press.get(2, 0) in (link.SHORT, link.LONG):
+                    self.press(next(k for k, v in link.KEYS.items() if v == press.get(1, 0)))
+        if self.stream:
+            now = self.draw()
+            if now != self.sent:
+                self.sent = now
+                self.message(link.SCREEN_FRAME, b"\x0a" + link.varint(len(now)) + now)
+
+    def message(self, field, body):
+        body = link.varint(field << 3 | 2) + link.varint(len(body)) + body
+        self.write(link.varint(len(body)) + body)
+
+    def command(self, line):
+        self.write(line.encode() + b"\r\n")
+        if line == "start_rpc_session":
+            self.rpc = True
+            return
+        if line == "power reboot":
+            self.reboot()
+            return
+        out = self.answer(line)
+        self.write((out + "\r\n" if out else "").encode() + b"\r\n>: ")
+
+    def answer(self, line):
+        m = re.match(r'storage (\w+) "([^"]+)" ?(\d*)$', line)
+        if m:
+            return self.storage(*m.groups())
+        if line == "loader info":
+            return f'Application "{self.app}" is running' if self.app else "No application is running"
+        if line == "loader close":
+            self.close_app()
+        elif line.startswith("loader open"):
+            self.app, self.place = "wM-Buster", "menu"
+        elif line == "free":
+            return "Free heap size: 20000\r\nMinimum heap size: 1200\r\nMaximum heap block: 12000"
+        elif line == "uptime":
+            return f"Uptime: 0h0m{int(time.time() - self.booted)}s"
+        elif line == "top 0":
+            return "WmbusWorker" if self.worker else "GuiSrv"
+        elif line.startswith("input send"):
+            _, _, key, kind = line.split()
+            if kind == "short":
+                self.press(key)
+        return ""
+
+    def storage(self, what, path, size):
+        missing = "Storage error: file/dir not exist"
+        if what == "stat":
+            return "ok" if path in self.files or path in self.dirs else missing
+        if what == "mkdir":
+            if path in self.dirs:
+                return "Storage error: file/dir already exist"
+            self.dirs.add(path)
+        elif what == "list":
+            if path not in self.dirs:
+                return missing
+            deep = len(path) + 1
+            rows = [f"\t[D] {d[deep:]}" for d in sorted(self.dirs) if d.startswith(path + "/") and "/" not in d[deep:]]
+            rows += [f"\t[F] {f[deep:]} {len(b)}b" for f, b in sorted(self.files.items())
+                     if f.startswith(path + "/") and "/" not in f[deep:]]
+            return "\r\n".join(rows) or "\tEmpty"
+        elif what == "md5":
+            return hashlib.md5(self.files[path]).hexdigest() if path in self.files else missing
+        elif what == "remove":
+            if path in self.files:
+                del self.files[path]
+            elif path in self.dirs:
+                if any(p.startswith(path + "/") for p in [*self.files, *self.dirs]):
+                    return "Storage error: access denied"
+                self.dirs.remove(path)
+            else:
+                return missing
+        elif what == "write_chunk":
+            self.write(b"Ready\r\n")
+            self.files[path] = self.files.get(path, b"") + self.take(int(size))
+        elif what == "read_chunks":
+            if path not in self.files:
+                return missing
+            data = self.files[path]
+            self.write(f"Size: {len(data)}\r\n".encode())
+            for at in range(0, len(data), int(size)):
+                self.write(b"\r\nReady?\r\n")
+                assert self.take(1) == b"y"
+                self.write(data[at:at + int(size)])
+        return ""
+
+
+# ---------- the tests ----------
+
+def run(fake, *args):
+    """(exit code, output) of one scripts/flipper command."""
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        code = tool.main(["--port", fake.port, *args])
+    return code, out.getvalue()
+
+
+def ok(fake, *args):
+    code, out = run(fake, *args)
+    assert code == 0, f"{args}: {out}"
+    return out
+
+
+def no(fake, why, *args):
+    """The command must fail for this reason and send no key."""
+    before = len(fake.keys)
+    code, out = run(fake, *args)
+    assert code == 1 and why in out, f"{args}: {code} {out}"
+    assert len(fake.keys) == before, f"{args} sent {fake.keys[before:]}"
+    return out
+
+
+def owner(fake):
+    return dict(fake.files), set(fake.dirs)
+
+
+def test_no_key_without_the_app(fake):
+    no(fake, "no snapshot", "key", "ok")
+    ok(fake, "snapshot")
+    for step in ("ok", "back", "menu:scan:ok", "=Scan:ok"):
+        no(fake, "is not open", "key", step)
+    no(fake, "is not open", "quit")
+    no(fake, "is not open", "clear-meters")
+    fake.app, fake.place = "Archive", "nowhere"
+    no(fake, "is not open", "key", "ok")
+    no(fake, "another app is open", "close")
+
+
+def test_no_key_on_another_screen(fake):
+    ok(fake, "snapshot")
+    ok(fake, "launch")
+    no(fake, "expected menu:keys, but the screen is menu:scan", "key", "menu:keys:ok")
+    no(fake, "expected scan", "key", "scan:left")
+    no(fake, "expected =Nope", "key", "=Nope:ok")
+    no(fake, "closes the app", "key", "back")
+    no(fake, "closes the app", "key", "menu:back")
+    no(fake, "closes the app", "key", "=Scan:back")
+    fake.place = "nowhere"
+    no(fake, "not one that scripts/flipper knows", "key", "ok")
+    assert fake.app == "wM-Buster"
+
+
+def test_the_app_closes_between_two_keys(fake):
+    ok(fake, "snapshot")
+    ok(fake, "launch")
+    fake.exit_after = "Keys"
+    before = len(fake.keys)
+    code, out = run(fake, "key", "down", "ok", "ok", "ok")
+    assert code == 1 and "not open any more" in out, out
+    assert [k for _, k in fake.keys[before:]] == ["down", "ok"], fake.keys[before:]
+
+
+def test_keys(fake):
+    ok(fake, "snapshot")
+    ok(fake, "launch")
+    out = ok(fake, "key", "menu:scan:ok", "scan:left", "config:down", "back", "scan:back", "menu:down",
+             "menu:down", "menu:export:ok", "popup:wait", "menu:wait")
+    assert "menu:export: ok -> popup:exported" in out, out
+    ok(fake, "quit")
+    assert fake.app is None and fake.keys[-1] == ("menu", "back")
+
+
+def test_clear_meters(fake):
+    ok(fake, "snapshot")
+    ok(fake, "launch")
+    no(fake, "not a list of synthetic meters", "clear-meters")
+    ok(fake, "synthetic", "3")
+    ok(fake, "launch")
+    code, out = run(fake, "key", "down", "down", "down", "ok", "right")
+    assert code == 1 and "clear-meters" in out and fake.place == "dialog", out
+    ok(fake, "key", "clear-dialog:left")
+    assert "Cleared" in ok(fake, "clear-meters")
+    ok(fake, "restore")
+
+
+def test_launch_looks_before_ok(fake):
+    ok(fake, "snapshot")
+    fake.place, fake.path = "browser", "/ext/apps/Sub-GHz"
+    no(fake, "desktop is not on show", "launch")
+    fake.place, fake.crash = "crash", "furi_check failed"
+    no(fake, "an earlier crash", "launch")
+    assert "furi_check failed" in ok(fake, "crash", "--dismiss")
+    ok(fake, "launch", "--reboot")
+    # A missing app must not end in an OK on another row.
+    ok(fake, "close")
+    fake.files["/ext/apps/Sub-GHz/Sensors/other.fap"] = fake.files.pop(FAP)
+    code, out = run(fake, "launch")
+    assert code == 1 and "not in the Apps list" in out and fake.app is None, out
+
+
+def test_restore(fake):
+    before = owner(fake)
+    ok(fake, "snapshot")
+    no(fake, "already there", "snapshot")
+    fake.files[link.DATA + "/log/new.log"] = b"new"
+    fake.dirs.add(link.DATA + "/export")
+    fake.files[link.DATA + "/export/a.csv"] = b"new"
+    del fake.files[KEYS_FILE]
+    fake.files[link.DATA + "/log/old.log"] = b"changed"
+    fake.files[FAP] = b"\x7fELF test build"
+    code, out = run(fake, "compare")
+    assert code == 1 and all(w in out for w in ("missing", "changed", "new")), out
+    assert "secret" not in out
+    ok(fake, "restore")
+    assert owner(fake) == before
+    assert not tool.Snapshot.exists()
+
+
+def test_restore_never_writes_to_subghz(fake):
+    ok(fake, "snapshot")
+    fake.files["/ext/subghz/gate.sub"] = b"damaged"
+    fake.files["/ext/subghz/new.sub"] = b"new"
+    code, out = run(fake, "restore")
+    assert code == 1 and "gate.sub" in out and "snapshot stays" in out, out
+    assert fake.files["/ext/subghz/gate.sub"] == b"damaged" and "/ext/subghz/new.sub" in fake.files
+    assert tool.Snapshot.exists()
+
+
+def test_worst_case(fake):
+    before = owner(fake)
+    out = ok(fake, "worst-case", "--meters", "5", "--runs", "2", "--do", "export", "--times", "2", "--hold", "0")
+    assert out.count("export: ok, ok; rows in the files: 5, 5") == 2, out
+    assert owner(fake) == before and not tool.Snapshot.exists()
+
+
+def test_worst_case_after_a_crash(fake):
+    before = owner(fake)
+    fake.crash_on = "Export CSV"
+    code, out = run(fake, "worst-case", "--do", "export", "--hold", "0")
+    assert code == 1 and "REBOOTED" in out and "out of memory" in out, out
+    assert owner(fake) == before and fake.place == "desktop", out
+
+
+def test_worst_case_after_an_error(fake):
+    before = owner(fake)
+    fake.exit_after = "Keys"
+    code, out = run(fake, "worst-case", "--do", "keys", "--hold", "0")
+    assert code == 1 and "STOPPED" in out, out
+    assert owner(fake) == before, out
+
+
+def test_worst_case_interrupted(fake):
+    before = owner(fake)
+    ok(fake, "snapshot")
+
+    def stop():
+        while not fake.worker:
+            time.sleep(0.02)
+        os.kill(os.getpid(), signal.SIGTERM)
+    threading.Thread(target=stop, daemon=True).start()
+    code, out = run(fake, "worst-case")
+    assert code == 130 and "Restored" in out, out
+    assert owner(fake) == before and tool.Snapshot.exists(), "a snapshot from before is kept"
+
+
+def test_worst_case_interrupted_during_reboot(fake):
+    before = owner(fake)
+
+    def reboot():
+        fake.rpc = fake.stream = False
+        fake.app, fake.place = None, "desktop"
+        os.unlink(fake.port)  # gone from USB for a second, as in a real reboot
+        os.close(fake.slave)
+        os.close(fake.master)
+        os.kill(os.getpid(), signal.SIGTERM)
+        time.sleep(1)
+        fake.plug_in()
+    fake.reboot = reboot
+    code, out = run(fake, "worst-case", "--meters", "5")
+    assert code == 130 and owner(fake) == before and not tool.Snapshot.exists(), out
+
+
+def lose_link_before(call, at):
+    """The first call finds the port gone, as pyserial says it; args[at] is the Cli."""
+    first = [True]
+
+    def gone():
+        raise termios.error(6, "Device not configured")
+
+    def wrapped(*args):
+        if first and first.pop():
+            args[at].s.reset_input_buffer = gone
+        return call(*args)
+    return wrapped
+
+
+def test_link_lost_during_restore(fake):
+    before = owner(fake)
+    tool.Snapshot.compare = lose_link_before(tool.Snapshot.compare, 1)
+    code, out = run(fake, "worst-case", "--meters", "3", "--hold", "0")
+    assert code == 0 and "trying again" in out and owner(fake) == before, out
+
+
+def test_link_lost_before_the_runs(fake):
+    before = owner(fake)
+    tool.put_synthetic = lose_link_before(tool.put_synthetic, 0)
+    code, out = run(fake, "worst-case", "--meters", "3", "--hold", "0")
+    assert code == 1 and "the Flipper is gone" in out and owner(fake) == before, out
+
+
+def test_a_cut_short_snapshot_is_none(fake):
+    get = tool.Cli.get
+
+    def cut(*_):
+        raise KeyboardInterrupt
+    tool.Cli.get = cut
+    assert run(fake, "snapshot")[0] == 130
+    tool.Cli.get = get
+    assert not os.path.exists(tool.SNAPSHOT)
+    os.makedirs(tool.SNAPSHOT)  # killed before it could clean up
+    assert "snapshot    none" in ok(fake, "status")
+    no(fake, "no snapshot", "restore")
+    ok(fake, "worst-case", "--meters", "5", "--hold", "0")
+
+
+def test_restore_reopens_an_app_that_was_open(fake):
+    fake.app, fake.place = "wM-Buster", "menu"
+    ok(fake, "snapshot")
+    assert fake.app is None
+    out = ok(fake, "restore")
+    assert "Opened the app again" in out and fake.app == "wM-Buster", out
+
+
+def test_cli_only_reads(fake):
+    for command in ("date 2030-01-01 00:00:00 1", "help \x7f\x7f\x7f\x7f\x7fvibro 1", "top", "vibro 1",
+                    "storage list /ext\rvibro 1", "storage remove " + KEYS_FILE, "input send ok short"):
+        no(fake, "not a read-only command", "cli", command)
+    assert "keys.csv" in ok(fake, "cli", "storage", "list", f'"{link.DATA}"')
+
+
+def test_bad_steps(fake):
+    ok(fake, "snapshot")
+    ok(fake, "launch")
+    for step in ("=:ok", "= :wait", "=\u00dcnknown:ok", "wait", "enter", "menu:ok@twice", "menu:scan:ok@"):
+        no(fake, "not a", "key", step)
+
+
+def test_install(fake):
+    no(fake, "no snapshot", "install", __file__)
+    ok(fake, "snapshot")
+    no(fake, "is not a .fap", "install", __file__)
+
+
+def test_text_is_found_and_read(_):
+    c = Canvas()
+    c.bar(0, 0, 123, 15)
+    c.text(8, 11, "Export CSV", inverted=True)
+    c.text(8, 27, "Database_v2 furi_check")
+    c.text(8, 45, "Not enough memory", "primary")
+    frame = screen.Frame(c.data())
+    assert frame.selected("Scan", "Export CSV") == "Export CSV"
+    assert not frame.find("Data") and not frame.find("Database_v2", inverted=True)
+    assert frame.lines() == ["Export CSV", "Database_v2 furi_check", "Not enough memory"], frame.lines()
+
+
+def run_one(name):
+    link_sleep = time.sleep
+    tool.time = link.time = type("Fast", (), {  # the waits for a real device, shortened
+        "sleep": staticmethod(lambda s: link_sleep(min(s, 0.02))), "time": staticmethod(time.time)})
+    folder = tempfile.mkdtemp()
+    tool.SNAPSHOT = os.path.join(folder, "snapshot")
+    fake, code = Fake(folder), 0
+    try:
+        globals()[name](fake)
+    except BaseException:
+        code = 1
+        traceback.print_exc(limit=-3)
+    fake.alive = False
+    shutil.rmtree(folder, ignore_errors=True)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)
+
+
+def main():
+    """Every test in a process of its own, all at once."""
+    if len(sys.argv) > 1:
+        run_one(sys.argv[1])
+    names = [n for n in globals() if n.startswith("test_")]
+    running = {n: subprocess.Popen([sys.executable, "-B", __file__, n], stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT, text=True) for n in names}
+    failed = 0
+    for name, process in running.items():
+        out, _ = process.communicate()
+        failed += process.returncode != 0
+        if process.returncode:
+            print(f"FAIL {name}\n{out}")
+    print(f"flipper: {len(names) - failed} of {len(names)} tests passed")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

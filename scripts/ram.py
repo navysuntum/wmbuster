@@ -4,9 +4,12 @@ Run it through scripts/ram, which picks the toolchain's python3 from .ufbt/
 (it has pyserial). Subcommands:
 
   static              sections, struct sizes and the biggest static buffers
-                      of the last build (.ufbt/build/wmbuster_d.elf)
+                      of the last build (.ufbt/build/wmbuster_d.elf), or of
+                      another one with --elf
   device              free heap on a connected Flipper with the app closed
-                      and open, launched the same way every time
+                      and open, started with `loader open`: about 11.5 KB
+                      more than from the Apps menu. The worst case is
+                      `scripts/flipper worst-case`
 
 device options: --reboot (clean heap minimum first), --app PATH (the .fap
 on the SD card), --port DEV, --wait SEC, --keep-open, --min-free KB (exit 1
@@ -21,7 +24,8 @@ import subprocess
 import sys
 import time
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from flipper_link import ROOT, Cli, FlipperError, find_port, reboot
+
 ELF = os.path.join(ROOT, ".ufbt", "build", "wmbuster_d.elf")
 STRUCTS = ("WmbusApp", "WmbusMeter", "DetailModel")
 
@@ -40,10 +44,11 @@ def run(cmd):
 # ---------- static ----------
 
 def cmd_static(args):
-    if not os.path.exists(ELF):
-        sys.exit("scripts/ram: no build yet; run scripts/ufbt first")
+    elf = args.elf or ELF
+    if not os.path.exists(elf):
+        sys.exit(f"scripts/ram: no {elf}; run scripts/ufbt first")
     sections = {}
-    for line in run([tool("arm-none-eabi-size"), "-A", ELF]).splitlines():
+    for line in run([tool("arm-none-eabi-size"), "-A", elf]).splitlines():
         m = re.match(r"^\.(text|rodata|data|bss)\s+(\d+)", line)
         if m:
             sections[m.group(1)] = int(m.group(2))
@@ -56,14 +61,14 @@ def cmd_static(args):
     gdb = [tool("arm-none-eabi-gdb"), "-batch"]
     for s in STRUCTS:
         gdb += ["-ex", f"print sizeof({s})"]
-    out = run(gdb + [ELF])
+    out = run(gdb + [elf])
     sizes = re.findall(r"^\$\d+ = (\d+)", out, re.M)
     print("Structs (bytes):")
     for name, size in zip(STRUCTS, sizes):
         print(f"  {name:<12} {int(size):>7}")
 
     syms = []
-    for line in run([tool("arm-none-eabi-nm"), "-S", "--size-sort", "-t", "d", ELF]).splitlines():
+    for line in run([tool("arm-none-eabi-nm"), "-S", "--size-sort", "-t", "d", elf]).splitlines():
         parts = line.split()
         if len(parts) == 4 and parts[2] in "bBdD":
             syms.append((int(parts[1]), parts[3]))
@@ -74,102 +79,27 @@ def cmd_static(args):
 
 # ---------- device ----------
 
-class Cli:
-    def __init__(self, port):
-        import serial  # the toolchain python has pyserial
-
-        try:
-            self.s = serial.Serial(port, 230400, timeout=1)
-        except serial.SerialException as e:
-            sys.exit(f"scripts/ram: cannot open {port} ({e}); close qFlipper, "
-                     "lab.flipper.net or another CLI session")
-        time.sleep(0.5)
-        self.s.read(20000)
-
-    def cmd(self, line, wait=1.0):
-        self.s.write((line + "\r\n").encode())
-        time.sleep(wait)
-        return self.s.read(50000).decode(errors="replace")
-
-    def close(self):
-        self.s.close()
-
-
-def find_port(arg):
-    if arg:
-        return arg
-    ports = sorted(glob.glob("/dev/cu.usbmodemflip*") + glob.glob("/dev/ttyACM*"))
-    if not ports:
-        sys.exit("scripts/ram: no Flipper on USB (pass --port)")
-    return ports[0]
-
-
-def heap(cli):
-    out = cli.cmd("free")
-    vals = {}
-    for key, pat in (("free", r"Free heap size: (\d+)"),
-                     ("min", r"Minimum heap size: (\d+)"),
-                     ("block", r"Maximum heap block: (\d+)")):
-        m = re.search(pat, out)
-        if not m:
-            sys.exit(f"scripts/ram: unexpected `free` output:\n{out}")
-        vals[key] = int(m.group(1))
-    return vals
-
-
-def default_app(cli):
-    fam = open(os.path.join(ROOT, "application.fam")).read()
-    cat = re.search(r'fap_category="([^"]+)"', fam).group(1)
-    appid = re.search(r'appid="([^"]+)"', fam).group(1)
-    base = f"/ext/apps/{cat}"
-    candidates = [f"{base}/{appid}.fap"]
-    for m in re.finditer(r"\[D\] (\S+)", cli.cmd(f"storage list {base}")):
-        candidates.append(f"{base}/{m.group(1)}/{appid}.fap")
-    for path in candidates:
-        if "File, size" in cli.cmd(f"storage stat {path}", 0.5):
-            return path
-    sys.exit(f"scripts/ram: {appid}.fap not found under {base}; pass --app")
-
-
-def wait_for_port(port, secs=60):
-    gone_by = time.time() + 10
-    while os.path.exists(port) and time.time() < gone_by:
-        time.sleep(0.5)
-    deadline = time.time() + secs
-    while time.time() < deadline:
-        if os.path.exists(port):
-            time.sleep(4)  # let the CLI come up
-            return
-        time.sleep(1)
-    sys.exit("scripts/ram: the Flipper did not come back after the reboot")
-
-
 def kb(n):
     return f"{n / 1024:.1f} KB"
 
 
 def cmd_device(args):
-    port = find_port(args.port)
-    cli = Cli(port)
+    cli = Cli(find_port(args.port))
+    if cli.running():
+        cli.close_app()
     if args.reboot:
-        cli.cmd("loader close", 1.5)
-        cli.s.write(b"power reboot\r\n")
-        time.sleep(0.5)
-        cli.close()
-        wait_for_port(port)
-        cli = Cli(port)
-    app = args.app or default_app(cli)
-
-    cli.cmd("loader close", 1.5)
-    before = heap(cli)
-    cli.cmd(f"loader open {app}", args.wait)
-    info = cli.cmd("loader info")
-    if "is running" not in info:
-        cli.close()
-        sys.exit(f"scripts/ram: the app did not start:\n{info}")
-    running = heap(cli)
+        reboot(cli)
+    app = args.app or next(iter(cli.find_apps()), None)
+    if not app:
+        raise FlipperError("the app is not installed in its category folder; pass --app")
+    before = cli.heap()
+    cli.cmd(f'loader open "{app}"', args.wait + 15)
+    time.sleep(args.wait)
+    if not cli.running():
+        raise FlipperError("the app did not start")
+    running = cli.heap()
     if not args.keep_open:
-        cli.cmd("loader close", 1.5)
+        cli.close_app()
     cli.close()
 
     print(f"App: {app}")
@@ -189,6 +119,7 @@ def main():
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("static", help="RAM use from the last build")
     s.add_argument("--top", type=int, default=10)
+    s.add_argument("--elf", help="another build's wmbuster_d.elf")
     d = sub.add_parser("device", help="free heap on a connected Flipper")
     d.add_argument("--port")
     d.add_argument("--app", help="the .fap path on the Flipper")
@@ -197,7 +128,10 @@ def main():
     d.add_argument("--keep-open", action="store_true")
     d.add_argument("--min-free", type=float, metavar="KB")
     args = p.parse_args()
-    cmd_static(args) if args.cmd == "static" else cmd_device(args)
+    try:
+        cmd_static(args) if args.cmd == "static" else cmd_device(args)
+    except FlipperError as e:
+        sys.exit(f"scripts/ram: {e}")
 
 
 if __name__ == "__main__":

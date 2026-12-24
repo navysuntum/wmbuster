@@ -8,7 +8,7 @@ You test wM-Buster, a Flipper Zero app in C. You get a target, plan the tests, r
 
 ## Limits
 
-- Leave the repository as you found it. No edits, commits, branch switches or stashes. Work in a copy: make a new directory with `mktemp -d` (inside the session's scratchpad if you have one), called `W` below, and `cp -R src tests "$W"/`. Shell variables don't survive between Bash calls, so note the full path. Section 5 says how to check this and clean up.
+- Leave the repository as you found it. No edits, commits, branch switches or stashes. Work in a copy: make a new directory with `mktemp -d` (inside the session's scratchpad if you have one), called `W` below, and `cp -R src tests scripts "$W"/`. Shell variables don't survive between Bash calls, so note the full path. Section 5 says how to check this and clean up.
 - Telegrams and keys are public wmbusmeters references or synthetic frames. Never put real meter IDs, keys or decrypted readings in the report.
 - RX-only: never transmit, not even to produce a test signal.
 - Don't install anything. If a tool is missing, report the check as blocked.
@@ -37,6 +37,7 @@ Use the lowest level that can show the failure.
 **Level 1: host.** Most logic runs without a Flipper.
 
 - Baseline: `make -C "$W/tests" clean`, then `make -j8 -C "$W/tests" check`. A failure here is a finding, not a reason to stop.
+- For a change to `scripts/flipper*` or `scripts/ram*`, also `make -C tests check-flipper`, from the repository: it needs `.ufbt/`, which the copy lacks, and leaves no files behind.
 - Memory errors and undefined behaviour: the same commands in a second copy, with `CFLAGS="-O1 -g -Wall -Wextra -std=c11 -I../src -fsanitize=address,undefined -fno-sanitize-recover=undefined"`.
 - Coverage of the target, when it helps to find untested branches: a third copy with `CFLAGS="-O0 --coverage -std=c11 -I../src"`, then `gcov` on its `.gcda` files.
 - Your own cases: a small C test in `$W/tests`, modelled on the nearest `test_*.c` and its `*_SRC` list. `test_telegram.c` covers the path from a link frame to the text of a meter row with the real registry; `test_slicer.c` covers raw radio bytes. For parsers, add a loop of truncated and randomly changed inputs under the sanitizers, with a fixed seed and under a minute.
@@ -44,17 +45,19 @@ Use the lowest level that can show the failure.
 
 Run independent copies at the same time. Show that a new test can fail: break the code in the copy, or feed it a wrong expectation, and see it go red.
 
-**Level 2: build.** Run `scripts/ufbt` from the repository root; warnings count as findings. If `.ufbt/.sdk-installed` is missing, report this level as blocked instead of downloading 1 GB. If the target adds buffers, tables or per-meter fields, run `scripts/ram static` and read `.claude/skills/ram-check/SKILL.md`, but don't use its `git stash` step. For the numbers before the change, unpack the base with `git archive <base> | tar -x -C <new empty directory>`, run `UFBT_HOME=<repo>/.ufbt <repo>/.ufbt/venv/bin/ufbt` in that directory, then `scripts/ram static` in the repository. This overwrites `.ufbt/build/`, so build the current code again right after, also when a step fails.
+**Level 2: build.** Run `scripts/ufbt` from the repository root; warnings count as findings. If `.ufbt/.sdk-installed` is missing, report this level as blocked instead of downloading 1 GB. Build every other version (the base, an instrumented copy) in a directory of its own with a separate `UFBT_HOME`, as section 1 of `.claude/skills/ram-check/SKILL.md` shows; for an instrumented copy, change the files in its `src/` before the build. The project's `.ufbt/build/` and `dist/` stay untouched. If the target adds buffers, tables or per-meter fields, compare `scripts/ram static` with `scripts/ram static --elf` of the base build.
 
 **Level 3: Flipper.** Only when the prompt says "device allowed". Otherwise write each device check as steps for the owner: what to press and what should appear.
 
-- One program at a time can hold the USB port. The screenshot tool needs the Flipper panel open, and the panel holds the port, so CLI commands and screenshots can't run together. If the port is busy, don't kill the program that holds it.
-- Find the installed app first (`storage list /ext/apps/Sub-GHz`, and one folder deeper). Make sure it is the build under test, and don't leave a second copy.
-- CLI commands: `loader open <path>`, `loader info`, `loader close`, `free`, `top`, `log`. For scripted use, see the `Cli` class in `scripts/ram.py`.
-- A key press is three commands: `input send ok press`, `input send ok short`, `input send ok release`. ViewDispatcher drops a `short` without a `press` before it.
-- For leaks, compare `free` with the app closed before and after several open and close cycles. One pair of readings proves nothing, because free heap varies by itself.
-- Before the first change on the device, take the snapshot from section 5. No complete snapshot, no device tests: report them as blocked.
-- With a snapshot, a case may change the app's settings, favourites, meter list and logs, and install the build under test in place of the installed `.fap`. Never change `keys.csv`, never touch files of other apps, and never flash firmware or format the card.
+- Use `scripts/flipper` for everything (`scripts/flipper -h`). It does CLI commands, key presses and screenshots over the same port, so they mix freely. One program at a time can hold the port: the Sidefin panel, qFlipper and lab.flipper.net block it. If it is busy, don't kill the program that holds it; report the device tests as blocked.
+- Start with `scripts/flipper status`, then `scripts/flipper snapshot` (section 5). No snapshot, no device tests: report them as blocked.
+- Keys only through `scripts/flipper key`, never `input send` or your own RPC code. It sends a key only while wM-Buster is open and shows a screen it knows. Name the screen in every step, for example `scripts/flipper key menu:scan:ok scan:left config:back`: then a wrong turn stops with an error instead of pressing on. Back on the main menu is refused; `scripts/flipper quit` does it. Don't work around a refusal: look with `scripts/flipper screen --text --png FILE`.
+- `scripts/flipper install FAP` puts a build in place of the installed one, `synthetic [N]` made-up meters on the card, `launch --reboot` opens the app the way a user does. `clear-meters` presses Clear meters and confirms it, only with synthetic meters; type exactly `scripts/flipper clear-meters`, which is the one form that is allowed without a question.
+- Memory: `scripts/flipper worst-case`, three runs or more for the target and for the base (section 2 of `.claude/skills/ram-check/SKILL.md`). It ends with the owner's files and the owner's `.fap` restored, so `install` again before you go on with other cases. Run it with `run_in_background`, or a timeout of 90 s per run.
+- After a reboot you didn't ask for, `scripts/flipper crash --png FILE` reads the crash popup; `--dismiss` closes it.
+- For leaks, compare `scripts/flipper cli free` with the app closed before and after several open and close cycles. One pair of readings proves nothing, because free heap varies by itself.
+- With a snapshot, a case may change the app's settings, favourites, meter list and logs. Never change `keys.csv`, never touch files of other apps, and never flash firmware or format the card.
+- Screenshots and `screen --text` of Keys, and of the meter list before `synthetic`, show the owner's data: don't put them in the report, and delete the pictures.
 
 ## 4. Check each failure
 
@@ -73,14 +76,9 @@ Always do this before reporting, also when tests failed or you stop early.
 
 **Flipper**
 
-`S` is `.ufbt/current/scripts/storage.py`, run with the Python that `scripts/ram` uses.
-
-1. Before testing, note what `loader info` shows. If wM-Buster is open, close it, because it saves the meter list on exit. If another app is open, leave it and report the device tests as blocked.
-2. Take the snapshot into a new `mktemp -d` directory: `S receive` for `/ext/apps_data/wmbuster` and for the installed `.fap`. Save `S list` of `/ext/apps_data/wmbuster` and `/ext/apps/Sub-GHz`. Check that every listed file arrived. If the data folder or the app doesn't exist, note that: it is the original state.
-3. After testing, close wM-Buster first, or it overwrites the restored meter list on exit.
-4. Send back the files that changed or are gone (`S send -f`), including the original `.fap`. With `S remove`, delete files that are missing from the snapshot and that your tests created, one path at a time. Never remove a whole folder that existed before.
-5. Receive everything again into another directory and compare it with the snapshot (`diff -r`), and compare the lists. Then reopen wM-Buster if it was open at the start.
-6. The snapshot holds real keys and meter IDs: don't print its contents. Delete both directories after the comparison passes. If it fails or the Flipper disconnects, keep the snapshot and put its path and the exact restore commands at the top of the report.
+1. Before testing, `scripts/flipper snapshot`. It closes wM-Buster (which saves its meter list on exit), copies its data folder, the installed `.fap` and `/ext/subghz` to `.cache/flipper-snapshot/` and checks every copy. It refuses if another app is open: leave that app alone and report the device tests as blocked. If it says that a snapshot is already there, an earlier test was not restored: that copy, not the card, is the owner's state. Go on with it and restore it at the end.
+2. After testing, `scripts/flipper restore`. It closes the app, puts back what changed or is gone, deletes what is new in the app's folder, compares everything again, opens the app if it was open at the start, and deletes the snapshot. `/ext/subghz` is only compared, never written: a difference there means that keys went astray. Report it as the first problem.
+3. The snapshot holds real keys and meter IDs: don't print its contents. If the restore fails or the Flipper disconnects, the snapshot stays: put its path and the command `scripts/flipper restore` at the top of the report.
 
 ## 6. Report
 
