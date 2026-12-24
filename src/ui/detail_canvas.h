@@ -28,6 +28,8 @@ typedef struct DetailCanvas DetailCanvas;
 DetailCanvas* detail_canvas_alloc(void);
 void          detail_canvas_free(DetailCanvas* dc);
 View*         detail_canvas_get_view(DetailCanvas* dc);
+/* Heap that detail_canvas_alloc takes. */
+size_t        detail_canvas_heap(void);
 
 /* Called when Left is pressed on the Info page, the [< Scan] button. The
  * caller leaves the screen the same way Back does. */

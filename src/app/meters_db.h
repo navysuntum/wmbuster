@@ -2,7 +2,8 @@
 #include "wmbus_app_i.h"
 
 /* Bytes the meter table may take from the heap now (meter_table_spare),
- * with what the radio may still have to load set aside. */
+ * with what the radio, the worker and the screens not open yet
+ * (wmbus_app_pending_heap) may still take set aside. */
 size_t meters_db_spare(const WmbusApp* app);
 
 /* Find or insert a meter row by (M, ID) and count the telegram. Evicts as

@@ -570,8 +570,12 @@ static bool detail_view_input(InputEvent* ev, void* ctx) {
             }
         },
         need);
-    /* Outside the model lock: the callback switches scenes. */
-    if(leave && dc->leave_cb) dc->leave_cb(dc->leave_ctx);
+    /* Outside the model lock: the callback switches scenes. Leaving frees
+     * this canvas, so nothing may touch dc after that. */
+    if(leave) {
+        if(dc->leave_cb) dc->leave_cb(dc->leave_ctx);
+        return consumed;
+    }
     if(pin && dc->pin_cb) dc->pin_cb(dc->pin_ctx);
     if(key && dc->key_cb) dc->key_cb(dc->key_ctx);
     if((finder_on || finder_off) && dc->finder_cb) dc->finder_cb(dc->finder_ctx, finder_on);
@@ -595,6 +599,12 @@ void detail_canvas_free(DetailCanvas* dc) {
     if(!dc) return;
     view_free(dc->view);
     free(dc);
+}
+
+/* On top of the two sizes: the View, its model's mutex and the block
+ * headers. */
+size_t detail_canvas_heap(void) {
+    return sizeof(DetailCanvas) + sizeof(DetailModel) + 232;
 }
 
 View* detail_canvas_get_view(DetailCanvas* dc) { return dc->view; }

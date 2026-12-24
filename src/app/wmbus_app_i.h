@@ -22,6 +22,7 @@
 #include "meter_table.h"
 #include "favourites.h"
 #include "settings.h"
+#include "../ui/scan_canvas.h"
 
 #define WMBUS_APP_DATA_DIR       EXT_PATH("apps_data/wmbuster")
 #define WMBUS_APP_KEYS_FILE      WMBUS_APP_DATA_DIR "/keys.csv"
@@ -73,7 +74,6 @@ typedef struct {
 typedef struct WmbusApp WmbusApp;
 typedef struct WmbusWorker WmbusWorker;
 
-struct ScanCanvas;        /* fwd-decl: defined in ui/scan_canvas.h        */
 struct DetailCanvas;      /* fwd-decl: defined in ui/detail_canvas.h      */
 struct AboutCanvas;       /* fwd-decl: defined in ui/about_canvas.h       */
 struct KeyStore;          /* fwd-decl: defined in key_store.h             */
@@ -88,7 +88,9 @@ struct WmbusApp {
     Popup*             popup;
     ByteInput*         byte_input;
     DialogEx*          clear_dialog; /* NULL unless Clear meters is asking */
-    struct ScanCanvas*   scan_canvas;
+    /* NULL until their scene is entered, freed once it is left for good:
+     * wmbus_scan_view_open and friends. */
+    ScanCanvas*          scan_canvas;
     struct DetailCanvas* detail_canvas;
     struct AboutCanvas*  about_canvas;
     struct KeyStore*     key_store;
@@ -108,10 +110,12 @@ struct WmbusApp {
      * only; zeroed with the app. */
     WmbusCompactCache  compact;
 
-    WmbusWorker*       worker;
+    WmbusWorker*       worker;         /* NULL unless receiving */
     FuriMutex*         lock;
     bool               alerts_active;  /* scan screens: telegrams beep / buzz */
     bool               led_active;     /* set while cyan blink is running */
+    bool               no_memory;      /* the scene shows the no-memory popup */
+    ScanPosition       scan_position;  /* of the Scan list while it is closed */
     bool               on_meters_view; /* tick callback rebuilds list while true */
     bool               on_detail_view; /* tick callback refreshes the detail page */
     uint16_t           detail_manuf;   /* meter shown on the detail page: looked up */
@@ -167,11 +171,32 @@ void wmbus_app_on_telegram(
     const uint8_t* frame, size_t len,
     int8_t rssi);
 
+/* The Scan and Detail screens exist only while their scene is open or under
+ * the current one, to save heap. open creates the screen unless it is there
+ * and returns false, creating nothing, when the heap is too short. Close a
+ * screen once another view is shown: removing the current one stops the
+ * dispatcher, which closes the app. */
+bool wmbus_scan_view_open(WmbusApp* app);
+void wmbus_scan_view_close(WmbusApp* app);
+bool wmbus_detail_view_open(WmbusApp* app);
+void wmbus_detail_view_close(WmbusApp* app);
+
+/* Heap that the worker and the screens above would still take. */
+size_t wmbus_app_pending_heap(const WmbusApp* app);
+
+/* What a scene shows instead of its screen when the heap is too short: a
+ * popup that goes back to the previous scene. Such a scene calls event and
+ * hide from its handlers; both do nothing while the popup is not up. */
+void wmbus_no_memory_show(WmbusApp* app);
+bool wmbus_no_memory_event(WmbusApp* app, SceneManagerEvent e);
+void wmbus_no_memory_hide(WmbusApp* app);
+
 /* Idempotent helpers: start/stop the SubGHz worker + the scan cues (cyan
  * LED and per-telegram alert, each as far as the settings allow).
  * Used by the Meters and Detail views so navigation between them does not
- * tear the radio down. */
-void wmbus_scanning_start(WmbusApp* app);
+ * tear the radio down. start creates the worker and stop frees it; start
+ * returns false, with nothing running, when the heap is too short. */
+bool wmbus_scanning_start(WmbusApp* app);
 void wmbus_scanning_stop(WmbusApp* app);
 
 /* Cues-only control: pause/resume the scan LED and the per-telegram alert

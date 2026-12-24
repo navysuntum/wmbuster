@@ -27,9 +27,23 @@ typedef struct {
     char     value[16];  /* short reading, e.g. "381.6 m3", or ENC  */
 } ScanRow;
 
+/* Where the list stands. */
+typedef struct {
+    size_t cursor; /* selected row */
+    size_t scroll; /* topmost visible row */
+} ScanPosition;
+
 ScanCanvas* scan_canvas_alloc(void);
 void        scan_canvas_free(ScanCanvas* sc);
 View*       scan_canvas_get_view(ScanCanvas* sc);
+/* Heap that scan_canvas_alloc takes. */
+size_t      scan_canvas_heap(void);
+
+/* The selected and the topmost row, to carry them over to the next
+ * ScanCanvas. The next scan_canvas_fill_rows limits them to the rows there
+ * are. */
+ScanPosition scan_canvas_get_position(ScanCanvas* sc);
+void         scan_canvas_set_position(ScanCanvas* sc, ScanPosition pos);
 
 /* OK-tap callback. ctx is the user-supplied pointer set previously. */
 typedef void (*ScanCanvasTapCb)(void* ctx, uint16_t meter_idx);

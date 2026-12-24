@@ -5,9 +5,12 @@
 
 size_t meters_db_spare(const WmbusApp* app) {
     size_t free_heap = memmgr_get_free_heap();
-    size_t radio = wmbus_radio_pending_heap(app->settings.module);
-    if(free_heap <= radio) return 0;
-    return meter_table_spare(free_heap - radio, memmgr_heap_get_max_free_block());
+    size_t max_block = memmgr_heap_get_max_free_block();
+    size_t app_pending = wmbus_app_pending_heap(app);
+    size_t pending = app_pending + wmbus_radio_pending_heap(app->settings.module);
+    if(free_heap <= pending || max_block <= app_pending) return 0;
+    /* The worker and the screens may all come out of the largest block. */
+    return meter_table_spare(free_heap - pending, max_block - app_pending);
 }
 
 WmbusMeter* meters_db_upsert(WmbusApp* app, uint16_t m, uint32_t id) {

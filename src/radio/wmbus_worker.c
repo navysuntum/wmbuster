@@ -41,11 +41,18 @@ bool wmbus_worker_is_external(const WmbusWorker* w) {
 
 static int32_t worker_thread(void* ctx);
 
+#define WORKER_STACK 3072
+
+/* On top of the two sizes: the FuriThread, its name and the block headers. */
+size_t wmbus_worker_heap(void) {
+    return sizeof(WmbusWorker) + WORKER_STACK + 416;
+}
+
 WmbusWorker* wmbus_worker_alloc(WmbusApp* app) {
     WmbusWorker* w = malloc(sizeof(WmbusWorker));
     memset(w, 0, sizeof(*w));
     w->app = app;
-    w->thread = furi_thread_alloc_ex("WmbusWorker", 3072, worker_thread, w);
+    w->thread = furi_thread_alloc_ex("WmbusWorker", WORKER_STACK, worker_thread, w);
     furi_thread_set_priority(w->thread, FuriThreadPriorityLow);
     return w;
 }
@@ -74,8 +81,6 @@ void wmbus_worker_stop(WmbusWorker* w) {
     wmbus_radio_close_external(w->ext);
     w->ext = NULL;
 }
-
-bool wmbus_worker_is_running(const WmbusWorker* w) { return w->running; }
 
 static int32_t worker_thread(void* ctx) {
     WmbusWorker* w = (WmbusWorker*)ctx;

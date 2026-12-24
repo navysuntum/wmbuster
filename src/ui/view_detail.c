@@ -266,6 +266,10 @@ static const char* copy_enc_text(WmbusApp* app, const WmbusMeter* mt, char* buf,
 
 void wmbus_view_detail_enter(void* ctx) {
     WmbusApp* app = ctx;
+    if(!wmbus_detail_view_open(app)) {
+        wmbus_no_memory_show(app);
+        return;
+    }
     detail_canvas_set_leave_callback(app->detail_canvas, on_leave, app);
     detail_canvas_set_pin_callback(app->detail_canvas, on_pin, app);
     detail_canvas_set_finder_callback(app->detail_canvas, on_finder, app);
@@ -341,11 +345,12 @@ void wmbus_view_detail_refresh(WmbusApp* app) {
 }
 
 bool wmbus_view_detail_event(void* ctx, SceneManagerEvent ev) {
-    (void)ctx; (void)ev; return false;
+    return wmbus_no_memory_event(ctx, ev);
 }
 
 void wmbus_view_detail_exit(void* ctx) {
     WmbusApp* app = ctx;
     set_finder(app, false);
     app->on_detail_view = false;
+    wmbus_no_memory_hide(app);
 }

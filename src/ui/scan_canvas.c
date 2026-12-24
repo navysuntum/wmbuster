@@ -302,7 +302,33 @@ void scan_canvas_free(ScanCanvas* sc) {
     free(sc);
 }
 
+/* On top of the two sizes: the View, its model's mutex and the block
+ * headers. */
+size_t scan_canvas_heap(void) {
+    return sizeof(ScanCanvas) + sizeof(ScanModel) + 232;
+}
+
 View* scan_canvas_get_view(ScanCanvas* sc) { return sc->view; }
+
+ScanPosition scan_canvas_get_position(ScanCanvas* sc) {
+    ScanPosition pos = {0};
+    with_view_model(sc->view, ScanModel * m,
+        {
+            pos.cursor = m->cursor;
+            pos.scroll = m->scroll;
+        },
+        false);
+    return pos;
+}
+
+void scan_canvas_set_position(ScanCanvas* sc, ScanPosition pos) {
+    with_view_model(sc->view, ScanModel * m,
+        {
+            m->cursor = pos.cursor;
+            m->scroll = pos.scroll;
+        },
+        false);
+}
 
 void scan_canvas_set_tap_callback(ScanCanvas* sc, ScanCanvasTapCb cb, void* ctx) {
     sc->cb = cb;

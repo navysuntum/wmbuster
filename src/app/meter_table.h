@@ -19,9 +19,10 @@
 #include "meter.h"
 #include "meter_data.h"
 
-/* Heap left for everything allocated after the rows: the radio thread's
- * stack (3 KB), decrypted texts, the SD log, file buffers for saving and
- * export, and the screens' own strings. */
+/* Heap left for everything allocated after the rows: decrypted texts, the
+ * SD log, file buffers for saving and export, and the screens' own strings.
+ * The worker, the Scan and Detail screens and the external CC1101's plugin
+ * come on top while they are not there yet (meters_db_spare). */
 #define METER_TABLE_HEAP_RESERVE  (8 * 1024)
 /* The largest free block that must exist before a row is taken from the
  * heap: the total can look fine while the heap is in pieces too small for

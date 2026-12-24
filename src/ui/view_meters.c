@@ -161,12 +161,16 @@ static void on_button(void* ctx, ScanButton button) {
 
 void wmbus_view_meters_enter(void* ctx) {
     WmbusApp* app = ctx;
+    /* The radio first, as it picks the one the header names. */
+    if(!wmbus_scan_view_open(app) || !wmbus_scanning_start(app)) {
+        wmbus_no_memory_show(app);
+        return;
+    }
     scan_canvas_set_tap_callback(app->scan_canvas, on_pick, app);
     scan_canvas_set_button_callback(app->scan_canvas, on_button, app);
-    /* First, as it picks the radio the header names. */
-    wmbus_scanning_start(app);
     rebuild(app);
     view_dispatcher_switch_to_view(app->view_dispatcher, WmbusViewScan);
+    wmbus_detail_view_close(app); /* back from Detail */
     app->on_meters_view = true;
     app->last_shown_seq = app->telegram_seq;
 }
@@ -177,13 +181,13 @@ void wmbus_view_meters_refresh(WmbusApp* app) {
 }
 
 bool wmbus_view_meters_event(void* ctx, SceneManagerEvent ev) {
-    (void)ctx; (void)ev;
-    return false;
+    return wmbus_no_memory_event(ctx, ev);
 }
 
 void wmbus_view_meters_exit(void* ctx) {
     WmbusApp* app = ctx;
     app->on_meters_view = false;
+    wmbus_no_memory_hide(app);
     /* Worker keeps running across navigation; the LED and the
      * per-telegram alert are gated by led_active / alerts_active in
      * wmbus_app.c. */
