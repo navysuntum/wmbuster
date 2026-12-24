@@ -28,7 +28,9 @@ Drive:
   close               close the app from outside (loader close)
   clear-meters        Clear meters, confirmed; only with synthetic meters
   worst-case          the worst memory case, start to end, with its own
-                      snapshot and restore; `worst-case -h` lists the options
+                      snapshot and restore. A run that reboots the Flipper is
+                      reported with its step and the last heap reading;
+                      `worst-case -h` lists the options
 
 A STEP is [SCREEN:]KEY. KEY is up, down, left, right, ok, back, or KEY@long.
 SCREEN is a name that `screen` prints (`menu` stands for every menu:...), or
@@ -447,10 +449,16 @@ def launch(cli, path):
     time.sleep(2.5)  # the meter list loads
 
 
-def reboot_and_launch(cli, path, tries=4):
-    """Returns how often the firmware refused to load the app first."""
+def reboot_and_launch(cli, path, run=None, tries=4):
+    """Returns how often the firmware refused to load the app first. run: the
+    Progress to keep."""
     for refusals in range(tries):
+        if run:
+            run.step = "rebooting"
         reboot(cli)
+        if run:
+            run.heap("on the desktop")
+            run.step = "launching the app"
         try:
             launch(cli, path)
             return refusals
@@ -461,7 +469,8 @@ def reboot_and_launch(cli, path, tries=4):
 
 def cli_key(cli, key, app):
     """A key press without a look at the screen, for where an RPC session would
-    change what is measured. The caller knows the screen by other means."""
+    change what is measured. The caller knows the screen by other means. Never
+    make this a command: such keys once reached the owner's files."""
     if cli.running() != app:
         raise FlipperError(f"`{key}` not sent: {app or 'the Apps list'} is not in front")
     for kind in ("press", "short", "release"):
@@ -479,23 +488,79 @@ def kb(n):
     return f"{n / 1024:.1f} KB" if n >= 1024 else f"{n} B"
 
 
-def scan_and_leave(cli):
+class Progress:
+    """How far a run got, for the line about a reboot: over RPC there is no CLI
+    to ask, and afterwards the numbers are gone."""
+
+    def __init__(self, cli):
+        self.cli, self.step, self.last = cli, "rebooting", "none in this run"
+
+    def heap(self, where):
+        heap = self.cli.heap()
+        self.last = (f"{kb(heap['free'])} free {where}, largest block {kb(heap['block'])}, "
+                     f"lowest since boot {kb(heap['min'])}")
+        return heap
+
+    def __str__(self):
+        return f"at step \"{self.step}\"; last heap reading: {self.last}"
+
+
+def receiving(cli):
+    """Whether the receiver's thread lives."""
+    return WORKER in cli.cmd("top 0")
+
+
+def scan_and_leave(cli, run):
     """Open Scan from the main menu, right after the launch, and leave it: the
     reception goes on. No RPC session here, as on Scan it costs the last heap
     and is not part of the case. That Scan is open shows by its receiver thread."""
-    before = cli.heap()
+    before = run.heap("in the menu")
+    run.step = "opening Scan"
     cli_key(cli, "ok", APP["name"])
     stop = time.time() + 5
-    while WORKER not in cli.cmd("top 0"):
+    while not receiving(cli):
         if time.time() > stop:
             raise FlipperError(f"Scan did not open ({kb(before['free'])} free in the menu)")
         time.sleep(0.3)
     time.sleep(1)
-    scan = cli.heap()
+    scan = run.heap("on Scan")
+    run.step = "leaving Scan"
     cli_key(cli, "back", APP["name"])
     time.sleep(1.2)
     need_app(cli)
-    return before, scan, cli.heap()
+    return before, scan, run.heap("back in the menu")
+
+
+def reopen_scan(cli, run):
+    """Open Scan once more, now that the RPC session is closed. The caller has
+    just seen menu:scan. Returns (what to print, whether Scan opened)."""
+    before = run.heap("in the menu after RPC")
+    run.step = "opening Scan after RPC"
+    cli_key(cli, "ok", APP["name"])
+    time.sleep(0.5)  # not longer: "Not enough memory" closes by itself after 2 s
+    run.heap("after OK on Scan, after RPC")  # for a reboot in the next step
+    # The thread proves nothing if the reception never stopped, so look; only
+    # now, as the session takes the memory that Scan needs.
+    run.step = "looking at Scan over RPC"
+    with Session(cli) as session:
+        stop = time.time() + 2
+        while (session.screen() or "menu").startswith("menu") and time.time() < stop:
+            session.rpc.pump(0.1)
+        screen = session.screen()
+    run.step = "leaving Scan after RPC"
+    free = f"{kb(before['free'])} free before it"
+    if screen != "scan":
+        need_app(cli)
+        return f"NOT OPENED, the screen is {screen or 'unknown'} ({free})", False
+    # Read again: 0.5 s after OK 6 KB less were free than on the first Scan,
+    # probably the external CC1101's plugin, not yet unloaded.
+    scan = run.heap("on Scan, after the look")
+    # Back to the menu, where every run ends, for the steps after --keep.
+    cli_key(cli, "back", APP["name"])
+    time.sleep(1.2)
+    need_app(cli)
+    return (f"opened ({free}, {kb(scan['free'])} on it; lowest {kb(scan['min'])} with the look over RPC)",
+            True)
 
 
 def do_export(session):
@@ -526,18 +591,25 @@ def do_keys(session):
 ACTIONS = {"export": (do_export, "exported"), "keys": (do_keys, "keys")}
 
 
-def worst_run(cli, app, args):
+def worst_run(cli, app, args, run):
     """One run. Returns (the line to print, whether all went well)."""
-    refusals = reboot_and_launch(cli, app)
-    menu, scan, left = scan_and_leave(cli)
+    refusals = reboot_and_launch(cli, app, run)
+    menu, scan, left = scan_and_leave(cli, run)
     exports = {n for n, _ in cli.ls(DATA + "/export")}
     action, good = ACTIONS.get(args.do, (None, None))
+    results = []
+    run.step = "opening RPC"
     with Session(cli) as session:
-        results = [action(session) for _ in range(args.times if action else 0)]
+        for n in range(args.times if action else 0):
+            run.step = f"{args.do} {n + 1} of {args.times}"
+            results.append(action(session))
+        run.step = "holding RPC open"
         session.rpc.pump(args.hold)
         session.wait("menu:scan", 3)
-    after = cli.heap()
+        run.step = "closing RPC"
+    after = run.heap("in the menu after RPC")
     need_app(cli)
+    run.step = "reading the results"
     line = (f"free {kb(menu['free'])} in the menu, {kb(scan['free'])} on Scan, {kb(left['free'])} back in "
             f"the menu (largest block {kb(left['block'])}); lowest {kb(left['min'])} before RPC, "
             f"{kb(after['min'])} with the screen on RPC")
@@ -553,6 +625,13 @@ def worst_run(cli, app, args):
         rows = [len(cli.get(f"{DATA}/export/{n}").splitlines()) - 1 for n in sorted(new)]
         line += f"; rows in the files: {', '.join(map(str, rows)) or 'no file'}"
         ok = ok and len(rows) == args.times and all(r == args.meters for r in rows)
+    if args.do:
+        # No failure either way: the app stops it when it is short of memory.
+        line += f"; reception after that: {'running' if receiving(cli) else 'stopped'}"
+    if args.reopen_scan:
+        text, opened = reopen_scan(cli, run)
+        line += f"; Scan after RPC: {text}"
+        ok = ok and opened
     return line, ok
 
 
@@ -590,26 +669,30 @@ def cmd_worst_case(args):
             cli.put(app, build)
         say(f"{args.runs} x {args.meters} synthetic meters, S1, Module {args.module}, build "
             f"{md5(cli.get(app))[:8]}")
-        for run in range(1, args.runs + 1):
+        for number in range(1, args.runs + 1):
             put_synthetic(cli, args.meters, args.module)
+            run = Progress(cli)
             try:
-                line, ok = worst_run(cli, app, args)
+                line, ok = worst_run(cli, app, args, run)
             except LostError as e:
-                reconnect(cli)
+                try:
+                    reconnect(cli)
+                except LostError as gone:
+                    raise LostError(f"run {number}: lost {run}; {gone}")
                 frame = shot(cli)
                 why = crash_text(frame) or "no crash popup"
                 if crash_text(frame):
                     dismiss_crash(cli)
-                line, ok = f"REBOOTED or lost ({why}; up {cli.uptime()} s): {e}", False
+                line, ok = f"REBOOTED or lost {run} ({why}; up {cli.uptime()} s): {e}", False
                 if args.png:
                     save_png([frame], args.png)
             except FlipperError as e:
-                line, ok = f"STOPPED: {e}", False
+                line, ok = f"STOPPED {run}: {e}", False
                 if args.png:
                     shot(cli).png(args.png)
             failed += not ok
-            say(f"run {run}: {'ok' if ok else 'FAILED'}: {line}")
-            if args.keep and run == args.runs and ok:
+            say(f"run {number}: {'ok' if ok else 'FAILED'}: {line}")
+            if args.keep and number == args.runs and ok:
                 break
             if cli.running():
                 cli.close_app()
@@ -886,10 +969,14 @@ def main(argv=None):
     command("worst-case", cmd_worst_case,
             (("--meters",), {"type": int, "default": 32}),
             (("--runs",), {"type": int, "default": 1}),
-            (("--do",), {"choices": sorted(ACTIONS), "help": "what to open while the screen is on RPC"}),
+            (("--do",), {"choices": sorted(ACTIONS), "help": "what to open while the screen is on RPC; the run then "
+                                                          "says whether the reception still runs"}),
             (("--times",), {"type": int, "default": 3, "help": "how often per run (default 3)"}),
             (("--hold",), {"type": float, "default": 5, "metavar": "SECONDS",
                            "help": "how long the RPC session stays after that (default 5)"}),
+            (("--reopen-scan",), {"action": "store_true",
+                                  "help": "after that, with RPC closed, open Scan again; the run fails "
+                                          "if it does not open, as with \"Not enough memory\""}),
             (("--module",), {"choices": ("Auto", "Internal", "External"), "default": "Auto"}),
             (("--fap",), {"help": "test this build instead of the installed one"}),
             (("--keep",), {"action": "store_true",

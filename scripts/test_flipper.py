@@ -5,6 +5,7 @@ the fonts), like the tool itself. Run it with `make -C tests check-flipper`; it
 takes about 25 s, so it is not part of `check`.
 """
 
+import collections
 import contextlib
 import hashlib
 import io
@@ -77,7 +78,9 @@ class Fake:
         self.keys, self.exports, self.exit_after = [], 0, None
         self.app, self.place, self.cursor, self.path = None, "desktop", 0, "/ext/apps"
         self.crash, self.popup_until, self.worker, self.popup = None, 0, False, "Exported"
-        self.crash_on, self.booted = None, time.time()
+        self.booted, self.stops_reception = time.time(), False
+        # {(event, n): call}: takes the place of the nth event, see happens().
+        self.at, self.seen = {}, collections.Counter()
         self.lock, self.alive, self.rpc, self.stream, self.sent = threading.RLock(), True, False, False, None
         # The tool waits for the port to go and come back: a link can do that.
         self.port = os.path.join(folder, "flipper")
@@ -126,7 +129,7 @@ class Fake:
         elif self.place == "keys":
             c.text(2, 12, "ABC 90000001")
         elif self.place == "popup":
-            c.text(30, 14, self.popup, "primary")
+            c.text(10, 14, self.popup, "primary")
         elif self.place == "dialog":
             c.text(30, 14, "Clear meters?", "primary")
         elif self.place == "nowhere":
@@ -134,6 +137,18 @@ class Fake:
         return c.data()
 
     # ---- what the keys do ----
+
+    def happens(self, event):
+        """Whether the test has something else in place of this event: OK on a
+        row (its name), "scan back", "start rpc" or "stop rpc" in the app."""
+        self.seen[event] += 1
+        instead = self.at.get((event, self.seen[event]))
+        if instead:
+            instead()
+        return bool(instead)
+
+    def out_of_memory(self):
+        self.do_crash("out of memory")
 
     def press(self, key):
         self.keys.append((self.place, key))
@@ -151,6 +166,8 @@ class Fake:
         elif self.place == "browser":
             rows = self.rows_here()
             if key == "ok" and rows[self.cursor] == "wM-Buster":
+                if self.happens("wM-Buster"):
+                    return
                 self.app, self.place, self.cursor = "wM-Buster", "menu", 0
             elif key == "ok":
                 self.path, self.cursor = f"{self.path}/{rows[self.cursor]}", 0
@@ -163,10 +180,12 @@ class Fake:
                 self.close_app()
             elif key == "ok":
                 row = MENU[self.cursor]
-                if row == self.crash_on:
-                    return self.do_crash("out of memory")
+                if self.happens(row):
+                    return
                 if row == self.exit_after:
                     return self.close_app()
+                if row in ("Export CSV", "Keys") and self.stops_reception:
+                    self.worker = False
                 if row == "Export CSV":
                     self.exports += 1
                     self.dirs.add(link.DATA + "/export")
@@ -181,6 +200,8 @@ class Fake:
             self.show_popup("Cleared")
         elif self.place == "scan" and key == "left":
             self.place, self.cursor = "config", 0
+        elif self.place == "scan" and key == "back" and self.happens("scan back"):
+            return
         elif self.place == "config" and key == "back":
             self.place = "scan"
         elif key in ("back", "left"):
@@ -238,6 +259,8 @@ class Fake:
             kind = next(k for k in got if k > 3)
             if kind == link.START_STREAM:
                 self.stream, self.sent = True, None
+            elif kind == link.STOP_SESSION and self.app and self.happens("stop rpc"):
+                return
             elif kind == link.STOP_SESSION:
                 self.rpc = self.stream = False
             elif kind == link.APP_LOCK_REQUEST:
@@ -259,6 +282,8 @@ class Fake:
     def command(self, line):
         self.write(line.encode() + b"\r\n")
         if line == "start_rpc_session":
+            if self.app and self.happens("start rpc"):
+                return
             self.rpc = True
             return
         if line == "power reboot":
@@ -278,7 +303,8 @@ class Fake:
         elif line.startswith("loader open"):
             self.app, self.place = "wM-Buster", "menu"
         elif line == "free":
-            return "Free heap size: 20000\r\nMinimum heap size: 1200\r\nMaximum heap block: 12000"
+            free = {"desktop": 90000, "scan": 14000}.get(self.place, 20000)
+            return f"Free heap size: {free}\r\nMinimum heap size: 1200\r\nMaximum heap block: 12000"
         elif line == "uptime":
             return f"Uptime: 0h0m{int(time.time() - self.booted)}s"
         elif line == "top 0":
@@ -471,10 +497,93 @@ def test_worst_case(fake):
 
 def test_worst_case_after_a_crash(fake):
     before = owner(fake)
-    fake.crash_on = "Export CSV"
+    fake.at["Export CSV", 1] = fake.out_of_memory
     code, out = run(fake, "worst-case", "--do", "export", "--hold", "0")
     assert code == 1 and "REBOOTED" in out and "out of memory" in out, out
     assert owner(fake) == before and fake.place == "desktop", out
+
+
+def reboot_at(event, n, step, reading):
+    """A test of the line about a reboot in place of the nth event."""
+    def test(fake):
+        before = owner(fake)
+        fake.at[event, n] = fake.out_of_memory
+        code, out = run(fake, "worst-case", "--meters", "3", "--do", "export", "--times", "2", "--hold", "0",
+                        "--reopen-scan")
+        assert code == 1 and f'REBOOTED or lost at step "{step}"; last heap reading: {reading}' in out, out
+        assert "(Flipper crashed / out of memory; up" in out, out
+        assert owner(fake) == before and fake.place == "desktop", out
+    return test
+
+
+test_reboot_at_launch = reboot_at("wM-Buster", 1, "launching the app", "87.9 KB free on the desktop")
+test_reboot_opening_scan = reboot_at("Scan", 1, "opening Scan", "19.5 KB free in the menu, largest block 11.7 KB, "
+                                     "lowest since boot 1.2 KB")
+test_reboot_leaving_scan = reboot_at("scan back", 1, "leaving Scan", "13.7 KB free on Scan")
+test_reboot_opening_rpc = reboot_at("start rpc", 1, "opening RPC", "19.5 KB free back in the menu")
+test_reboot_at_the_second_export = reboot_at("Export CSV", 2, "export 2 of 2", "19.5 KB free back in the menu")
+test_reboot_closing_rpc = reboot_at("stop rpc", 1, "closing RPC", "19.5 KB free back in the menu")
+test_reboot_reopening_scan = reboot_at("Scan", 2, "opening Scan after RPC", "19.5 KB free in the menu after RPC")
+test_reboot_looking_at_scan = reboot_at("start rpc", 2, "looking at Scan over RPC", "13.7 KB free after OK on Scan")
+
+
+def test_a_flipper_that_stays_away(fake):
+    before = owner(fake)
+    fake.at["Scan", 1] = fake.out_of_memory
+    reconnect, first = tool.reconnect, [True]
+
+    def away(cli):
+        if first and first.pop():
+            raise link.LostError("the Flipper did not come back on USB")
+        reconnect(cli)
+    tool.reconnect = away
+    code, out = run(fake, "worst-case", "--meters", "3")
+    assert code == 1 and 'run 1: lost at step "opening Scan"' in out and "did not come back" in out, out
+    assert owner(fake) == before, out
+
+
+def test_reception_after_an_action(fake):
+    for action, stops, state in (("keys", False, "running"), ("export", True, "stopped")):
+        fake.stops_reception = stops
+        out = ok(fake, "worst-case", "--meters", "3", "--do", action, "--times", "1", "--hold", "0")
+        assert f"{action}: ok" in out and f"; reception after that: {state}\n" in out, out
+        assert "Scan after RPC" not in out, out
+
+
+def test_reopen_scan(fake):
+    fake.stops_reception = True
+    before = owner(fake)
+    out = ok(fake, "worst-case", "--meters", "3", "--do", "keys", "--times", "1", "--hold", "0", "--reopen-scan",
+             "--keep")
+    assert "stopped; Scan after RPC: opened (19.5 KB free before it, 13.7 KB on it; lowest 1.2 KB with the look over RPC)" in out, out
+    assert fake.app == "wM-Buster" and fake.place == "menu" and fake.worker, "--keep ends in the menu"
+    ok(fake, "restore")
+    assert owner(fake) == before
+
+
+def test_reopen_scan_refused(fake):
+    before = owner(fake)
+    # With the reception still on, so the thread is there though Scan is not.
+    fake.at["Scan", 2] = lambda: fake.show_popup("Not enough memory")
+    fake.at["Scan", 4] = lambda: None  # the popup is over, or the key was lost
+    code, out = run(fake, "worst-case", "--meters", "3", "--runs", "3", "--hold", "0", "--reopen-scan")
+    assert code == 1 and "NOT OPENED, the screen is popup:not-enough-memory (19.5 KB free before it)" in out, out
+    assert "NOT OPENED, the screen is menu:scan" in out and "1 of 3 runs ok" in out, out
+    assert ("menu", "back") not in fake.keys and owner(fake) == before, out
+
+
+def test_reopen_scan_after_the_app_closed(fake):
+    """The OK for Scan must not go to the desktop."""
+    def close():
+        fake.rpc = fake.stream = False
+        fake.close_app()
+        fake.write(b"\r\n>: ")
+    fake.at["stop rpc", 1] = close
+    before = owner(fake)
+    code, out = run(fake, "worst-case", "--meters", "3", "--hold", "0", "--reopen-scan")
+    assert code == 1 and 'STOPPED at step "closing RPC"' in out and "is not open" in out, out
+    assert fake.keys.count(("desktop", "ok")) == 1, "the one of the launch"
+    assert owner(fake) == before, out
 
 
 def test_worst_case_after_an_error(fake):
