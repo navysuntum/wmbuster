@@ -266,6 +266,31 @@ If you have a GPIO-attached CC1101 module wired to the standard Flipper
 pin-out, switch **Scan → Config → Module → External**. If no module is
 detected the app falls back to the internal radio.
 
+If memory is too short for the module's driver, the internal radio is used as
+well; Scan shows `INT` or `EXT`, whichever is receiving.
+
+## Memory limits
+
+The list holds up to 32 meters. The Flipper has little free memory, and an app
+on a computer that is connected to it (qFlipper, lab.flipper.net) takes a large
+part of it. With a long list and such an app connected:
+
+- **Not enough memory** on screen means that Scan, a meter's details, Keys,
+  Export CSV or Clear meters did not fit. The app goes back and keeps running.
+  If this happens on the way back from Config, reception has stopped: open Scan
+  again.
+- **The list is short or empty after launch** when the other app was connected
+  first. The missing meters are not lost, they stay in `meters.csv`. With an
+  empty list **Export CSV** says *No meters*, although the file has some.
+- **The Flipper may refuse to start the app** and report *Out of Memory* itself.
+
+In each case close the other app, then leave wM-Buster and open it again.
+**Clear meters** also frees memory, but deletes the saved list.
+
+Reception goes on after you leave Scan. When memory is short, Keys, Export CSV
+and Clear meters stop it to make room. To start it again, close the other app
+and open Scan; with a long list Scan may not fit before that.
+
 ## Documentation
 
 - **[Project page](https://navysuntum.github.io/wmbuster/)** — landing page,

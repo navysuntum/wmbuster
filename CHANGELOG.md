@@ -64,8 +64,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   back when it stops, and the Scan and detail screens (3.2 KB) exist only while
   they are in use, so over 6 KB more stays free in the main menu until Scan is
   opened. In tests with 32 meters a USB session that shows the Flipper's screen
-  no longer rebooted it. If there is too little memory for Scan or a meter's
-  details, the app says **Not enough memory** and goes back.
+  no longer rebooted it. If there is too little memory for Scan, a meter's
+  details, Keys, Export CSV or Clear meters, the app says **Not enough memory**
+  and goes back. Keys, Export CSV and Clear meters first stop reception, if it
+  still runs after Scan, to make room; opening Scan starts it again, with a long
+  list only once the USB app is closed. The README has a new section on these
+  limits.
 - The driver of the external CC1101 (about 6 KB of memory) is loaded when Scan
   starts the radio, not at launch, and only stays while the module is in use.
   With Module set to Internal it is never loaded. If memory is too short for

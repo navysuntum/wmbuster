@@ -16,6 +16,10 @@
  * The buffers are allocated only while a file is read or written. */
 #define LINE_CAP WMBUS_METER_LINE_MAX
 
+/* What an open file takes: mostly the 512-byte sector buffer of FatFs. With
+ * the block headers of the buffers beside it. Measured: up to 784 bytes. */
+#define OPEN_FILE_HEAP 800
+
 /* A save is written beside meters.csv, which holds rows the table may not
  * have (meters_merge.h), and then takes its place. */
 static const MetersSwapPaths k_paths = {
@@ -73,21 +77,26 @@ bool wmbus_meters_save(WmbusApp* app) {
     return meters_swap_end(&swap, ok);
 }
 
-size_t wmbus_meters_saved_only(WmbusApp* app, const MeterTable* table) {
+bool wmbus_meters_saved_only(WmbusApp* app, const MeterTable* table, size_t* count) {
+    *count = 0;
+    if(!wmbus_heap_has(wmbus_meters_merge_heap() + OPEN_FILE_HEAP)) return false;
     File* file = storage_file_alloc(app->storage);
-    size_t n = 0;
     if(storage_file_open(
            file, meters_swap_settle(app->storage, &k_paths), FSAM_READ, FSOM_OPEN_EXISTING)) {
         const WmbusMetersOld old = {.read = file_read, .rewind = file_rewind, .ctx = file};
-        n = wmbus_meters_left_out(&old, table, &app->favourites);
+        *count = wmbus_meters_left_out(&old, table, &app->favourites);
         storage_file_close(file);
     }
     storage_file_free(file);
-    return n;
+    return true;
 }
 
 bool wmbus_meters_clear(Storage* storage) {
     return meters_swap_clear(storage, &k_paths);
+}
+
+size_t wmbus_meters_export_heap(void) {
+    return sizeof(WmbusMeterCopy) + LINE_CAP + OPEN_FILE_HEAP;
 }
 
 int wmbus_meters_export(WmbusApp* app, char* name, size_t name_cap) {

@@ -22,6 +22,9 @@ typedef struct {
 
 typedef bool (*WmbusMetersWriteFn)(void* ctx, const void* buf, size_t n);
 
+/* Heap that left_out and merge take while they run. */
+size_t wmbus_meters_merge_heap(void);
+
 /* How many rows of `old` a save would keep beside those in the table. */
 size_t wmbus_meters_left_out(
     const WmbusMetersOld* old,

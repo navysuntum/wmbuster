@@ -118,14 +118,21 @@ static void result_popup_show(WmbusApp* app, const char* title) {
 #define OPEN_HEAP_MARGIN 1536
 
 /* All of `need` fits the largest block, so it fits however it is split. */
-static bool heap_has(size_t need) {
+bool wmbus_heap_has(size_t need) {
     return memmgr_get_free_heap() >= need + OPEN_HEAP_MARGIN &&
            memmgr_heap_get_max_free_block() >= need;
 }
 
+bool wmbus_heap_make_room(WmbusApp* app, size_t need) {
+    if(wmbus_heap_has(need)) return true;
+    if(!app->worker) return false;
+    wmbus_scanning_stop(app);
+    return wmbus_heap_has(need);
+}
+
 bool wmbus_scan_view_open(WmbusApp* app) {
     if(app->scan_canvas) return true;
-    if(!heap_has(scan_canvas_heap())) return false;
+    if(!wmbus_heap_has(scan_canvas_heap())) return false;
     app->scan_canvas = scan_canvas_alloc();
     scan_canvas_set_position(app->scan_canvas, app->scan_position);
     view_dispatcher_add_view(app->view_dispatcher, WmbusViewScan,
@@ -143,7 +150,7 @@ void wmbus_scan_view_close(WmbusApp* app) {
 
 bool wmbus_detail_view_open(WmbusApp* app) {
     if(app->detail_canvas) return true;
-    if(!heap_has(detail_canvas_heap())) return false;
+    if(!wmbus_heap_has(detail_canvas_heap())) return false;
     app->detail_canvas = detail_canvas_alloc();
     view_dispatcher_add_view(app->view_dispatcher, WmbusViewDetailCanvas,
                              detail_canvas_get_view(app->detail_canvas));
@@ -165,10 +172,13 @@ size_t wmbus_app_pending_heap(const WmbusApp* app) {
            (app->detail_canvas ? 0 : detail_canvas_heap());
 }
 
+static const char k_no_memory[] = "Not enough memory";
+static const char k_no_memory_hint[] = "Close USB apps\nor clear meters";
+
 void wmbus_no_memory_show(WmbusApp* app) {
     app->no_memory = true;
-    snprintf(s_popup_text, sizeof(s_popup_text), "Close USB apps\nor clear meters");
-    result_popup_show(app, "Not enough memory");
+    snprintf(s_popup_text, sizeof(s_popup_text), "%s", k_no_memory_hint);
+    result_popup_show(app, k_no_memory);
 }
 
 bool wmbus_no_memory_event(WmbusApp* app, SceneManagerEvent e) {
@@ -198,6 +208,9 @@ static void export_enter(void* ctx) {
     if(count == 0) {
         title = "No meters";
         snprintf(s_popup_text, sizeof(s_popup_text), "Nothing to export yet");
+    } else if(!wmbus_heap_make_room(app, wmbus_meters_export_heap())) {
+        title = k_no_memory;
+        snprintf(s_popup_text, sizeof(s_popup_text), "%s", k_no_memory_hint);
     } else {
         int n = wmbus_meters_export(app, name, sizeof(name));
         if(n < 0) {
@@ -227,6 +240,10 @@ static void export_exit(void* ctx) { WmbusApp* app = ctx; popup_reset(app->popup
  * Asks first, as it can't be undone, then says how many meters went. An
  * empty list goes straight to the result. */
 
+/* What the dialog takes: the view, its model and mutex, and its strings.
+ * Measured: 496 bytes. */
+#define CLEAR_DIALOG_HEAP 512
+
 /* Called from the dialog's own input handler: the scene event does the
  * work, as it frees the dialog. */
 static void clear_dialog_result(DialogExResult result, void* ctx) {
@@ -254,7 +271,8 @@ static void clear_meters(WmbusApp* app) {
     /* The radio may still run from Scan and would refill the list at once;
      * Scan starts it again. */
     wmbus_scanning_stop(app);
-    size_t saved_only = wmbus_meters_saved_only(app, &app->meters);
+    size_t saved_only = 0;
+    bool counted = wmbus_meters_saved_only(app, &app->meters, &saved_only);
     furi_mutex_acquire(app->lock, FuriWaitForever);
     size_t count = app->meters.count + saved_only;
     meter_table_clear(&app->meters);
@@ -262,8 +280,11 @@ static void clear_meters(WmbusApp* app) {
     furi_mutex_release(app->lock);
 
     const char* title = "Cleared";
-    snprintf(s_popup_text, sizeof(s_popup_text), "%u meter%s", (unsigned)count,
-             count == 1 ? "" : "s");
+    if(counted)
+        snprintf(s_popup_text, sizeof(s_popup_text), "%u meter%s", (unsigned)count,
+                 count == 1 ? "" : "s");
+    else
+        snprintf(s_popup_text, sizeof(s_popup_text), "All meters");
     if(!wmbus_meters_clear(app->storage)) {
         title = "SD card error";
         snprintf(s_popup_text, sizeof(s_popup_text), "Saved list not deleted");
@@ -278,12 +299,19 @@ static void clear_enter(void* ctx) {
     size_t count = app->meters.count;
     furi_mutex_release(app->lock);
     static const MeterTable k_empty = {0};
-    if(count == 0 && wmbus_meters_saved_only(app, &k_empty) == 0) {
+    size_t saved_only = 0;
+    /* Not counted for lack of memory: there may be some, so ask. */
+    if(count == 0 && wmbus_meters_saved_only(app, &k_empty, &saved_only) && saved_only == 0) {
         /* Nothing is deleted here: a meter heard since the count was read
          * must not go without the question. */
         s_popup_text[0] = 0;
         result_popup_show(app, "No meters");
         vibrate_once(app);
+        return;
+    }
+    if(!wmbus_heap_make_room(app, CLEAR_DIALOG_HEAP)) {
+        snprintf(s_popup_text, sizeof(s_popup_text), "Close USB apps\nand try again");
+        result_popup_show(app, k_no_memory);
         return;
     }
     DialogEx* d = app->clear_dialog = dialog_ex_alloc();
@@ -518,7 +546,7 @@ static void cues_off(WmbusApp* app) {
 
 bool wmbus_scanning_start(WmbusApp* app) {
     if(!app->worker) {
-        if(!heap_has(wmbus_worker_heap())) return false;
+        if(!wmbus_heap_has(wmbus_worker_heap())) return false;
         app->worker = wmbus_worker_alloc(app);
         wmbus_worker_start(app->worker, app->settings.mode);
     }

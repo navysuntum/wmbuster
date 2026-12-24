@@ -148,18 +148,21 @@ bool wmbus_favourites_save(Storage* storage, const WmbusFavourites* f);
  * launches. load adds the rows read (marked `restored`) to the empty table,
  * fewer when the heap is short (meter_table_load); a missing file adds
  * none. save keeps the rows of the file that the table does not have
- * (meters_merge.h). saved_only counts those rows for `table`. clear removes
+ * (meters_merge.h). saved_only counts those rows for `table`; false, with
+ * nothing counted, when the heap is too short to read the file. clear removes
  * the file. All but clear use the table without the lock: call them while
  * the worker is stopped, or saved_only with a table of your own. */
 void wmbus_meters_load(WmbusApp* app);
 bool wmbus_meters_save(WmbusApp* app);
-size_t wmbus_meters_saved_only(WmbusApp* app, const MeterTable* table);
+bool wmbus_meters_saved_only(WmbusApp* app, const MeterTable* table, size_t* count);
 bool wmbus_meters_clear(Storage* storage);
 
 /* Write the meter table to WMBUS_APP_EXPORT_DIR/meters_<date>_<time>.csv
  * (file name into `name`). Takes app->lock per row. Returns the rows
- * written, or -1 if the SD card refused. */
-int  wmbus_meters_export(WmbusApp* app, char* name, size_t name_cap);
+ * written, or -1 if the SD card refused. Check the heap first, for the
+ * wmbus_meters_export_heap bytes it takes meanwhile. */
+int    wmbus_meters_export(WmbusApp* app, char* name, size_t name_cap);
+size_t wmbus_meters_export_heap(void);
 
 /* Lifecycle */
 WmbusApp* wmbus_app_alloc(void);
@@ -170,6 +173,13 @@ void wmbus_app_on_telegram(
     WmbusApp* app,
     const uint8_t* frame, size_t len,
     int8_t rssi);
+
+/* Whether `need` bytes can be allocated with some left for the rest of the
+ * firmware. Ask before any large allocation: a malloc that fails reboots the
+ * Flipper. make_room stops reception, which goes on after Scan is left, if
+ * that is what it takes (about 4 KB); Scan starts it again. */
+bool wmbus_heap_has(size_t need);
+bool wmbus_heap_make_room(WmbusApp* app, size_t need);
 
 /* The Scan and Detail screens exist only while their scene is open or under
  * the current one, to save heap. open creates the screen unless it is there

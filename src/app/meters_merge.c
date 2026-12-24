@@ -63,6 +63,10 @@ static bool write_row(Merge* g, const WmbusMeter* m, WmbusMetersWriteFn write, v
     return n == 0 || write(out, g->line, n);
 }
 
+size_t wmbus_meters_merge_heap(void) {
+    return sizeof(Merge);
+}
+
 size_t wmbus_meters_left_out(
     const WmbusMetersOld* old,
     const MeterTable* t,

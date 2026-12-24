@@ -25,6 +25,10 @@
  * time. The text box keeps a pointer to it until _exit resets the box. */
 static char* s_keys_text;
 
+/* With what the text box copies of it for the lines on screen. Measured with
+ * 32 keys: 1168 bytes. */
+#define KEYS_HEAP (KEYS_TEXT_CAP + 256)
+
 typedef struct {
     char* out;
     size_t pos;
@@ -52,6 +56,10 @@ static void build_cb(uint16_t m, uint32_t id, const uint8_t key[16], void* ctx) 
 
 void wmbus_view_keys_enter(void* ctx) {
     WmbusApp* app = ctx;
+    if(!wmbus_heap_make_room(app, KEYS_HEAP)) {
+        wmbus_no_memory_show(app);
+        return;
+    }
     if(!s_keys_text) s_keys_text = malloc(KEYS_TEXT_CAP);
     BuildCtx b = { s_keys_text, 0, KEYS_TEXT_CAP, 0 };
     s_keys_text[0] = 0;
@@ -76,7 +84,7 @@ void wmbus_view_keys_enter(void* ctx) {
 }
 
 bool wmbus_view_keys_event(void* ctx, SceneManagerEvent ev) {
-    (void)ctx; (void)ev; return false;
+    return wmbus_no_memory_event(ctx, ev);
 }
 
 void wmbus_view_keys_exit(void* ctx) {
@@ -84,4 +92,5 @@ void wmbus_view_keys_exit(void* ctx) {
     text_box_reset(app->text_box);
     free(s_keys_text);
     s_keys_text = NULL;
+    wmbus_no_memory_hide(app);
 }
