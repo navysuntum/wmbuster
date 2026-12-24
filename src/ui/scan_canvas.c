@@ -24,6 +24,7 @@
  */
 
 #include "scan_canvas.h"
+#include "scan_scroll.h"
 #include "../app/wmbus_app_i.h"
 
 #include <gui/canvas.h>
@@ -232,9 +233,7 @@ static void scan_view_draw(Canvas* c, void* m_) {
 }
 
 static void keep_cursor_visible(ScanModel* m) {
-    if(m->scroll > m->cursor) m->scroll = m->cursor;
-    if(m->cursor >= m->scroll + SCAN_VISIBLE_ROWS)
-        m->scroll = m->cursor - SCAN_VISIBLE_ROWS + 1;
+    m->scroll = scan_scroll_fit(m->scroll, m->cursor, m->row_count, SCAN_VISIBLE_ROWS);
 }
 
 static bool scan_view_input(InputEvent* ev, void* ctx) {

@@ -210,11 +210,27 @@ static void test_load_low_heap(void) {
 static void test_heap_limits(void) {
     /* Room for one more row, and only with a block for what comes later. */
     const size_t need = METER_TABLE_HEAP_RESERVE + METER_ROW_MAX;
-    CHECK(meter_table_spare(need, METER_TABLE_BLOCK_RESERVE) >= METER_ROW_MAX);
-    CHECK(meter_table_spare(need - 1, METER_TABLE_BLOCK_RESERVE) < METER_ROW_MAX);
-    CHECK(meter_table_spare(need, METER_TABLE_BLOCK_RESERVE - 1) == 0);
-    CHECK(meter_table_spare(METER_TABLE_HEAP_RESERVE - 1, METER_TABLE_BLOCK_RESERVE) == 0);
-    CHECK(meter_table_spare(0, 0) == 0);
+    CHECK(meter_table_spare(need, METER_TABLE_BLOCK_RESERVE, 0) >= METER_ROW_MAX);
+    CHECK(meter_table_spare(need - 1, METER_TABLE_BLOCK_RESERVE, 0) < METER_ROW_MAX);
+    CHECK(meter_table_spare(need, METER_TABLE_BLOCK_RESERVE - 1, 0) == 0);
+    CHECK(meter_table_spare(METER_TABLE_HEAP_RESERVE - 1, METER_TABLE_BLOCK_RESERVE, 0) == 0);
+    CHECK(meter_table_spare(0, 0, 0) == 0);
+}
+
+static void test_held(void) {
+    CHECK(meter_table_held(50000, 48056) == 1944);
+    CHECK(meter_table_held(50000, 50000) == 0);
+    CHECK(meter_table_held(50000, 50008) == 0); /* another thread freed more */
+    CHECK(meter_table_held(50000, 30000) == METER_TABLE_HELD_MAX); /* or took some */
+
+    /* What is held counts towards the reserve, not towards the largest block. */
+    const size_t need = METER_TABLE_HEAP_RESERVE + METER_ROW_MAX;
+    const size_t block = METER_TABLE_BLOCK_RESERVE;
+    CHECK(meter_table_spare(need - 1900, block, 1900) == METER_ROW_MAX);
+    CHECK(meter_table_spare(need - 1901, block, 1900) == METER_ROW_MAX - 1);
+    CHECK(meter_table_spare(METER_TABLE_HEAP_RESERVE - 1901, block, 1900) == 0);
+    CHECK(meter_table_spare(need, block - 1, METER_TABLE_HELD_MAX) == 0);
+    CHECK(meter_table_spare(0, 0, METER_TABLE_HELD_MAX) == 0);
 }
 
 /* A text of `len` characters: a title, then rows of 10. */
@@ -423,6 +439,49 @@ static void test_heap_budget(void) {
     }
 }
 
+/* Load 32 rows from a heap with `heap` bytes free, `held` of them taken by
+ * the buffers meanwhile and `counted` of those known to the table. Returns
+ * the rows; *low is the least that was free, *left what is free after. */
+static size_t load_all(size_t heap, size_t held, size_t counted, size_t* low, size_t* left) {
+    MeterTable t = {0};
+    WmbusFavourites pins = {0};
+    WmbusMeterCopy m;
+    *low = heap - held;
+    for(uint32_t id = 0; id < WMBUS_MAX_METERS; id++) {
+        wmbus_meter_copy_init(&m);
+        m.m.manuf = M;
+        m.m.id = id;
+        m.m.last_rtc = 1000 + (id * 7) % 32; /* some rank above loaded ones */
+        wmbus_meter_data_put(&m.m, k_apdu, 20 + id, text_of(60 + (id * 37) % 140));
+        size_t now = heap - held - s_bytes;
+        meter_table_load(&t, &pins, meter_table_spare(now, now, counted), &m.m);
+        CHECK(s_bytes <= heap - held);
+        if(heap - held - s_bytes < *low) *low = heap - held - s_bytes;
+    }
+    size_t rows = t.count;
+    *left = heap - s_bytes;
+    meter_table_clear(&t);
+    CHECK(s_live == 0 && s_bytes == 0);
+    return rows;
+}
+
+/* The buffers cost no rows, and neither the reserve after the load nor what
+ * is really free during it is given up for that. */
+static void test_load_beside_buffers(void) {
+    const size_t held = 1944;
+    size_t low, left, gained = 0;
+    for(size_t heap = 4096; heap < 24000; heap += 40) {
+        size_t alone = load_all(heap, 0, 0, &low, &left);
+        size_t uncounted = load_all(heap, held, 0, &low, &left);
+        size_t rows = load_all(heap, held, held, &low, &left);
+        CHECK(rows == alone && rows >= uncounted);
+        if(rows) CHECK(left >= METER_TABLE_HEAP_RESERVE);
+        if(rows) CHECK(low >= METER_TABLE_HEAP_RESERVE - METER_TABLE_HELD_MAX);
+        if(rows - uncounted > gained) gained = rows - uncounted;
+    }
+    CHECK(gained >= 5);
+}
+
 int main(void) {
     test_insert_and_find();
     test_full_table_eviction();
@@ -431,6 +490,7 @@ int main(void) {
     test_load_more_than_fit();
     test_load_low_heap();
     test_heap_limits();
+    test_held();
     test_data_takes_its_length();
     test_data_without_memory();
     test_title_only_has_no_value();
@@ -438,6 +498,7 @@ int main(void) {
     test_copy_is_independent();
     test_load_data();
     test_heap_budget();
+    test_load_beside_buffers();
     if(failures) {
         printf("meter_table: %d failures\n", failures);
         return 1;

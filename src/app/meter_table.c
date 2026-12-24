@@ -5,10 +5,16 @@
 #include <stdlib.h>
 #include <string.h>
 
-size_t meter_table_spare(size_t free_heap, size_t max_free_block) {
-    if(free_heap < METER_TABLE_HEAP_RESERVE || max_free_block < METER_TABLE_BLOCK_RESERVE)
+size_t meter_table_held(size_t free_before, size_t free_after) {
+    if(free_before <= free_after) return 0;
+    const size_t held = free_before - free_after;
+    return held < METER_TABLE_HELD_MAX ? held : METER_TABLE_HELD_MAX;
+}
+
+size_t meter_table_spare(size_t free_heap, size_t max_free_block, size_t held) {
+    if(free_heap + held < METER_TABLE_HEAP_RESERVE || max_free_block < METER_TABLE_BLOCK_RESERVE)
         return 0;
-    return free_heap - METER_TABLE_HEAP_RESERVE;
+    return free_heap + held - METER_TABLE_HEAP_RESERVE;
 }
 
 WmbusMeter* meter_table_find(const MeterTable* t, uint16_t m, uint32_t id) {

@@ -34,6 +34,7 @@ static bool file_rewind(void* ctx) {
 
 void wmbus_meters_load(WmbusApp* app) {
     const char* path = meters_swap_settle(app->storage, &k_paths);
+    const size_t free_before = memmgr_get_free_heap();
     File* file = storage_file_alloc(app->storage);
     if(!storage_file_open(file, path, FSAM_READ, FSOM_OPEN_EXISTING)) {
         storage_file_free(file); /* no file yet: start with an empty list */
@@ -42,9 +43,11 @@ void wmbus_meters_load(WmbusApp* app) {
     WmbusMetersReader* reader = malloc(sizeof(*reader));
     /* A line is parsed here first: whether it gets a row depends on the heap. */
     WmbusMeterCopy* parsed = malloc(sizeof(*parsed));
+    /* All of it is freed below, so it must not cost rows. */
+    const size_t held = meter_table_held(free_before, memmgr_get_free_heap());
     wmbus_meters_reader_init(reader, file_read, file);
     while(app->meters.count < WMBUS_MAX_METERS && wmbus_meters_reader_next(reader, parsed))
-        meter_table_load(&app->meters, &app->favourites, meters_db_spare(app), &parsed->m);
+        meter_table_load(&app->meters, &app->favourites, meters_db_spare(app, held), &parsed->m);
     free(parsed);
     free(reader);
     storage_file_close(file);

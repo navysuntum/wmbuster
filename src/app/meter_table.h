@@ -41,9 +41,20 @@ typedef struct {
 #define METER_ROW_MAX \
     (sizeof(WmbusMeter) + WMBUS_METER_DATA_MAX + 2 * METER_TABLE_BLOCK_OVERHEAD)
 
+/* The most that counts as held (meter_table_held). While meters.csv is read
+ * its buffers and the open file take 1.9 KB. It is also how far the heap may
+ * go below the reserve until they are freed: 6 KB of it stay free even then. */
+#define METER_TABLE_HELD_MAX (2 * 1024)
+
+/* What the caller holds only while it loads rows, by the free heap before it
+ * took that and after. Another thread may allocate in between, hence the
+ * limit. */
+size_t meter_table_held(size_t free_before, size_t free_after);
+
 /* Bytes the table may take from the heap now; 0 when it is short or in
- * pieces. */
-size_t meter_table_spare(size_t free_heap, size_t max_free_block);
+ * pieces. `held` (from meter_table_held, else 0) is given back once the rows
+ * are loaded, so the reserve may include it; the largest block may not. */
+size_t meter_table_spare(size_t free_heap, size_t max_free_block, size_t held);
 
 /* The row of (m, id), or NULL. */
 WmbusMeter* meter_table_find(const MeterTable* t, uint16_t m, uint32_t id);

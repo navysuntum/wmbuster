@@ -45,7 +45,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   same with 22 meters. When memory runs short, a new meter takes the place of
   the one heard longest ago, pinned meters last, before the list reaches 32.
   Meters that find no memory at launch stay in `meters.csv` and come back on a
-  launch with room for them; **Clear meters** deletes and counts them too.
+  launch with room for them; **Clear meters** deletes and counts them too. The
+  2 KB needed only to read `meters.csv` do not take room from the meters.
 - The last telegram and reading of a meter take the memory of their real length
   instead of 280 bytes each. With readings of average length about 1.7 KB more
   stays free with 32 meters and the same as before with 16; short readings gain
@@ -74,6 +75,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   confirmation and shows how many meters were cleared; before, it only
   vibrated. Pins stay.
 - **Reset to default** saves the settings and goes straight to Scan.
+
+### Fixed
+- Scan fills the screen when a filter shortens a list that was scrolled down.
+  Before, it could show 3 of 7 meters, or 1 of 5, with empty lines below.
 
 ## [1.14.0] — 2026-12-23
 

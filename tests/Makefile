@@ -269,6 +269,12 @@ METER_TABLE_SRC = test_meter_table.c \
                   ../src/app/favourites.c \
                   ../src/protocol/wmbus_manuf.c
 
+SCAN_SCROLL_SRC = test_scan_scroll.c \
+                  ../src/ui/scan_scroll.c
+
+test_scan_scroll: $(SCAN_SCROLL_SRC) ../src/ui/scan_scroll.h
+	$(CC) $(CFLAGS) $(SCAN_SCROLL_SRC) -o $@
+
 # meter_table.c is included by the test, which counts its allocations.
 test_meter_table: $(METER_TABLE_SRC) ../src/app/meter_table.c ../src/app/meter_table.h
 	$(CC) $(CFLAGS) $(METER_TABLE_SRC) -o $@
@@ -302,7 +308,7 @@ QUNDIS_SRC = test_qundis.c \
 test_qundis: $(QUNDIS_SRC)
 	$(CC) $(CFLAGS) $(QUNDIS_SRC) -o $@
 
-check: test_meter_table test_qundis test_telegram test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meters_merge test_meters_swap test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer test_presets test_log_buf
+check: test_meter_table test_scan_scroll test_qundis test_telegram test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meters_merge test_meters_swap test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer test_presets test_log_buf
 	./test_link
 	./test_izar
 	./test_apator_hca
@@ -330,9 +336,10 @@ check: test_meter_table test_qundis test_telegram test_crc test_link test_izar t
 	./test_telegram
 	./test_log_buf
 	./test_meter_table
+	./test_scan_scroll
 	./test_qundis
 
 clean:
-	rm -f test_meter_table test_qundis test_telegram test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meters_merge test_meters_swap test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer test_presets test_log_buf
+	rm -f test_meter_table test_scan_scroll test_qundis test_telegram test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meters_merge test_meters_swap test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer test_presets test_log_buf
 
 .PHONY: check clean

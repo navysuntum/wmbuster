@@ -101,6 +101,7 @@ App(
         "src/ui/view_detail.c",
         "src/ui/view_settings.c",
         "src/ui/scan_canvas.c",
+        "src/ui/scan_scroll.c",
         "src/ui/detail_canvas.c",
         "src/ui/about_canvas.c",
         "src/ui/view_keys.c",

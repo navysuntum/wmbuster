@@ -46,6 +46,7 @@ tests/test_presets
 tests/test_telegram
 tests/test_log_buf
 tests/test_meter_table
+tests/test_scan_scroll
 tests/test_qundis
 tests/test_*.o
 

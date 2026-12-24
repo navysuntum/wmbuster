@@ -617,7 +617,7 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
     mt->ci = tg.ci;
     mt->has_status = link.has_tpl_status;
     mt->status = link.tpl_status;
-    meter_table_set_data(mt, meters_db_spare(app), tg.data, tg.len, app->last_text);
+    meter_table_set_data(mt, meters_db_spare(app, 0), tg.data, tg.len, app->last_text);
 
 row_done:
     furi_mutex_release(app->lock);
