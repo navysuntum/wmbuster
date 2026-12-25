@@ -153,7 +153,7 @@ static void on_button(void* ctx, ScanButton button) {
         return;
     }
     app->settings.show_brand = !app->settings.show_brand;
-    wmbus_settings_save(app->storage, &app->settings);
+    app->settings_unsaved = !wmbus_settings_save(app->storage, &app->settings);
     rebuild(app);
 }
 

@@ -140,7 +140,8 @@ static size_t status_rows(uint16_t manuf, uint8_t version, uint8_t medium, uint8
 }
 
 /* The Encrypted page of a meter whose row shows its readings in clear.
- * `text` is the decrypted telegram, NULL while there is none. */
+ * `text` is the decrypted telegram, NULL while there is none or when it was
+ * not kept (meters_db_enc_text_put). */
 static void push_encrypted(WmbusApp* app, const WmbusMeter* mt, const char* text) {
     if(!meter_has_both(mt)) {
         detail_canvas_set_encrypted(app->detail_canvas, false, false, NULL, 0);
@@ -157,6 +158,9 @@ static void push_encrypted(WmbusApp* app, const WmbusMeter* mt, const char* text
         n = status_rows(mt->manuf, e->version, e->medium, e->status, rows);
     if(open) {
         n += parse_rows(text, rows + n, DETAIL_ENC_ROWS - 3 - WMBUS_TPL_STATUS_PARTS);
+    } else if(e->decrypted_ok) {
+        r = add_row(rows, &n, "Readings");
+        snprintf(r->value, sizeof(r->value), "no memory");
     } else {
         r = add_row(rows, &n, "Key");
         snprintf(r->value, sizeof(r->value), "%s", e->have_key ? "does not fit" : "none on file");
@@ -229,7 +233,7 @@ static void on_pin(void* ctx) {
     copy = app->favourites;
     furi_mutex_release(app->lock);
     /* SD write outside the lock, so the worker never waits on it. */
-    if(changed) wmbus_favourites_save(app->storage, &copy);
+    if(changed) app->favourites_unsaved = !wmbus_favourites_save(app->storage, &copy);
     detail_canvas_set_pinned(app->detail_canvas, pinned);
 }
 

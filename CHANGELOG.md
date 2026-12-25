@@ -87,6 +87,14 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 ### Fixed
 - Scan fills the screen when a filter shortens a list that was scrolled down.
   Before, it could show 3 of 7 meters, or 1 of 5, with empty lines below.
+- Too little memory no longer reboots the Flipper when the app saves the meter
+  list on exit, writes the SD log, keeps a decrypted reading, opens Config or
+  saves settings, pins or a key. The list is saved after the screens have given
+  their memory back; if that is not enough, `meters.csv` stays as it was. The
+  log goes on once there is room, Config and a new key say **Not enough
+  memory**, and settings and pins are saved on exit instead.
+- The Encrypted page said `Key  does not fit` for a decrypted telegram whose
+  text was not kept. It says `Readings  no memory` now.
 
 ## [1.14.0] — 2026-12-23
 

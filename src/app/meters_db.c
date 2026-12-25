@@ -37,12 +37,15 @@ static int enc_text_find(const WmbusApp* app, uint16_t m, uint32_t id) {
 
 void meters_db_enc_text_put(WmbusApp* app, uint16_t m, uint32_t id, const char* text) {
     int slot = enc_text_find(app, m, id);
-    for(int i = 0; slot < 0 && i < WMBUS_ENC_TEXTS; i++)
-        if(!app->enc_texts[i]) slot = i;
     if(slot < 0) {
-        slot = 0;
-        for(int i = 1; i < WMBUS_ENC_TEXTS; i++)
-            if(app->enc_texts[i]->tick < app->enc_texts[slot]->tick) slot = i;
+        int empty = -1, oldest = -1;
+        for(int i = 0; i < WMBUS_ENC_TEXTS; i++) {
+            const WmbusEncText* t = app->enc_texts[i];
+            if(!t) empty = i;
+            else if(oldest < 0 || t->tick < app->enc_texts[oldest]->tick) oldest = i;
+        }
+        slot = (empty >= 0 && wmbus_heap_has(sizeof(WmbusEncText))) ? empty : oldest;
+        if(slot < 0) return;
     }
     WmbusEncText* e = app->enc_texts[slot];
     if(!e) e = app->enc_texts[slot] = malloc(sizeof(*e));

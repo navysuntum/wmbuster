@@ -132,15 +132,25 @@ struct WmbusApp {
      * table. Useful as a "the radio is alive" indicator when the storage
      * cap (WMBUS_MAX_METERS) has been hit and meters.count plateaus. */
     uint32_t           total_telegrams;
+
+    /* The last save failed: tried again on exit. */
+    bool               settings_unsaved;
+    bool               favourites_unsaved;
 };
 
+/* What an open file takes: mostly the 512-byte sector buffer of FatFs. With
+ * the block headers of the buffers beside it. Measured: up to 784 bytes held,
+ * 1072 at the peak of a save, which the margin of wmbus_heap_has covers. */
+#define WMBUS_OPEN_FILE_HEAP 800
+
 /* settings.txt on the SD card (settings_file.c). A missing file or a bad
- * value keeps what *s already holds. */
+ * value keeps what *s already holds. save returns false, with the file as it
+ * was, when the heap is too short; also when the SD card refused. */
 void wmbus_settings_load(Storage* storage, WmbusSettings* s);
 bool wmbus_settings_save(Storage* storage, const WmbusSettings* s);
 
 /* favourites.csv on the SD card (favourites_file.c). A missing file
- * leaves *f as it is. */
+ * leaves *f as it is. save is false as for the settings. */
 void wmbus_favourites_load(Storage* storage, WmbusFavourites* f);
 bool wmbus_favourites_save(Storage* storage, const WmbusFavourites* f);
 
@@ -148,9 +158,10 @@ bool wmbus_favourites_save(Storage* storage, const WmbusFavourites* f);
  * launches. load adds the rows read (marked `restored`) to the empty table,
  * fewer when the heap is short (meter_table_load); a missing file adds
  * none. save keeps the rows of the file that the table does not have
- * (meters_merge.h). saved_only counts those rows for `table`; false, with
- * nothing counted, when the heap is too short to read the file. clear removes
- * the file. All but clear use the table without the lock: call them while
+ * (meters_merge.h); false, with the old file whole, when the heap is too
+ * short or the SD card refused. saved_only counts those rows for `table`;
+ * false, with nothing counted, when the heap is too short to read the file.
+ * clear removes the file. All but clear use the table without the lock: call them while
  * the worker is stopped, or saved_only with a table of your own. */
 void wmbus_meters_load(WmbusApp* app);
 bool wmbus_meters_save(WmbusApp* app);

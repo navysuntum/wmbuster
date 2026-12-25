@@ -61,7 +61,7 @@ static void show_result(WmbusApp* app, const char* title, const char* text) {
 }
 
 static void save(WmbusApp* app) {
-    bool stored = false, auto_dec;
+    bool stored = false, written = false, auto_dec;
     furi_mutex_acquire(app->lock, FuriWaitForever);
     if(app->key_store) stored = key_store_set(app->key_store, app->detail_manuf, app->detail_id, s_key);
     auto_dec = app->settings.auto_decrypt;
@@ -72,14 +72,20 @@ static void save(WmbusApp* app) {
         show_result(app, "Not saved", s_text);
         return;
     }
-    bool written = key_store_append(app->key_store, app->detail_manuf, app->detail_id, s_key);
+    const char* title = "Key saved";
+    if(!wmbus_heap_has(WMBUS_OPEN_FILE_HEAP))
+        title = "Not enough memory";
+    else if(!key_store_append(app->key_store, app->detail_manuf, app->detail_id, s_key))
+        title = "SD card error";
+    else
+        written = true;
     if(!written)
         snprintf(s_text, sizeof(s_text), "Used until exit,\nnot written to SD");
     else if(!auto_dec)
         snprintf(s_text, sizeof(s_text), "Auto-decrypt is off\nin Settings");
     else
         snprintf(s_text, sizeof(s_text), "Decrypts from the\nnext packet");
-    show_result(app, written ? "Key saved" : "SD card error", s_text);
+    show_result(app, title, s_text);
 }
 
 bool wmbus_view_key_entry_event(void* ctx, SceneManagerEvent e) {

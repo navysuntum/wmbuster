@@ -488,10 +488,6 @@ void wmbus_app_free(WmbusApp* app) {
     /* Make sure the LED is off and the radio is parked before we free
      * anything — leaving the cyan blink on after exit was a visible bug. */
     wmbus_scanning_stop(app);
-    wmbus_log_free();
-    /* The worker is gone, so the table is ours without the lock. */
-    wmbus_meters_save(app);
-    meter_table_clear(&app->meters);
     meters_db_enc_text_free(app);
 
     /* Closed from outside while they were open. */
@@ -516,6 +512,14 @@ void wmbus_app_free(WmbusApp* app) {
     view_dispatcher_free(app->view_dispatcher);
 
     if(app->key_store) key_store_free(app->key_store);
+
+    /* The files last, as a save needs heap that the screens held. The worker
+     * is gone, so the table is ours without the lock. */
+    wmbus_log_free();
+    if(app->settings_unsaved) wmbus_settings_save(app->storage, &app->settings);
+    if(app->favourites_unsaved) wmbus_favourites_save(app->storage, &app->favourites);
+    wmbus_meters_save(app);
+    meter_table_clear(&app->meters);
 
     furi_record_close(RECORD_NOTIFICATION);
     furi_record_close(RECORD_STORAGE);

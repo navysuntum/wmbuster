@@ -11,6 +11,10 @@
  * (session_YYYY-MM-DD_HH-MM-SS.log from the RTC, session_noclock_<tick>.log
  * when the clock is invalid). The buffer exists only while the log is on.
  *
+ * When the heap is too short for the buffer, telegrams are not logged until
+ * there is room; too short to open the file, they wait in the buffer, and
+ * those that no longer fit are dropped (log_buf.h).
+ *
  * wmbus_log_telegram() runs on the worker thread, the rest on the GUI
  * thread.
  */
@@ -18,8 +22,8 @@
 /* Switch the log on or off; off writes what is still buffered. */
 void wmbus_log_set(Storage* storage, bool on);
 
-/* GUI tick: writes a chunk that has waited for 10 s. Never waits for the
- * worker. */
+/* GUI tick: writes a chunk that has waited for 10 s, and makes the buffer
+ * if there was no memory for it before. Never waits for the worker. */
 void wmbus_log_tick(void);
 
 /* On exit, after the worker is gone: switches off and frees everything. */

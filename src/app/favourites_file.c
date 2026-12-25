@@ -21,7 +21,7 @@ void wmbus_favourites_load(Storage* storage, WmbusFavourites* f) {
 bool wmbus_favourites_save(Storage* storage, const WmbusFavourites* f) {
     char buf[FAVOURITES_FILE_MAX];
     size_t n = wmbus_favourites_format(f, buf, sizeof(buf));
-    if(n == 0) return false;
+    if(n == 0 || !wmbus_heap_has(WMBUS_OPEN_FILE_HEAP)) return false;
     storage_simply_mkdir(storage, WMBUS_APP_DATA_DIR);
     File* file = storage_file_alloc(storage);
     bool ok = storage_file_open(file, WMBUS_APP_FAVOURITES_FILE, FSAM_WRITE, FSOM_CREATE_ALWAYS);

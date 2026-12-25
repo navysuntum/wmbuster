@@ -19,7 +19,7 @@ void wmbus_settings_load(Storage* storage, WmbusSettings* s) {
 bool wmbus_settings_save(Storage* storage, const WmbusSettings* s) {
     char buf[SETTINGS_FILE_MAX];
     size_t n = wmbus_settings_format(s, buf, sizeof(buf));
-    if(n == 0) return false;
+    if(n == 0 || !wmbus_heap_has(WMBUS_OPEN_FILE_HEAP)) return false;
     storage_simply_mkdir(storage, WMBUS_APP_DATA_DIR);
     File* f = storage_file_alloc(storage);
     bool ok = storage_file_open(f, WMBUS_APP_SETTINGS_FILE, FSAM_WRITE, FSOM_CREATE_ALWAYS);

@@ -275,13 +275,21 @@ The list holds up to 32 meters. The Flipper has little free memory, and an app
 on a computer that is connected to it (qFlipper, lab.flipper.net) takes a large
 part of it. With a long list and such an app connected:
 
-- **Not enough memory** on screen means that Scan, a meter's details, Keys,
-  Export CSV or Clear meters did not fit. The app goes back and keeps running.
+- **Not enough memory** on screen means that Scan, a meter's details, Config,
+  Keys, Export CSV or Clear meters did not fit. The app goes back and keeps running.
   If this happens on the way back from Config, reception has stopped: open Scan
   again.
 - **The list is short or empty after launch** when the other app was connected
   first. The missing meters are not lost, they stay in `meters.csv`. With an
   empty list **Export CSV** says *No meters*, although the file has some.
+- **Not enough memory** after typing a key: the key works until you leave the
+  app, but is not in `keys.csv`.
+- **The SD log has gaps.** Telegrams heard while memory is short are left out;
+  logging goes on by itself once there is room.
+- **Readings  no memory** on a meter's Encrypted page: the telegram was
+  decrypted, but its text could not be kept.
+- **The meter list may not be saved on exit.** `meters.csv` then stays as it
+  was, without what was heard since launch.
 - **The Flipper may refuse to start the app** and report *Out of Memory* itself.
 
 In each case close the other app, then leave wM-Buster and open it again.

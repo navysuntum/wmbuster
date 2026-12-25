@@ -16,6 +16,10 @@ static const char* k_module_names[] = { "Auto", "Internal", "External" };
 #define SETTINGS_RESET_INDEX 8
 #define SETTINGS_EVENT_RESET 1
 
+/* What the list takes: its rows and two strings for each. Measured: 1040
+ * bytes the first time, the rest comes out of the margin of wmbus_heap_has. */
+#define SETTINGS_HEAP 1024
+
 /* Settings as they were on entry: saved to SD on exit only if changed. */
 static WmbusSettings s_on_enter;
 
@@ -138,6 +142,10 @@ void wmbus_view_settings_enter(void* ctx) {
     /* Stop the radio so mode changes apply on next start. */
     wmbus_scanning_stop(app);
     s_on_enter = app->settings;
+    if(!wmbus_heap_has(SETTINGS_HEAP)) {
+        wmbus_no_memory_show(app);
+        return;
+    }
     settings_build(app);
     variable_item_list_set_selected_item(app->var_list, 0);
     view_dispatcher_switch_to_view(app->view_dispatcher, WmbusViewSettings);
@@ -145,6 +153,7 @@ void wmbus_view_settings_enter(void* ctx) {
 
 bool wmbus_view_settings_event(void* ctx, SceneManagerEvent ev) {
     WmbusApp* app = ctx;
+    if(wmbus_no_memory_event(app, ev)) return true;
     if(ev.type != SceneManagerEventTypeCustom) return false;
     if(ev.event == SETTINGS_EVENT_RESET) {
         wmbus_settings_defaults(&app->settings);
@@ -159,11 +168,12 @@ bool wmbus_view_settings_event(void* ctx, SceneManagerEvent ev) {
 
 void wmbus_view_settings_exit(void* ctx) {
     WmbusApp* app = ctx;
+    wmbus_no_memory_hide(app);
     variable_item_list_reset(app->var_list);
     const WmbusSettings* s = &app->settings;
     if(s->mode != s_on_enter.mode || s->filter != s_on_enter.filter ||
        s->sort != s_on_enter.sort || s->module != s_on_enter.module ||
        s->show_brand != s_on_enter.show_brand || s->sound != s_on_enter.sound ||
        s->vibration != s_on_enter.vibration || s->scan_led != s_on_enter.scan_led)
-        wmbus_settings_save(app->storage, s);
+        app->settings_unsaved = !wmbus_settings_save(app->storage, s);
 }

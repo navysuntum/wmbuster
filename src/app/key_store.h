@@ -27,7 +27,8 @@ bool key_store_set(KeyStore* ks, uint16_t m, uint32_t id, const uint8_t key[16])
 /* Append the key as a line to keys.csv (created if missing), after a
  * '\n' if the file does not end in one. The rest of the file, comments
  * included, is left as it is; on the next load this line wins over an
- * earlier one for the same meter. Returns false if the SD card refused. */
+ * earlier one for the same meter. Returns false if the SD card refused.
+ * Check the heap first, for WMBUS_OPEN_FILE_HEAP. */
 bool key_store_append(KeyStore* ks, uint16_t m, uint32_t id, const uint8_t key[16]);
 
 /* Iterate. Calls cb for each entry. */
