@@ -267,7 +267,10 @@ pin-out, switch **Scan → Config → Module → External**. If no module is
 detected the app falls back to the internal radio.
 
 If memory is too short for the module's driver, the internal radio is used as
-well; Scan shows `INT` or `EXT`, whichever is receiving.
+well; Scan shows `INT` or `EXT`, whichever is receiving. This happens while a
+computer uses the Flipper over USB: with the screen shown in qFlipper or
+lab.flipper.net even if the list is short, with a terminal mostly if it is long.
+Close the app or terminal there, then start wM-Buster again.
 
 ## Memory limits
 

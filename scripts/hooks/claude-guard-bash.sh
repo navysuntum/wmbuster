@@ -1,5 +1,6 @@
 #!/bin/sh
-# PreToolUse hook for Bash: refuse commands that bypass git hooks or the main-branch guard.
+# PreToolUse hook for Bash: refuse commands that bypass git hooks or the main-branch guard,
+# and loops that wait for a program by its name and may never end.
 # Cases for both sides, allowed and refused: test_guard_bash.py.
 input="$(cat)"
 if command -v jq >/dev/null 2>&1; then
@@ -25,8 +26,13 @@ elif command -v python3 >/dev/null 2>&1; then
     # The hooks folder is a git setting. Its name may be read or written about,
     # so this check takes the command apart; without python3 the name is refused.
     # An empty reason with a non-zero status means the check itself broke.
-    why="$(printf '%s' "$cmd" | python3 -B "$(dirname "$0")/guard_bash.py" 2>/dev/null)" ||
-        why="${why:-scripts/hooks/guard_bash.py failed}"
+    why="$(printf '%s' "$cmd" | python3 -B "$(dirname "$0")/guard_bash.py" 2>/dev/null)"
+    status=$?
+    if [ "$status" -eq 3 ]; then
+        printf '%s\n' "$why" >&2
+        exit 2
+    fi
+    [ "$status" -eq 0 ] || why="${why:-scripts/hooks/guard_bash.py failed}"
 elif match 'hookspath|GIT_CONFIG' -i; then
     why="redirects git hooks"
 fi

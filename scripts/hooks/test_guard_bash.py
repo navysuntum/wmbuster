@@ -310,6 +310,68 @@ ALLOWED_BLOCKS = [
     "python3 - <<'EOF'\np='scripts/hooks/test_guard_bash.py'\ns=open(p).read()\n"
     "open(p,'w').write(s.replace('a','core.hooksPath'))\nEOF\npython3 -B scripts/hooks/test_guard_bash.py",
 ]
+# Loops that wait for a program: by its process id, or by a name that the loop
+# does not find in itself.
+ALLOWED_WAITS = r"""
+while kill -0 4242 2>/dev/null; do sleep 5; done
+while kill -0 4242 2>/dev/null; do sleep 5; done; pgrep -fl spam.py
+pgrep -fl spam.py; while read -r f; do echo "$f"; done < list.txt
+while pgrep -x qFlipper >/dev/null; do sleep 5; done
+while pgrep -f '[s]pam.py' >/dev/null; do sleep 5; done
+until ! ps ax | grep -q '[s]pam.py'; do sleep 5; done
+while ps -p 4242 | grep -q python; do sleep 5; done
+until grep -q '^exit' run.txt; do sleep 5; done
+for i in 1 2 3; do pgrep -f spam.py || break; sleep 5; done
+while ps ax | grep -v grep | grep -q spam.py; do sleep 5; done
+PID=$(pgrep -f spam.py | head -1); while kill -0 $PID; do echo "$(date)"; sleep 5; done
+PID=$(pgrep -f spam.py); n=0; while kill -0 $PID; do n=$((n+1)); sleep 5; done
+while kill -0 4242; do ps -o rss= 4242 | awk '{print $1/1024}'; sleep 1; done
+while ps -o stat= "$PID" | grep -q S; do sleep 1; done
+while ps ax | grep -m 1 '[s]pam.py'; do sleep 5; done
+while ps -axo pid,ppid | awk -v p=4242 '$1 == p' | grep -q .; do sleep 1; done
+while read -r n; do pgrep -f "$n"; done < names.txt
+while IFS= read -r n; do pgrep -f "$n"; done < names.txt
+pgrep -f spam.py
+ps ax | grep spam.py
+git commit -m "chore: refuse while pgrep -f x; do sleep 5; done"
+grep -rn 'while pgrep -f' .claude
+""".strip().split("\n") + [
+    "cat >> notes.md <<'EOF'\nwhile pgrep -f spam.py; do sleep 5; done\nEOF",
+]
+REFUSED_WAITS = r"""
+while pgrep -f minic/spam.py >/dev/null; do sleep 5; done; cat b_iso.txt
+while pgrep -f "python3 -B .*minic/spam.py" >/dev/null; do sleep 5; done
+until ! pgrep -f "worst-case --fap" >/dev/null; do sleep 15; done
+sleep 20; tail -2 a.txt; while pgrep -f count.py >/dev/null; do sleep 5; done; tail -2 a.txt
+while pgrep -lf spam.py; do sleep 5; done
+while pgrep --full spam.py; do sleep 5; done
+while true; do pgrep -f spam.py || break; sleep 5; done
+while [ -n "$(pgrep -f spam.py)" ]; do sleep 5; done
+while ps ax | grep -q spam.py; do sleep 5; done
+while ps ax | grep '[s]' | grep -q spam.py; do sleep 5; done
+while ps ax | grep -qE 'spam.py|count.py'; do sleep 5; done
+while ps ax | grep -q 'zzz\|spam.py'; do sleep 5; done
+while ps -eopid,command | grep -q spam.py; do sleep 5; done
+while ps -u "$USER" -o pid,command | grep -q spam.py; do sleep 5; done
+while ps -U 501 | grep -m 1 spam.py; do sleep 5; done
+if true; then while pgrep -f spam.py; do sleep 5; done; fi
+{ while pgrep -f spam.py; do sleep 5; done; } > log
+! while pgrep -f spam.py; do sleep 5; done
+time while pgrep -f spam.py; do sleep 5; done
+while true; do for i in 1 2; do echo $i; done; pgrep -f spam.py || break; sleep 5; done
+nohup bash -c 'while pgrep -f spam.py; do sleep 5; done' &
+caffeinate -i sh -c 'while pgrep -f spam.py; do sleep 5; done'
+env A=1 bash -c 'while pgrep -f spam.py; do sleep 5; done'
+while pgrep -f 'spam.py [0-9]*' >/dev/null; do sleep 5; done
+while pgrep -f '[s]pam.py' >/dev/null; do sleep 5; done; cat spam.py.out
+x=$(while pgrep -f spam.py; do sleep 5; done)
+while ps aux | awk '/spam.py/' | grep -q python; do sleep 5; done
+for t in a b; do while pgrep -f $t; do sleep 5; done; done
+bash -c 'while pgrep -f spam.py; do sleep 5; done'
+(while pgrep -f spam.py; do sleep 5; done) &
+""".strip().split("\n") + [
+    "cat a.txt\nwhile pgrep -f spam.py >/dev/null\ndo\n  sleep 5\ndone",
+]
 REFUSED_BLOCKS = [
     "python3 - <<'EOF'\nopen('/tmp/r','w').write('git config core.hooksPath x')\nEOF\nsh /tmp/r",
     "python3 - <<'EOF' > r.sh\nprint('git config core.hooksPath x')\nEOF\nsh r.sh",
@@ -338,8 +400,8 @@ def refuses(command):
 
 
 def main():
-    cases = [(c, False) for c in ALLOWED.strip().split("\n") + ALLOWED_BLOCKS]
-    cases += [(c, True) for c in REFUSED.strip().split("\n") + REFUSED_BLOCKS]
+    cases = [(c, False) for c in ALLOWED.strip().split("\n") + ALLOWED_BLOCKS + ALLOWED_WAITS]
+    cases += [(c, True) for c in REFUSED.strip().split("\n") + REFUSED_BLOCKS + REFUSED_WAITS]
     with concurrent.futures.ThreadPoolExecutor() as pool:
         results = list(pool.map(refuses, [c for c, _ in cases]))
     failed = 0

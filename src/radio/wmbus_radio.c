@@ -6,15 +6,19 @@
 #include <furi.h>
 #include <furi_hal.h>
 #include <furi_hal_power.h>
+#include <furi_hal_usb_cdc.h>
 
 #define TAG "WmbusRadio"
 
-/* The plugin holds about 6.2 KB while loaded. Loading also reads its
- * relocations (2 KB), and its code (4.2 KB) must fit one block. Running out
- * of heap reboots the Flipper, so there is some margin on top. */
-#define PLUGIN_HEAP       (6 * 1024 + 512)
-#define PLUGIN_LOAD_HEAP  (10 * 1024)
-#define PLUGIN_LOAD_BLOCK (5 * 1024)
+/* The plugin holds 6.2 KB while loaded, and takes 9.2 KB at the peak of
+ * loading (measured on unlshd-098). When a section of it finds no block, the
+ * firmware's loader gives up by itself; the margin is for the small
+ * allocations between them, which reboot the Flipper instead. */
+#define PLUGIN_HEAP      (6 * 1024 + 512)
+#define PLUGIN_LOAD_PEAK (9 * 1024 + 256)
+#define LOAD_HEAP_MARGIN 1536
+/* A command on the USB CLI starts a thread with a 4 KB stack in one block. */
+#define CLI_COMMAND_HEAP (4 * 1024 + 512)
 
 /* Read by the worker thread, written only while that is stopped. */
 static bool s_loaded = false;
@@ -43,10 +47,24 @@ static void unload(void) {
     otg_power_off();
 }
 
+/* Whether a program on a computer has the Flipper's serial port open. */
+static bool usb_port_open(void) {
+    return furi_hal_cdc_get_ctrl_line_state(0) & CdcCtrlLineDTR;
+}
+
+/* While the port is open, a CLI command may start or end at any moment of the
+ * loading, and one that finds no block for its stack reboots the Flipper. So
+ * all of it must fit one block: in a heap in pieces, the plugin can take the
+ * place a command has just left. */
+static bool plugin_fits(void) {
+    const size_t need = PLUGIN_LOAD_PEAK + LOAD_HEAP_MARGIN;
+    if(usb_port_open()) return memmgr_heap_get_max_free_block() >= need + CLI_COMMAND_HEAP;
+    return memmgr_get_free_heap() >= need;
+}
+
 const SubGhzDevice* wmbus_radio_open_external(WmbusModuleSetting module) {
     if(module == WmbusModuleInternal) return NULL;
-    if(memmgr_get_free_heap() < PLUGIN_LOAD_HEAP ||
-       memmgr_heap_get_max_free_block() < PLUGIN_LOAD_BLOCK) {
+    if(!plugin_fits()) {
         FURI_LOG_E(TAG, "no memory for the external CC1101 plugin, using internal");
         return NULL;
     }

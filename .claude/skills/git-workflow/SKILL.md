@@ -37,6 +37,8 @@ allowed-tools: Bash(git status), Bash(git status *), Bash(git diff *), Bash(git 
 
 ## Hand-off
 
+First see that nothing you or a subagent started still runs: `ps -axo pid,ppid,etime,command | awk -v p=$PPID '$2 == p'` lists what this session runs (its own shell too). Stop leftovers with `kill -- -PID`, which takes the programs of that shell along. A subagent that "is waiting on its own background work" after its report has left some.
+
 Report:
 
 1. Branch.

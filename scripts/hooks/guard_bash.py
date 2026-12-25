@@ -1,6 +1,7 @@
 """The part of claude-guard-bash.sh that needs to understand the command line:
-ways around the git hooks. Reads the command on stdin; prints the reason and
-exits 1 to refuse, exits 0 to allow.
+ways around the git hooks, and loops that wait for a program by its name.
+Reads the command on stdin; prints the reason and exits 1 to refuse the first,
+3 to refuse the second, exits 0 to allow.
 
 The name of the setting for the hooks folder (core.hooksPath) is refused
 unless every place it stands in is known to be harmless: `git config` that only
@@ -71,6 +72,7 @@ class Simple:
     def __init__(self):
         self.words, self.redirects, self.input = [], [], ""
         self.piped_into, self.piped_from = [], []
+        self.inner = []  # the text of the $(...) in it
 
 
 def closing(s, i, opening, close):
@@ -127,6 +129,7 @@ class Parser:
         self.s, self.i = s, 0
         self.done, self.pipeline, self.inner, self.heredocs = [], [], [], []
         self.cmd, self.word, self.target = Simple(), None, None
+        self.outer = self.seen = 0  # how much of `done` is not from `inner`, how much of `inner` has an owner
 
     def end_word(self):
         if self.word is None:
@@ -143,6 +146,7 @@ class Parser:
 
     def end_command(self, pipe=False):
         self.end_word()
+        self.cmd.inner, self.seen = self.inner[self.seen:], len(self.inner)
         if self.cmd.words or self.cmd.redirects:
             for earlier in self.pipeline:
                 earlier.piped_into.append(self.cmd)
@@ -284,6 +288,7 @@ class Parser:
                     self.word.text += c
                     self.i += 1
         self.end_command()
+        self.outer = len(self.done)
         for text in self.inner:
             self.done += Parser(text).run()
         return self.done
@@ -779,6 +784,97 @@ def check(command, depth=0):
         check_text(cmd, " ".join(texts) + "\n" + cmd.input, depth, named_files)
 
 
+# ---------- waiting ----------
+
+WAIT = """Blocked: this loop looks for a program by its command line, and the shell that runs the loop has the same \
+text in its own. Two such loops keep each other running for ever. Start the program with run_in_background and end \
+your turn: you are resumed when it finishes. Inside one command, wait for its process id: \
+`while kill -0 PID 2>/dev/null; do sleep 5; done`."""
+
+
+def finds(program, args, text):
+    """Whether the pattern of a pgrep, grep or awk matches the text."""
+    flags = re.I if any(re.match(r"-[a-zA-Z]*i", a) for a in args) else 0
+    if program in ("awk", "gawk"):
+        patterns = [m for a in args for m in re.findall(r"/((?:[^/\\]|\\.)+)/", a)]
+        if not patterns:
+            return False  # it compares fields, such as the process id
+    else:
+        args = [b for a, b in zip(["", *args], args) if not re.match(r"-[mABC]$", a)]  # a number
+        after_e = [b for a, b in zip(args, args[1:]) if a in ("-e", "--regexp")]
+        patterns = after_e or [a for a in args if not a.startswith("-")][-1 if program in ("pgrep", "pkill") else 0:][:1]
+    for p in patterns:
+        if "$" in p[:-1] or HIDDEN in p:
+            return True  # not known
+        if program == "fgrep" or any(re.match(r"-[a-zA-Z]*F", a) for a in args):
+            p = re.escape(p)
+        elif program == "grep" and not any(re.match(r"-[a-zA-Z]*[EP]", a) for a in args):
+            p = p.replace("\\|", "|")
+        try:
+            if re.search(p, f" {text} ", flags):
+                return True
+        except re.error:
+            return True
+    return False
+
+
+def looks_by_name(cmd, text):
+    """Whether a pgrep -f, or a ps into grep, finds the shell that runs `text`:
+    [s]pam does not find itself."""
+    words, _ = strip_wrappers(cmd.words, {})
+    program, args = base(words[0]) if words else "", [w.text for w in words[1:]]
+    if program in ("pgrep", "pkill"):
+        return any(re.match(r"-[a-zA-Z]*f|--full$", a) for a in args) and finds(program, args, text)
+    if program != "ps" or any(re.match(r"-[^oOp]*p", a) or (
+            re.match(r"\d+$|\$", a) and not re.match(r"-[a-zA-Z]*[uUGgtoO]$", before))
+            for before, a in zip(["", *args], args)):
+        return False  # with -p or a process id it lists that one
+    searches = [(base(c.words[0]), [w.text for w in c.words[1:]]) for c in cmd.piped_into if c.words]
+    searches = [(p, a) for p, a in searches if p in ("grep", "egrep", "fgrep", "rg", "awk", "gawk")]
+    # Every search must let the line through; `grep -v grep` drops it.
+    return bool(searches) and all(
+        finds(p, a, text) != (p not in ("awk", "gawk") and any(re.match(r"-[a-zA-Z]*v", t) for t in a))
+        for p, a in searches)
+
+
+def starts_loop(cmd):
+    """"waits" for while and until, "ends" for a loop that comes to an end by
+    itself (for, while read), None for no loop."""
+    texts = [w.text for w in cmd.words]
+    for i, t in enumerate(texts):
+        if t in ("while", "until"):
+            rest = [r for r in texts[i + 1:] if not re.match(r"\w+=", r)]
+            return "ends" if rest[:1] == ["read"] else "waits"
+        if t in ("for", "select"):
+            return "ends"
+        if t not in WRAPPERS:
+            break
+    return None
+
+
+def waits_by_name(command, text=None, depth=0):
+    """Whether a while or until loop looks for a program by its command line.
+    text: the whole command, as ps shows it."""
+    text = text or command
+    if depth > 5 or not re.search(r"\b(while|until)\b", command) or not re.search(r"\b(pgrep|pkill|ps)\b", command):
+        return False
+    parser, loops = Parser(command), []
+    commands = parser.run()
+    for cmd in commands[:parser.outer]:
+        if starts_loop(cmd):
+            loops.append(starts_loop(cmd))
+        elif cmd.words and cmd.words[0].text == "done" and loops:
+            loops.pop()
+        if "waits" in loops and any(looks_by_name(c, text) for c in [
+                cmd, *(c for inner in cmd.inner for c in Parser(inner).run())]):
+            return True
+        words, _ = strip_wrappers(cmd.words, {})
+        scripts = [*(w.text for w in words[1:]), cmd.input] if words and base(words[0]) in SHELLS else []
+        if any(waits_by_name(t, text, depth + 1) for t in [*scripts, *cmd.inner]):
+            return True
+    return False
+
+
 def verdict(command):
     """The reason to refuse the command, or None."""
     try:
@@ -792,7 +888,15 @@ def verdict(command):
 
 
 if __name__ == "__main__":
-    why = verdict(sys.stdin.read())
+    command = sys.stdin.read()
+    why = verdict(command)
     if why:
         print(why)
         sys.exit(1)
+    try:
+        waits = waits_by_name(command)
+    except (Refuse, Unclear, RecursionError):
+        waits = False
+    if waits:
+        print(WAIT)
+        sys.exit(3)

@@ -93,6 +93,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   their memory back; if that is not enough, `meters.csv` stays as it was. The
   log goes on once there is room, Config and a new key say **Not enough
   memory**, and settings and pins are saved on exit instead.
+- Opening Scan with a long list while a terminal (the Flipper's CLI) is open on
+  USB no longer reboots the Flipper with "out of memory". The driver of the
+  external CC1101 is loaded only if a CLI command still fits beside it; if not,
+  the internal radio is used and Scan shows `INT`. While qFlipper or
+  lab.flipper.net shows the screen, that happens even with a short list. Without
+  a computer the driver still loads with 32 meters.
 - The Encrypted page said `Key  does not fit` for a decrypted telegram whose
   text was not kept. It says `Readings  no memory` now.
 
