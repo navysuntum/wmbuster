@@ -3,12 +3,12 @@
  *
  * Layout of the 128x64 monochrome screen:
  *
- *   y = 0..10   header bar:   "868.95 T+C INT     15 [packet] 154"
+ *   y = 0..10   header bar:   "868.95 T+C INT  [antenna] 15 [packet] 154"
  *   y = 12..51  list area:    4 rows × 10 px
  *   y = 52..63  footer:       [< Config]  [Brand >] / [Type >]
  *
- * The header counts the meters in the list, then after the packet mark the
- * telegrams. When both don't fit beside the label, the frequency goes.
+ * The header counts the meters in the list, after the antenna mark, and the
+ * telegrams, after the packet mark. When both don't fit beside the label, the frequency goes.
  *
  * Every row has the same columns, at the same place whatever they hold:
  *   signal bars | pin | type or manufacturer | ID | lock |   value
@@ -96,8 +96,11 @@ static void draw_restored_mark(Canvas* c, int x, int y) {
     canvas_draw_line(c, cx, cy, cx + 1, cy);
 }
 
-/* Packet mark for the header: a solid 7x5 envelope with a dark flap. An
- * outline of this size is not recognisable. */
+/* Marks for the header: a 7x7 antenna mast with waves for the meters and a
+ * solid 7x5 envelope with a dark flap for the packets. An outline of that
+ * size is not recognisable. */
+#define ANTENNA_MARK_W 7
+static const uint8_t k_antenna_mark[] = {0x22, 0x49, 0x5D, 0x49, 0x2A, 0x08, 0x1C};
 #define PACKET_MARK_W 7
 static const uint8_t k_packet_mark[] = {0x3E, 0x5D, 0x6B, 0x77, 0x7F};
 
@@ -108,12 +111,12 @@ static void draw_header(Canvas* c, const ScanModel* m) {
     canvas_draw_box(c, 0, 0, 128, SCAN_HEADER_H);
     canvas_set_color(c, ColorWhite);
 
-    /* The counts, right to left. Six digits would run into a filter's
+    /* The counts, right to left. Five digits would run into a filter's
      * label, so thousands from there on. */
     char num[12];
     uint32_t n = m->total_telegrams;
-    snprintf(num, sizeof(num), n < 100000 ? "%lu" : "%luk",
-             (unsigned long)(n < 100000 ? n : n / 1000));
+    snprintf(num, sizeof(num), n < 10000 ? "%lu" : "%luk",
+             (unsigned long)(n < 10000 ? n : n / 1000));
     int digits = (int)strlen(num);
     int x = 126 - (int)canvas_string_width(c, num);
     canvas_draw_str(c, x, 8, num);
@@ -121,13 +124,17 @@ static void draw_header(Canvas* c, const ScanModel* m) {
     canvas_draw_xbm(c, x, 2, PACKET_MARK_W, sizeof(k_packet_mark), k_packet_mark);
     snprintf(num, sizeof(num), "%lu", (unsigned long)m->row_count);
     digits += (int)strlen(num);
-    canvas_draw_str(c, x - 3 - (int)canvas_string_width(c, num), 8, num);
+    x -= 3 + (int)canvas_string_width(c, num);
+    canvas_draw_str(c, x, 8, num);
+    canvas_draw_xbm(c, x - 2 - ANTENNA_MARK_W, 1, ANTENNA_MARK_W, sizeof(k_antenna_mark),
+                    k_antenna_mark);
 
     /* The label gets what the counts leave; its frequency goes when short of
-     * room. All digits count as 6 wide: "1" is 3, and with the real width
+     * room. 19 are the marks and gaps, less the empty column after each
+     * number. All digits count as 6 wide: "1" is 3, and with the real width
      * the frequency would come and go while the count goes up. */
     const char* label = m->band;
-    if(label[0] == '8' && 2 + (int)canvas_string_width(c, label) + 3 > 126 - 12 - 6 * digits)
+    if(label[0] == '8' && 2 + (int)canvas_string_width(c, label) + 1 > 126 - 19 - 6 * digits)
         label = strchr(label, ' ') + 1;
     canvas_draw_str(c, 2, 8, label);
     canvas_set_color(c, ColorBlack);

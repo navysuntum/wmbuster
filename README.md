@@ -84,10 +84,10 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   (`4260 kWh`, `15.3 MWh`); the detail screen has the full value. Right
   (`Brand` / `Type`) switches the type column to the manufacturer and
   back, Left (`Config`) opens Settings (the only way there), and Up / Down wrap around at the
-  ends of the list. The header counts the meters in the list and, after an envelope
-  mark, the packets received since launch or **Clear meters** (`120k` from
-  100,000 on). A filter other than All is named there instead of the
-  frequency, which also goes when the counts need its room.
+  ends of the list. The header counts the meters in the list, after an antenna
+  mark, and the packets received since launch or **Clear meters**, after an
+  envelope mark (`12k` from 10,000 on). A filter other than All is named there
+  instead of the frequency, which also goes when the counts need its room.
 - **Detail screen** — three pages per meter, and a fourth for one that
   also sends encrypted: Info with the model, frame type
   bytes, dBm, packet count and the meter's transmit interval (`~4m`,

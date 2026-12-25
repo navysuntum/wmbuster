@@ -74,9 +74,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   starts the radio, not at launch, and only stays while the module is in use.
   With Module set to Internal it is never loaded. If memory is too short for
   it, the internal radio is used and Scan shows `INT`.
-- The header of Scan shows the number of meters, then an envelope mark and the
-  number of packets (`3`, envelope, `57`) instead of `3/57`, which read as "3 of
-  57 meters". When the counts need the room, the frequency is left out.
+- The header of Scan shows an antenna mark with the number of meters, then an
+  envelope mark with the number of packets, instead of `3/57`, which read as "3
+  of 57 meters". When the counts need the room, the frequency is left out.
 - Scan names the radio in use (`INT` / `EXT`) at once, not after the first
   telegram.
 - Internal driver names that were never shown are gone, which frees 1.9 KB of memory.
