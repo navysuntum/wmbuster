@@ -21,8 +21,7 @@ typedef struct {
     bool     pinned;     /* favourite: drawn with a pin mark         */
     bool     restored;   /* from meters.csv, not heard: clock mark  */
     uint8_t  lock;       /* MeterLock */
-    char     type[5];    /* "Heat"; empty when unknown: brand shown */
-    char     brand[4];   /* "TCH"                                   */
+    char     name[5];    /* type "Heat" or manufacturer "TCH"       */
     char     id[5];      /* last four hex digits                    */
     char     value[16];  /* short reading, e.g. "381.6 m3", or ENC  */
 } ScanRow;
@@ -61,12 +60,11 @@ void scan_canvas_set_button_callback(ScanCanvas* sc, ScanCanvasButtonCb cb, void
 typedef size_t (*ScanCanvasFillCb)(ScanRow* rows, void* ctx);
 void scan_canvas_fill_rows(ScanCanvas* sc, ScanCanvasFillCb fill, void* ctx);
 
-/* Set the header's left text and what the name column shows.
- * `total_telegrams` is shown next to the meter count so the user sees the
- * radio is still receiving even after the meter table fills. */
+/* Set the header's left text and what the name column shows. A frequency at
+ * the start of `band` ("868.95 T+C INT") is left out when there is no room
+ * for it. `total_telegrams` is shown after the meter count, behind a packet
+ * mark, so the user sees the radio is still receiving even after the meter
+ * table fills. `empty_text`, a string constant, is shown centred when the
+ * list has no rows. */
 void scan_canvas_set_meta(ScanCanvas* sc, const char* band, bool show_brand,
-                          uint32_t total_telegrams);
-
-/* Text shown centred when the list has no rows; "" or NULL shows
- * "Listening...". */
-void scan_canvas_set_empty_text(ScanCanvas* sc, const char* text);
+                          uint32_t total_telegrams, const char* empty_text);

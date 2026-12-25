@@ -84,7 +84,10 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   (`4260 kWh`, `15.3 MWh`); the detail screen has the full value. Right
   (`Brand` / `Type`) switches the type column to the manufacturer and
   back, Left (`Config`) opens Settings (the only way there), and Up / Down wrap around at the
-  ends of the list. A filter other than All is named in the header.
+  ends of the list. The header counts the meters in the list and, after an envelope
+  mark, the packets received since launch or **Clear meters** (`120k` from
+  100,000 on). A filter other than All is named there instead of the
+  frequency, which also goes when the counts need its room.
 - **Detail screen** — three pages per meter, and a fourth for one that
   also sends encrypted: Info with the model, frame type
   bytes, dBm, packet count and the meter's transmit interval (`~4m`,
@@ -130,8 +133,9 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   and comes back on the next launch, transmit interval included. Until a meter is heard again a
   clock mark stands in place of its signal bars. Meters that find no free memory
   at launch are not listed but stay in the file for the next one. **Clear meters** in the main menu asks for
-  confirmation, then empties the list and the file and says how many
-  meters went; pins stay. It also stops the radio until you open Scan.
+  confirmation, then empties the list and the file, sets the packet count
+  on Scan to 0 and says how many meters went; pins stay. It also stops the
+  radio until you open Scan.
 - **CSV export** — **Export CSV** in the main menu writes the list to
   `/ext/apps_data/wmbuster/export/meters_<date>_<time>.csv`: one row per
   meter with manufacturer, ID, medium, version, dBm, packets, transmit

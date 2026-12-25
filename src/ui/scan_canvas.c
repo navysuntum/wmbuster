@@ -3,9 +3,12 @@
  *
  * Layout of the 128x64 monochrome screen:
  *
- *   y = 0..10   header bar:   "868.95 T+C INT        15/154"
+ *   y = 0..10   header bar:   "868.95 T+C INT     15 [packet] 154"
  *   y = 12..51  list area:    4 rows × 10 px
  *   y = 52..63  footer:       [< Config]  [Brand >] / [Type >]
+ *
+ * The header counts the meters in the list, then after the packet mark the
+ * telegrams. When both don't fit beside the label, the frequency goes.
  *
  * Every row has the same columns, at the same place whatever they hold:
  *   signal bars | pin | type or manufacturer | ID | lock |   value
@@ -48,7 +51,7 @@ typedef struct {
     size_t  scroll;             /* index of the topmost visible row       */
     char    band[20];
     bool    show_brand;       /* name column: manufacturer, not type      */
-    char    empty_text[24];   /* shown when there are no rows           */
+    const char* empty_text;   /* shown when there are no rows           */
     uint32_t total_telegrams;
 } ScanModel;
 
@@ -93,17 +96,40 @@ static void draw_restored_mark(Canvas* c, int x, int y) {
     canvas_draw_line(c, cx, cy, cx + 1, cy);
 }
 
+/* Packet mark for the header: a solid 7x5 envelope with a dark flap. An
+ * outline of this size is not recognisable. */
+#define PACKET_MARK_W 7
+static const uint8_t k_packet_mark[] = {0x3E, 0x5D, 0x6B, 0x77, 0x7F};
+
+/* Kept small: with 32 meters and the screen shown over USB a few hundred
+ * bytes more of code reboot the Flipper. */
 static void draw_header(Canvas* c, const ScanModel* m) {
     canvas_set_font(c, FontSecondary);
-    /* Inverted band/mode label on the left. */
     canvas_draw_box(c, 0, 0, 128, SCAN_HEADER_H);
     canvas_set_color(c, ColorWhite);
-    canvas_draw_str(c, 2, 8, m->band);
-    char count[20];
-    snprintf(count, sizeof(count), "%u/%lu",
-             (unsigned)m->row_count, (unsigned long)m->total_telegrams);
-    int w = canvas_string_width(c, count);
-    canvas_draw_str(c, 128 - w - 2, 8, count);
+
+    /* The counts, right to left. Six digits would run into a filter's
+     * label, so thousands from there on. */
+    char num[12];
+    uint32_t n = m->total_telegrams;
+    snprintf(num, sizeof(num), n < 100000 ? "%lu" : "%luk",
+             (unsigned long)(n < 100000 ? n : n / 1000));
+    int digits = (int)strlen(num);
+    int x = 126 - (int)canvas_string_width(c, num);
+    canvas_draw_str(c, x, 8, num);
+    x -= 2 + PACKET_MARK_W;
+    canvas_draw_xbm(c, x, 2, PACKET_MARK_W, sizeof(k_packet_mark), k_packet_mark);
+    snprintf(num, sizeof(num), "%lu", (unsigned long)m->row_count);
+    digits += (int)strlen(num);
+    canvas_draw_str(c, x - 3 - (int)canvas_string_width(c, num), 8, num);
+
+    /* The label gets what the counts leave; its frequency goes when short of
+     * room. All digits count as 6 wide: "1" is 3, and with the real width
+     * the frequency would come and go while the count goes up. */
+    const char* label = m->band;
+    if(label[0] == '8' && 2 + (int)canvas_string_width(c, label) + 3 > 126 - 12 - 6 * digits)
+        label = strchr(label, ' ') + 1;
+    canvas_draw_str(c, 2, 8, label);
     canvas_set_color(c, ColorBlack);
 }
 
@@ -164,7 +190,7 @@ static void draw_lock(Canvas* c, int x, int y, MeterLock lock) {
 }
 
 static void draw_row(Canvas* c, int y_top, const ScanRow* r, bool selected,
-                     bool has_scrollbar, bool show_brand, int text_x) {
+                     bool has_scrollbar, int text_x) {
     /* Selected rows paint inverted; the pen colour must remain set across
      * every draw call in the row. */
     if(selected) {
@@ -182,7 +208,7 @@ static void draw_row(Canvas* c, int y_top, const ScanRow* r, bool selected,
     int text_y = y_top + SCAN_ROW_HEIGHT - 2;
 
     if(r->pinned) draw_pin(c, SCAN_PIN_X, text_y);
-    canvas_draw_str(c, text_x, text_y, show_brand || !r->type[0] ? r->brand : r->type);
+    canvas_draw_str(c, text_x, text_y, r->name);
     canvas_draw_str(c, text_x + SCAN_ID_DX, text_y, r->id);
     draw_lock(c, text_x + SCAN_LOCK_DX, text_y, (MeterLock)r->lock);
 
@@ -207,7 +233,7 @@ static void scan_view_draw(Canvas* c, void* m_) {
     if(m->row_count == 0) {
         canvas_set_font(c, FontPrimary);
         canvas_draw_str_aligned(c, 64, 32, AlignCenter, AlignCenter,
-                                m->empty_text[0] ? m->empty_text : "Listening...");
+                                m->empty_text ? m->empty_text : "");
         draw_footer(c, m);
         return;
     }
@@ -220,7 +246,7 @@ static void scan_view_draw(Canvas* c, void* m_) {
         size_t idx = m->scroll + i;
         if(idx >= m->row_count) break;
         int y = SCAN_LIST_TOP + (int)i * SCAN_ROW_HEIGHT;
-        draw_row(c, y, &m->rows[idx], idx == m->cursor, has_scrollbar, m->show_brand, text_x);
+        draw_row(c, y, &m->rows[idx], idx == m->cursor, has_scrollbar, text_x);
     }
 
     /* Scrollbar — thin column on the right edge of the list area. */
@@ -351,22 +377,14 @@ void scan_canvas_fill_rows(ScanCanvas* sc, ScanCanvasFillCb fill, void* ctx) {
 }
 
 void scan_canvas_set_meta(ScanCanvas* sc, const char* band, bool show_brand,
-                          uint32_t total_telegrams) {
+                          uint32_t total_telegrams, const char* empty_text) {
     with_view_model(sc->view, ScanModel * m,
         {
             strncpy(m->band, band, sizeof(m->band) - 1);
             m->band[sizeof(m->band) - 1] = 0;
             m->show_brand = show_brand;
             m->total_telegrams = total_telegrams;
-        },
-        true);
-}
-
-void scan_canvas_set_empty_text(ScanCanvas* sc, const char* text) {
-    with_view_model(sc->view, ScanModel * m,
-        {
-            strncpy(m->empty_text, text ? text : "", sizeof(m->empty_text) - 1);
-            m->empty_text[sizeof(m->empty_text) - 1] = 0;
+            m->empty_text = empty_text;
         },
         true);
 }

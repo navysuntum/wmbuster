@@ -74,6 +74,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   starts the radio, not at launch, and only stays while the module is in use.
   With Module set to Internal it is never loaded. If memory is too short for
   it, the internal radio is used and Scan shows `INT`.
+- The header of Scan shows the number of meters, then an envelope mark and the
+  number of packets (`3`, envelope, `57`) instead of `3/57`, which read as "3 of
+  57 meters". When the counts need the room, the frequency is left out.
 - Scan names the radio in use (`INT` / `EXT`) at once, not after the first
   telegram.
 - Internal driver names that were never shown are gone, which frees 1.9 KB of memory.
@@ -85,6 +88,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - **Reset to default** saves the settings and goes straight to Scan.
 
 ### Fixed
+- **Clear meters** also sets the packet count in the header of Scan to 0.
+  Before, an empty list showed `0/57`.
 - Scan fills the screen when a filter shortens a list that was scrolled down.
   Before, it could show 3 of 7 meters, or 1 of 5, with empty lines below.
 - Too little memory no longer reboots the Flipper when the app saves the meter

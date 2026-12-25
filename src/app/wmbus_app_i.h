@@ -127,7 +127,7 @@ struct WmbusApp {
     uint32_t           telegram_seq;   /* incremented per accepted telegram */
     uint32_t           last_shown_seq; /* what UI last drew */
 
-    /* Cumulative count of every accepted telegram, regardless of whether
+    /* Count of every accepted telegram since launch or Clear meters, whether
      * the meter row was retained or evicted from the bounded meter
      * table. Useful as a "the radio is alive" indicator when the storage
      * cap (WMBUS_MAX_METERS) has been hit and meters.count plateaus. */

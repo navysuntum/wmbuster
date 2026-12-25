@@ -109,8 +109,9 @@ static size_t fill_rows(ScanRow* rows, void* ctx) {
         rows[i].lock = meter_lock(m);
         rows[i].pinned = keys[order[i]].pinned;
         rows[i].restored = m->restored;
-        snprintf(rows[i].type, sizeof(rows[i].type), "%s", medium_short(meter_shown_medium(m)));
-        wmbus_manuf_decode(m->manuf, rows[i].brand);
+        const char* type = app->settings.show_brand ? "" : medium_short(meter_shown_medium(m));
+        if(type[0]) snprintf(rows[i].name, sizeof(rows[i].name), "%s", type);
+        else        wmbus_manuf_decode(m->manuf, rows[i].name);
         snprintf(rows[i].id, sizeof(rows[i].id), "%04X", (unsigned)(m->id & 0xFFFFu));
         /* Distinguish ENC (no key) vs BAD (key wrong/decrypt failed)
          * so the user can tell at a glance which meters need key
@@ -135,13 +136,12 @@ static void rebuild(WmbusApp* app) {
     furi_mutex_release(app->lock);
 
     WmbusFilter filter = app->settings.filter; /* GUI thread only */
-    /* Mine with nothing pinned heard yet: say why the list is empty. */
-    scan_canvas_set_empty_text(app->scan_canvas,
-                               (filter == WmbusFilterMine && total > 0) ? "No pinned meters" : "");
-
     char band[16];
     format_band(app, band, sizeof(band));
-    scan_canvas_set_meta(app->scan_canvas, band, app->settings.show_brand, telegrams);
+    /* Mine with nothing pinned heard yet: say why the list is empty. */
+    scan_canvas_set_meta(app->scan_canvas, band, app->settings.show_brand, telegrams,
+                         (filter == WmbusFilterMine && total > 0) ? "No pinned meters" :
+                                                                    "Listening...");
 }
 
 /* ---- Footer buttons ---- */

@@ -276,6 +276,7 @@ static void clear_meters(WmbusApp* app) {
     furi_mutex_acquire(app->lock, FuriWaitForever);
     size_t count = app->meters.count + saved_only;
     meter_table_clear(&app->meters);
+    app->total_telegrams = 0;
     app->selected = -1;
     furi_mutex_release(app->lock);
 
@@ -588,8 +589,8 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
     wmbus_telegram_decode(&link, app->settings.auto_decrypt ? key_lookup : NULL, app,
                           &app->compact, app->last_text, sizeof(app->last_text), &tg);
 
-    /* Bumped under the lock so the GUI thread always sees a monotonically
-     * increasing count even when the meters table is full. */
+    /* Under the lock, as the GUI thread reads it. Goes up even when the
+     * meters table is full; only Clear meters sets it back to 0. */
     app->total_telegrams++;
 
     /* The SD log is written after the lock is released (an SD write can
