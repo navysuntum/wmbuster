@@ -7,112 +7,76 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.15.0] — 2026-12-26
+
 ### Added
 - Apator E-ITN 40 heat cost allocator (versions 0x09 and 0x0D): current,
   previous and 2-3 years old consumption, current month and 15 months of
   history, radiator and room temperature, date, season start and seal. The
   encrypted firmware (0x0A, 0x0E) is named but shows no readings.
 - Qundis walk-by telegrams (water, heat, heat cost allocator) show the current
-  reading, the values at the last set date and month end, and the error date.
-  They showed only date and time.
-- Monthly consumption from the same telegrams, newest month first. The detail
-  view holds the newest few months, the SD log all 12. Unknown layouts and heat
-  meters in 100 Wh or MJ show none of this.
-- Encrypted Qundis walk-by telegrams (water, heat, heat cost allocator) are
-  decrypted with the meter's key and show the same rows. Without the key, or with a wrong
-  one, the meter is locked (`ENC` / `BAD`) like any other encrypted meter.
+  reading, the values at the last set date and month end, the error date and
+  the monthly consumption, newest month first. They showed only date and time.
+  The detail view holds the newest few months, the SD log all 12. Unknown
+  layouts and heat meters in 100 Wh or MJ show none of this.
+- Encrypted Qundis walk-by telegrams are decrypted with the meter's key and
+  show the same rows.
+- Diehl HYDRUS 2.0 water meters (versions 0x61 and 0x76) name their error codes:
+  in the **Status** row (`A05 leakage`, or `Past  H05 leakage` for one that is
+  over) instead of `MFCT 80`, and under the error word (`Error`, `PastError`).
+  Codes missing in Diehl's specification keep `MFCT xx`.
 - Pipersberg gas meters behind an Elster or Itron radio module are named.
+- **Sound**, **Vibration** and **Scan LED** switches in Scan → Config, all On
+  by default and remembered across launches. Sound covers the beep per telegram
+  and the finder tone, Vibration the buzz per telegram and on Clear meters.
+
+### Changed
+- Much more memory stays free. In the main menu it is 23 KB with 16 meters in
+  the list and 18 KB with 32, instead of 11 KB; on Scan 18 and 13 KB instead of
+  12 KB (internal radio, terminal open on USB, Unleashed unlshd-098). Memory
+  for a meter, for receiving, for the Scan and detail screens and for the
+  external CC1101 is taken only when it is needed.
+- When memory runs short, the app says **Not enough memory** and goes back, or
+  leaves out what does not fit. A new meter may then take the place of the one
+  heard longest ago before the list reaches 32, pinned meters last. Meters that
+  find no memory at launch stay in `meters.csv` for a later one. The README has
+  a new section, **Memory limits**.
+- Keys, Export CSV and Clear meters stop reception if they need its memory.
+  Opening Scan starts it again.
+- The external CC1101 is not used while a program on a computer has the USB port
+  open (qFlipper, lab.flipper.net, a terminal), or when memory is too short for
+  its driver. The internal radio receives instead and Scan shows `INT`. To use
+  the module again, close the program and open Scan.
+- Scan names the radio in use (`INT` / `EXT`) at once, not after the first
+  telegram.
+- The header of Scan shows an antenna mark with the number of meters, then an
+  envelope mark with the number of packets, instead of `3/57`, which read as "3
+  of 57 meters". When the counts need the room, the frequency is left out.
+- **Clear meters** moved from Settings to the main menu. It asks for
+  confirmation, shows how many meters were cleared and sets the packet count on
+  Scan to 0. Pins stay.
+- **Settings** is no longer in the main menu: press Left (`Config`) on Scan.
+- **Reset to default** saves the settings and goes straight to Scan.
+
+### Fixed
+- Connecting qFlipper or lab.flipper.net to the running app no longer reboots
+  the Flipper with "out of memory", with the external CC1101 too. The exception
+  is a list of about 32 meters: with Scan on the screen it usually still
+  reboots, so leave Scan first; from the main menu it rarely does.
+- Too little memory no longer reboots the Flipper when the app saves the meter
+  list, settings, pins or a key, writes the SD log, keeps a decrypted reading or
+  opens Config. If the list can't be saved on exit, `meters.csv` stays as it was.
+- A failed save, a crash or a pulled card no longer destroys `meters.csv`: a
+  complete list stays, the old or the new one.
+- Unplugging USB while the external CC1101 receives no longer leaves the module
+  without power, with `EXT` on Scan and nothing heard. Reception goes on within
+  about a second.
 - Sanxing S34U28 electricity meters decrypt with their key. They put `60 9B`
   where the `2F 2F` check bytes belong, so the right key was rejected.
 - Techem Vario heat meters with version 0x27 and medium 0x43 show their
   readings in kWh. They came out as a hex dump.
-- Diehl HYDRUS 2.0 water meters (versions 0x61 and 0x76): the bits of the
-  error word are named under it (`Error` current or continuous, `PastError`
-  historical), after Diehl's product specification.
-- For the same meters the manufacturer bits of the **Status** row are named
-  (`A05 leakage`, or `Past  H05 leakage` for one that is over) instead
-  of `MFCT 80`. Codes missing in the specification and other meters keep
-  `MFCT xx`.
-- **Sound**, **Vibration** and **Scan LED** switches in Scan → Config, all On
-  by default and remembered across launches. Sound covers the beep per telegram
-  and the finder tone, Vibration the buzz per telegram and on Clear meters. They
-  work independently: with the LED off, telegrams still beep and buzz.
-- For developers: `scripts/flipper` drives the app on a connected Flipper (key
-  presses that go out only on the expected screen, screenshots, crash popup,
-  backup and restore of the app's files) and measures the worst memory case
-  with `scripts/flipper worst-case`.
-
-### Changed
-- Memory for a meter in the list is taken when the meter is first heard or
-  loaded, not for all 32 at launch. With this version's new drivers counted
-  in, about 9 KB more than in 1.14.0 stays free with an empty list and the
-  same with 22 meters. When memory runs short, a new meter takes the place of
-  the one heard longest ago, pinned meters last, before the list reaches 32.
-  Meters that find no memory at launch stay in `meters.csv` and come back on a
-  launch with room for them; **Clear meters** deletes and counts them too. The
-  2 KB needed only to read `meters.csv` do not take room from the meters.
-- The last telegram and reading of a meter take the memory of their real length
-  instead of 280 bytes each. With readings of average length about 1.7 KB more
-  stays free with 32 meters and the same as before with 16; short readings gain
-  more, the longest ones lose. When memory runs short, the raw bytes, then the last rows of a
-  long reading are left out until the meter is heard with memory to spare.
-- `meters.csv` is written to a copy first (`meters.csv.tmp`), and the copy is
-  marked as complete (`meters.csv.ok`) before it takes the old file's place. A
-  failed save, a crash or a pulled card at any moment keeps a complete list,
-  the old or the new one.
-- Memory for receiving (4 KB) is taken when Scan starts the radio and given
-  back when it stops, and the Scan and detail screens (3.2 KB) exist only while
-  they are in use, so over 6 KB more stays free in the main menu until Scan is
-  opened. In tests with 32 meters a USB session that shows the Flipper's screen
-  no longer rebooted it. If there is too little memory for Scan, a meter's
-  details, Keys, Export CSV or Clear meters, the app says **Not enough memory**
-  and goes back. Keys, Export CSV and Clear meters first stop reception, if it
-  still runs after Scan, to make room; opening Scan starts it again, with a long
-  list only once the USB app is closed. The README has a new section on these
-  limits.
-- The driver of the external CC1101 (about 6 KB of memory) is loaded when Scan
-  starts the radio, not at launch, and only stays while the module is in use.
-  With Module set to Internal it is never loaded. If memory is too short for
-  it, the internal radio is used and Scan shows `INT`.
-- The external CC1101 is not used while a program on a computer has the USB port
-  open (qFlipper, lab.flipper.net, a terminal). When one connects, reception
-  goes on with the internal radio and Scan changes to `INT`; open Scan after
-  closing the program to use the module again.
-- The header of Scan shows an antenna mark with the number of meters, then an
-  envelope mark with the number of packets, instead of `3/57`, which read as "3
-  of 57 meters". When the counts need the room, the frequency is left out.
-- Scan names the radio in use (`INT` / `EXT`) at once, not after the first
-  telegram.
-- Internal driver names that were never shown are gone, which frees 1.9 KB of memory.
-- Main menu: Scan, Keys, Export CSV, Clear meters, About, without the app name
-  above them. Settings open only with Left (`Config`) on Scan.
-- **Clear meters** moved from Settings to the main menu. It asks for
-  confirmation and shows how many meters were cleared; before, it only
-  vibrated. Pins stay.
-- **Reset to default** saves the settings and goes straight to Scan.
-
-### Fixed
-- **Clear meters** also sets the packet count in the header of Scan to 0.
-  Before, an empty list showed `0/57`.
 - Scan fills the screen when a filter shortens a list that was scrolled down.
   Before, it could show 3 of 7 meters, or 1 of 5, with empty lines below.
-- Too little memory no longer reboots the Flipper when the app saves the meter
-  list on exit, writes the SD log, keeps a decrypted reading, opens Config or
-  saves settings, pins or a key. The list is saved after the screens have given
-  their memory back; if that is not enough, `meters.csv` stays as it was. The
-  log goes on once there is room, Config and a new key say **Not enough
-  memory**, and settings and pins are saved on exit instead.
-- Opening Scan with a long list while a terminal (the Flipper's CLI) is open on
-  USB no longer reboots the Flipper with "out of memory": the driver of the
-  external CC1101 is not loaded then. Without a computer it still loads with 32
-  meters.
-- Connecting qFlipper or lab.flipper.net while the external CC1101 receives no
-  longer reboots the Flipper with "out of memory": the module's driver gives its
-  memory back first. With 32 meters it still can, with the internal radio too:
-  usually with Scan on the screen, rarely from the main menu. Leave Scan first.
-- Unplugging USB while the external CC1101 receives no longer leaves the module
-  without power, with `EXT` on Scan and nothing heard. Its 5 V is switched on
-  within a second and the module is set up again.
 - The Encrypted page said `Key  does not fit` for a decrypted telegram whose
   text was not kept. It says `Readings  no memory` now.
 
@@ -637,7 +601,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - SD logging of raw + parsed telegrams for offline analysis.
 - Custom canvas views for the meter list and per-meter detail page.
 
-[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.14.0...HEAD
+[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.15.0...HEAD
+[1.15.0]: https://github.com/navysuntum/wmbuster/compare/v1.14.0...v1.15.0
 [1.14.0]: https://github.com/navysuntum/wmbuster/compare/v1.13.0...v1.14.0
 [1.13.0]: https://github.com/navysuntum/wmbuster/compare/v1.12.0...v1.13.0
 [1.12.0]: https://github.com/navysuntum/wmbuster/compare/v1.11.0...v1.12.0
