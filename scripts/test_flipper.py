@@ -7,6 +7,7 @@ takes about 25 s, so it is not part of `check`.
 
 import collections
 import contextlib
+import faulthandler
 import hashlib
 import io
 import os
@@ -32,6 +33,7 @@ FAP = "/ext/apps/Sub-GHz/Sensors/wmbuster.fap"
 KEYS_FILE = link.DATA + "/keys.csv"
 MENU = list(screen.MENU)
 FW_MENU = ["Apps", "Sub-GHz", "NFC"]
+LIMIT = 60  # seconds for one test
 
 
 # ---------- the fake ----------
@@ -80,6 +82,7 @@ class Fake:
         self.app, self.place, self.cursor, self.path = None, "desktop", 0, "/ext/apps"
         self.crash, self.popup_until, self.worker, self.popup = None, 0, False, "Exported"
         self.booted, self.stops_reception = time.time(), False
+        self.rpc_ending = False  # the session is closed, its CLI command still waits for a byte
         # {(event, n): call}: takes the place of the nth event, see happens().
         self.at, self.seen = {}, collections.Counter()
         self.lock, self.alive, self.rpc, self.stream, self.sent = threading.RLock(), True, False, False, None
@@ -92,7 +95,13 @@ class Fake:
         self.master, self.slave = pty.openpty()
         tty.setraw(self.slave)
         self.buffer = b""
-        os.symlink(os.ttyname(self.slave), self.port)
+        name = None
+        while not name:
+            try:
+                name = os.ttyname(self.slave)
+            except OSError:  # macOS: ERANGE now and then, while other processes open terminals
+                time.sleep(0.01)
+        os.symlink(name, self.port)
 
     # ---- what it shows ----
 
@@ -222,7 +231,7 @@ class Fake:
         self.reboot()
 
     def reboot(self):
-        self.rpc = self.stream = False
+        self.rpc = self.stream = self.rpc_ending = False
         self.app, self.worker, self.booted = None, False, time.time()
         self.held.clear()
         self.place = "crash" if self.crash else "desktop"
@@ -251,6 +260,10 @@ class Fake:
             with self.lock:
                 if self.rpc:
                     self.serve_rpc()
+                if self.rpc_ending and self.buffer:
+                    self.take(1)
+                    self.rpc_ending = False
+                    self.write(b"\r\n>: ")
                 # Lines sent at once are the last ones before the port closes:
                 # the real CLI drops what is left when it sees that.
                 if not self.rpc and self.buffer.count(b"\r") > 3:
@@ -268,7 +281,7 @@ class Fake:
             elif kind == link.STOP_SESSION and self.app and self.happens("stop rpc"):
                 return
             elif kind == link.STOP_SESSION:
-                self.rpc = self.stream = False
+                self.end_rpc()
             elif kind == link.APP_LOCK_REQUEST:
                 self.message(link.APP_LOCK_RESPONSE, b"\x08\x01" if self.app else b"")
             elif kind == link.SEND_INPUT:
@@ -280,6 +293,11 @@ class Fake:
             if now != self.sent:
                 self.sent = now
                 self.message(link.SCREEN_FRAME, b"\x0a" + link.varint(len(now)) + now)
+
+    def end_rpc(self):
+        """As rpc_cli.c: no prompt yet, the command first takes one more byte."""
+        self.rpc = self.stream = False
+        self.rpc_ending = True
 
     def message(self, field, body):
         body = link.varint(field << 3 | 2) + link.varint(len(body)) + body
@@ -624,15 +642,25 @@ def test_reopen_scan_refused(fake):
 def test_reopen_scan_after_the_app_closed(fake):
     """The OK for Scan must not go to the desktop."""
     def close():
-        fake.rpc = fake.stream = False
         fake.close_app()
-        fake.write(b"\r\n>: ")
+        fake.end_rpc()
     fake.at["stop rpc", 1] = close
     before = owner(fake)
     code, out = run(fake, "worst-case", "--meters", "3", "--hold", "0", "--reopen-scan")
     assert code == 1 and 'STOPPED at step "closing RPC"' in out and "is not open" in out, out
     assert fake.keys.count(("desktop", "ok")) == 1, "the one of the launch"
     assert owner(fake) == before, out
+
+
+def test_one_prompt_after_rpc(fake):
+    """None without the CR; a second one would end the next command's answer."""
+    cli = link.Cli(fake.port)
+    for _ in range(3):
+        with link.Rpc(cli):
+            pass
+        left = cli.read()  # waits 0.1 s
+        assert not left, repr(left)
+    cli.close()
 
 
 def test_worst_case_after_an_error(fake):
@@ -655,6 +683,23 @@ def test_worst_case_interrupted(fake):
     code, out = run(fake, "worst-case")
     assert code == 130 and "Restored" in out, out
     assert owner(fake) == before and tool.Snapshot.exists(), "a snapshot from before is kept"
+
+
+def test_worst_case_interrupted_with_a_key_down(fake):
+    """The app closes only after the release."""
+    before = owner(fake)
+    cmd, down = tool.Cli.cmd, []
+
+    def cut(cli, line, *more):
+        out = cmd(cli, line, *more)
+        if line == "input send ok press" and fake.app and not down:
+            down.append(set(fake.held))
+            raise KeyboardInterrupt
+        return out
+    tool.Cli.cmd = cut
+    code, out = run(fake, "worst-case", "--meters", "3")
+    assert down == [{"ok"}] and code == 130 and "Restored" in out, out
+    assert not fake.held and owner(fake) == before and not tool.Snapshot.exists(), out
 
 
 def test_worst_case_interrupted_during_reboot(fake):
@@ -757,7 +802,15 @@ def test_text_is_found_and_read(_):
     assert frame.lines() == ["Export CSV", "Database_v2 furi_check", "Not enough memory"], frame.lines()
 
 
+def fake_died(args):
+    """Without the fake the tool would only wait for the port, a minute each time."""
+    traceback.print_exception(args.exc_type, args.exc_value, args.exc_traceback, file=sys.__stderr__)
+    sys.__stderr__.flush()
+    os._exit(1)
+
+
 def run_one(name):
+    threading.excepthook = fake_died
     link_sleep = time.sleep
     tool.time = link.time = type("Fast", (), {  # the waits for a real device, shortened
         "sleep": staticmethod(lambda s: link_sleep(min(s, 0.02))), "time": staticmethod(time.time)})
@@ -779,6 +832,8 @@ def run_one(name):
 def main():
     """Every test in a process of its own, all at once."""
     if len(sys.argv) > 1:
+        # A test that hangs says where and fails.
+        faulthandler.dump_traceback_later(LIMIT, exit=True)
         run_one(sys.argv[1])
     names = [n for n in globals() if n.startswith("test_")]
     running = {n: subprocess.Popen([sys.executable, "-B", __file__, n], stdout=subprocess.PIPE,

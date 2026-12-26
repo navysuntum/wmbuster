@@ -437,9 +437,11 @@ class Rpc:
             self.send(SEND_INPUT, payload + (b"\x10" + varint(kind) if kind else b""))
 
     def stop(self):
-        """End the session; the CLI is back."""
+        """End the session; the CLI is back. The firmware's command ends only
+        with a byte that comes after the session was closed (rpc_cli.c): it
+        takes the CR, and one prompt follows."""
         self.send(STOP_STREAM)
         self.send(STOP_SESSION)
-        time.sleep(0.3)
+        time.sleep(0.3)  # a CR too early would still go to the session
         self.cli.write(b"\r")
         self.cli.until(timeout=8)

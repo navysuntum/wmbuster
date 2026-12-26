@@ -763,6 +763,9 @@ def restore_after(cli, keep):
                     # A new link: an error may have left the old one inside an RPC session.
                     cli.close()
                     cli.open()
+                # Stopped in the middle of cli_key: a key still down keeps the app from closing.
+                for key in ("ok", "back"):
+                    cli.cmd(f"input send {key} release")
                 return restore(cli, keep)
             except (LostError, *cli.lost) as e:
                 # Also when the signal came during a reboot: there is no port then.
