@@ -76,6 +76,7 @@ class Fake:
         self.dirs = {"/ext", "/ext/apps", "/ext/apps/Games", "/ext/apps/Sub-GHz", "/ext/apps/Sub-GHz/Analyzers",
                      "/ext/apps/Sub-GHz/Sensors", "/ext/apps_data", link.DATA, link.DATA + "/log", "/ext/subghz"}
         self.keys, self.exports, self.exit_after = [], 0, None
+        self.held = set()  # keys pressed over the CLI and not released
         self.app, self.place, self.cursor, self.path = None, "desktop", 0, "/ext/apps"
         self.crash, self.popup_until, self.worker, self.popup = None, 0, False, "Exported"
         self.booted, self.stops_reception = time.time(), False
@@ -223,6 +224,7 @@ class Fake:
     def reboot(self):
         self.rpc = self.stream = False
         self.app, self.worker, self.booted = None, False, time.time()
+        self.held.clear()
         self.place = "crash" if self.crash else "desktop"
         os.unlink(self.port)  # gone from USB; back a little later
         os.close(self.slave)
@@ -249,6 +251,10 @@ class Fake:
             with self.lock:
                 if self.rpc:
                     self.serve_rpc()
+                # Lines sent at once are the last ones before the port closes:
+                # the real CLI drops what is left when it sees that.
+                if not self.rpc and self.buffer.count(b"\r") > 3:
+                    self.buffer = b"\r".join(self.buffer.split(b"\r")[:3]) + b"\r"
                 while not self.rpc and b"\r" in self.buffer:
                     line, self.buffer = self.buffer.split(b"\r", 1)
                     self.command(line.replace(b"\x03", b"").decode(errors="replace"))
@@ -299,7 +305,8 @@ class Fake:
         if line == "loader info":
             return f'Application "{self.app}" is running' if self.app else "No application is running"
         if line == "loader close":
-            self.close_app()
+            if not self.held:  # as the real one: the app waits for the release
+                self.close_app()
         elif line.startswith("loader open"):
             self.app, self.place = "wM-Buster", "menu"
         elif line == "free":
@@ -311,6 +318,10 @@ class Fake:
             return "WmbusWorker" if self.worker else "GuiSrv"
         elif line.startswith("input send"):
             _, _, key, kind = line.split()
+            if kind == "press":
+                self.held.add(key)
+            elif kind == "release":
+                self.held.discard(key)
             if kind == "short":
                 self.press(key)
         return ""
@@ -493,6 +504,44 @@ def test_worst_case(fake):
     out = ok(fake, "worst-case", "--meters", "5", "--runs", "2", "--do", "export", "--times", "2", "--hold", "0")
     assert out.count("export: ok, ok; rows in the files: 5, 5") == 2, out
     assert owner(fake) == before and not tool.Snapshot.exists()
+
+
+def test_worst_case_port_closed(fake):
+    before = owner(fake)
+    closed = []
+    leave = tool.Cli.leave
+    def spy(cli, line):
+        leave(cli, line)
+        closed.append((line, cli.s.is_open))
+    tool.Cli.leave = spy
+    try:
+        out = ok(fake, "worst-case", "--meters", "3", "--hold", "0", "--port-closed", "--do", "keys", "--times", "1")
+        assert "on Scan with the port open again" in out and "back in the menu" in out and "keys: ok" in out, out
+        assert closed[0][0].startswith("input send ok short") and not closed[0][1] and not fake.held, closed
+        out = ok(fake, "worst-case", "--meters", "3", "--hold", "0", "--port-closed", "--on-scan")
+        assert "back in the menu" not in out, out
+        # The release got lost with the port: the app must close all the same.
+        tool.Cli.leave = lambda cli, line: leave(cli, line.split("\r")[0])
+        ok(fake, "worst-case", "--meters", "3", "--hold", "0", "--port-closed")
+    finally:
+        tool.Cli.leave = leave
+    assert not fake.held and not tool.Snapshot.exists()
+    assert owner(fake) == before
+
+
+def test_worst_case_on_scan(fake):
+    before = owner(fake)
+    out = ok(fake, "worst-case", "--meters", "3", "--hold", "0", "--on-scan", "--keep")
+    assert "on Scan (largest" in out and fake.place == "menu", out
+    ok(fake, "restore")
+    # A wrong turn: the screen is not Scan.
+    fake.at["Scan", 2] = lambda: (setattr(fake, "worker", True), setattr(fake, "place", "nowhere"))
+    code, out = run(fake, "worst-case", "--meters", "3", "--hold", "0", "--on-scan")
+    assert code == 1 and "expected scan" in out, out
+    for more in (("--do", "keys"), ("--reopen-scan",)):
+        code, out = run(fake, "worst-case", "--on-scan", *more)
+        assert code == 1 and "--on-scan stays on Scan" in out, out
+    assert owner(fake) == before
 
 
 def test_worst_case_after_a_crash(fake):

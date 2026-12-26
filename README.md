@@ -270,11 +270,16 @@ If you have a GPIO-attached CC1101 module wired to the standard Flipper
 pin-out, switch **Scan → Config → Module → External**. If no module is
 detected the app falls back to the internal radio.
 
-If memory is too short for the module's driver, the internal radio is used as
-well; Scan shows `INT` or `EXT`, whichever is receiving. This happens while a
-computer uses the Flipper over USB: with the screen shown in qFlipper or
-lab.flipper.net even if the list is short, with a terminal mostly if it is long.
-Close the app or terminal there, then start wM-Buster again.
+Scan shows `INT` or `EXT`, whichever radio is receiving.
+
+**The module is not used while a program on a computer has the Flipper's USB
+port open** (qFlipper, lab.flipper.net, a terminal): its driver and such a
+program do not fit in the memory together. When one connects, the app gives the
+driver back at once and goes on with the internal radio, on Scan and in the
+menu; Scan changes to `INT`. To use the module again, close the program and
+open Scan. A cable that only charges does not matter.
+
+The internal radio is also used if memory is too short for the driver.
 
 ## Memory limits
 
@@ -305,6 +310,12 @@ In each case close the other app, then leave wM-Buster and open it again.
 Reception goes on after you leave Scan. When memory is short, Keys, Export CSV
 and Clear meters stop it to make room. To start it again, close the other app
 and open Scan; with a long list Scan may not fit before that.
+
+With 32 meters on the list, opening qFlipper or lab.flipper.net while Scan is on
+the screen takes the last memory and usually restarts the Flipper. Leave Scan
+first. From the main menu it usually works, but so little memory is left that
+connecting, or **Export CSV** while the program is connected, sometimes restarts
+the Flipper too.
 
 ## Documentation
 

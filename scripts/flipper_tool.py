@@ -467,13 +467,13 @@ def reboot_and_launch(cli, path, run=None, tries=4):
                 raise
 
 
-def cli_key(cli, key, app):
+def cli_key(cli, key, app, kinds=("press", "short", "release")):
     """A key press without a look at the screen, for where an RPC session would
     change what is measured. The caller knows the screen by other means. Never
     make this a command: such keys once reached the owner's files."""
     if cli.running() != app:
         raise FlipperError(f"`{key}` not sent: {app or 'the Apps list'} is not in front")
-    for kind in ("press", "short", "release"):
+    for kind in kinds:
         cli.cmd(f"input send {key} {kind}")
 
 
@@ -510,9 +510,9 @@ def receiving(cli):
     return WORKER in cli.cmd("top 0")
 
 
-def scan_and_leave(cli, run):
-    """Open Scan from the main menu, right after the launch, and leave it: the
-    reception goes on. No RPC session here, as on Scan it costs the last heap
+def scan_and_leave(cli, run, stay):
+    """Open Scan from the main menu, right after the launch, and leave it unless
+    `stay`: the reception goes on. No RPC session here, as on Scan it costs the last heap
     and is not part of the case. That Scan is open shows by its receiver thread."""
     before = run.heap("in the menu")
     run.step = "opening Scan"
@@ -524,11 +524,39 @@ def scan_and_leave(cli, run):
         time.sleep(0.3)
     time.sleep(1)
     scan = run.heap("on Scan")
+    if stay:
+        return before, scan, scan
+    return before, scan, leave_scan(cli, run)
+
+
+def leave_scan(cli, run):
     run.step = "leaving Scan"
     cli_key(cli, "back", APP["name"])
     time.sleep(1.2)
     need_app(cli)
-    return before, scan, run.heap("back in the menu")
+    return run.heap("back in the menu")
+
+
+def scan_port_closed(cli, run, stay):
+    """As scan_and_leave, but with the serial port closed from the moment Scan
+    opens until it has been open for 3 s, as without a computer: only then is
+    the external CC1101 used. It is given back when the port opens, so on Scan."""
+    before = run.heap("in the menu")
+    run.step = "opening Scan with the port closed"
+    cli_key(cli, "ok", APP["name"], kinds=("press",))
+    # No Back behind them: the CLI drops the rest of a longer queue, often after
+    # `back press`, and with a key held down the app does not close.
+    cli.leave("input send ok short\rinput send ok release")
+    time.sleep(3)
+    run.step = "opening the port"
+    cli.open()
+    cli_key(cli, "ok", APP["name"], kinds=("release",))  # in case it was dropped; else ignored
+    if not receiving(cli):
+        raise FlipperError(f"Scan did not open ({kb(before['free'])} free in the menu)")
+    scan = run.heap("on Scan with the port open again")
+    if stay:
+        return before, scan, scan
+    return before, scan, leave_scan(cli, run)
 
 
 def reopen_scan(cli, run):
@@ -594,7 +622,8 @@ ACTIONS = {"export": (do_export, "exported"), "keys": (do_keys, "keys")}
 def worst_run(cli, app, args, run):
     """One run. Returns (the line to print, whether all went well)."""
     refusals = reboot_and_launch(cli, app, run)
-    menu, scan, left = scan_and_leave(cli, run)
+    opening = scan_port_closed if args.port_closed else scan_and_leave
+    menu, scan, left = opening(cli, run, args.on_scan)
     exports = {n for n, _ in cli.ls(DATA + "/export")}
     action, good = ACTIONS.get(args.do, (None, None))
     results = []
@@ -605,13 +634,21 @@ def worst_run(cli, app, args, run):
             results.append(action(session))
         run.step = "holding RPC open"
         session.rpc.pump(args.hold)
-        session.wait("menu:scan", 3)
+        session.wait("scan" if args.on_scan else "menu:scan", 3)
         run.step = "closing RPC"
-    after = run.heap("in the menu after RPC")
+    after = run.heap("after RPC")
     need_app(cli)
+    if args.on_scan:
+        run.step = "leaving Scan after RPC"
+        cli_key(cli, "back", APP["name"])
+        time.sleep(1.2)
+        need_app(cli)
     run.step = "reading the results"
-    line = (f"free {kb(menu['free'])} in the menu, {kb(scan['free'])} on Scan, {kb(left['free'])} back in "
-            f"the menu (largest block {kb(left['block'])}); lowest {kb(left['min'])} before RPC, "
+    free = [f"free {kb(menu['free'])} in the menu",
+            f"{kb(scan['free'])} on Scan" + (" with the port open again" if args.port_closed else "")]
+    if left is not scan:
+        free.append(f"{kb(left['free'])} back in the menu")
+    line = (f"{', '.join(free)} (largest block {kb(left['block'])}); lowest {kb(left['min'])} before RPC, "
             f"{kb(after['min'])} with the screen on RPC")
     if refusals:
         line += f"; the firmware refused to load the app {refusals} x before that"
@@ -652,6 +689,8 @@ def dismiss_crash(cli):
 def cmd_worst_case(args):
     if not 1 <= args.meters <= 32 or args.runs < 1 or args.times < 1:
         raise FlipperError("--meters is 1 to 32, --runs and --times at least 1")
+    if args.on_scan and (args.do or args.reopen_scan):
+        raise FlipperError("--on-scan stays on Scan: not with --do or --reopen-scan")
     build = read_fap(args.fap) if args.fap else None
     failed = 0
     cli = Cli(find_port(args.port))
@@ -977,6 +1016,11 @@ def main(argv=None):
             (("--reopen-scan",), {"action": "store_true",
                                   "help": "after that, with RPC closed, open Scan again; the run fails "
                                           "if it does not open, as with \"Not enough memory\""}),
+            (("--port-closed",), {"action": "store_true",
+                                  "help": "open Scan with the serial port closed, as without a computer: only "
+                                          "then is the external CC1101 used"}),
+            (("--on-scan",), {"action": "store_true",
+                              "help": "open the RPC session on Scan, not from the main menu"}),
             (("--module",), {"choices": ("Auto", "Internal", "External"), "default": "Auto"}),
             (("--fap",), {"help": "test this build instead of the installed one"}),
             (("--keep",), {"action": "store_true",

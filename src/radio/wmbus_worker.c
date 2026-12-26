@@ -14,7 +14,8 @@
 /* RX-FIFO hooks. Weak defaults for host builds; wmbus_hal_rx.c overrides
  * them on-device. `external` picks the SPI handle. drain sets *restarted
  * when the FIFO overflowed and RX was restarted: the stream read so far is
- * broken. rearm drops the FIFO and starts a new sync search. */
+ * broken. rearm drops the FIFO and starts a new sync search. is_set_up is
+ * false when the chip lost the preset, as after a loss of power. */
 __attribute__((weak)) size_t
     wmbus_hal_rx_drain(uint8_t* dst, size_t cap, bool external, bool* restarted) {
     (void)dst; (void)cap; (void)external;
@@ -22,13 +23,17 @@ __attribute__((weak)) size_t
     return 0;
 }
 __attribute__((weak)) void wmbus_hal_rx_rearm(bool external) { (void)external; }
+__attribute__((weak)) bool wmbus_hal_rx_is_set_up(bool external) { (void)external; return true; }
 
 struct WmbusWorker {
     WmbusApp*       app;
     FuriThread*     thread;
     volatile bool   running;
     WmbusMode       mode;
-    const SubGhzDevice* ext;  /* external CC1101 in use; NULL = internal */
+    /* External CC1101 in use; NULL = internal. Set before the thread starts;
+     * the thread clears it when the USB port opens. */
+    const SubGhzDevice* volatile ext;
+    volatile bool   usb_in_way;  /* internal only because the port was open */
 
     WmbusSlicer     slicer;
 };
@@ -42,6 +47,7 @@ bool wmbus_worker_is_external(const WmbusWorker* w) {
 static int32_t worker_thread(void* ctx);
 
 #define WORKER_STACK 3072
+#define EXTERNAL_CHECK_MS 1000
 
 /* On top of the two sizes: the FuriThread, its name and the block headers. */
 size_t wmbus_worker_heap(void) {
@@ -69,7 +75,9 @@ void wmbus_worker_start(WmbusWorker* w, WmbusMode mode) {
     w->mode = mode;
     /* Here and not in the thread: loading the plugin needs more stack than
      * the worker has to spare. */
-    w->ext = wmbus_radio_open_external(w->app->settings.module);
+    const WmbusModuleSetting module = w->app->settings.module;
+    w->ext = wmbus_radio_open_external(module);
+    w->usb_in_way = !w->ext && module != WmbusModuleInternal && wmbus_radio_usb_port_open();
     w->running = true;
     furi_thread_start(w->thread);
 }
@@ -82,19 +90,18 @@ void wmbus_worker_stop(WmbusWorker* w) {
     w->ext = NULL;
 }
 
-static int32_t worker_thread(void* ctx) {
-    WmbusWorker* w = (WmbusWorker*)ctx;
-    wmbus_slicer_init(&w->slicer, w->mode);
+void wmbus_worker_retry_external(WmbusWorker* w) {
+    if(!w->usb_in_way || wmbus_radio_usb_port_open()) return;
+    wmbus_worker_stop(w);
+    wmbus_worker_start(w, w->mode);
+}
 
-    /* Which radio is active until the thread ends (RSSI reads, FIFO
-     * drains, teardown); wmbus_worker_start picked it. */
-    const SubGhzDevice* dev = w->ext;
-    const bool is_external = dev != NULL;
-
+/* Set up the radio, `dev` or the internal one for NULL, and start RX. */
+static void radio_start(const WmbusWorker* w, const SubGhzDevice* dev) {
     uint32_t f = w->app->settings.freq_hz;
     if(f < 868000000 || f > 869500000) f = wmbus_freq_for(w->mode);
 
-    if(is_external) {
+    if(dev) {
         subghz_devices_reset(dev);
         subghz_devices_idle(dev);
         subghz_devices_load_preset(
@@ -109,10 +116,57 @@ static int32_t worker_thread(void* ctx) {
         furi_hal_subghz_flush_rx();
         furi_hal_subghz_rx();
     }
+}
+
+static void radio_stop(const SubGhzDevice* dev) {
+    if(dev) {
+        subghz_devices_idle(dev);
+        subghz_devices_sleep(dev);
+    } else {
+        furi_hal_subghz_idle();
+        furi_hal_subghz_sleep();
+    }
+}
+
+static int32_t worker_thread(void* ctx) {
+    WmbusWorker* w = (WmbusWorker*)ctx;
+    wmbus_slicer_init(&w->slicer, w->mode);
+
+    /* Which radio is active (RSSI reads, FIFO drains, teardown);
+     * wmbus_worker_start picked it. */
+    const SubGhzDevice* dev = w->ext;
+    bool is_external = dev != NULL;
+    radio_start(w, dev);
 
     uint32_t idle_ticks = 0;
+    uint32_t checked = furi_get_tick();
     while(w->running) {
         furi_delay_tick(1);
+
+        /* Here and not on the GUI thread, whose tick is 500 ms: see
+         * wmbus_radio_usb_port_open for what is at stake. */
+        if(is_external && wmbus_radio_usb_port_open()) {
+            radio_stop(dev);
+            w->ext = NULL;
+            w->usb_in_way = true;
+            wmbus_radio_close_external(dev);
+            dev = NULL;
+            is_external = false;
+            wmbus_slicer_reset(&w->slicer);
+            idle_ticks = 0;
+            radio_start(w, dev);
+            wmbus_app_on_radio_change(w->app);
+        }
+
+        /* Unplugging USB leaves the module without power until the firmware
+         * switches the 5 V on, up to 1 s later: it comes back unconfigured. */
+        if(is_external && furi_get_tick() - checked >= furi_ms_to_ticks(EXTERNAL_CHECK_MS)) {
+            checked = furi_get_tick();
+            if(!wmbus_hal_rx_is_set_up(true) && subghz_devices_is_connect(dev)) {
+                wmbus_slicer_reset(&w->slicer);
+                radio_start(w, dev);
+            }
+        }
 
         int8_t rssi = (int8_t)(is_external ? subghz_devices_get_rssi(dev)
                                            : furi_hal_subghz_get_rssi());
@@ -140,13 +194,7 @@ static int32_t worker_thread(void* ctx) {
         }
     }
 
-    if(is_external) {
-        subghz_devices_idle(dev);
-        subghz_devices_sleep(dev);
-    } else {
-        furi_hal_subghz_idle();
-        furi_hal_subghz_sleep();
-    }
+    radio_stop(dev);
     return 0;
 }
 

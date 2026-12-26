@@ -554,6 +554,8 @@ bool wmbus_scanning_start(WmbusApp* app) {
         if(!wmbus_heap_has(wmbus_worker_heap())) return false;
         app->worker = wmbus_worker_alloc(app);
         wmbus_worker_start(app->worker, app->settings.mode);
+    } else {
+        wmbus_worker_retry_external(app->worker);
     }
     cues_on(app);
     return true;
@@ -568,7 +570,9 @@ void wmbus_scanning_stop(WmbusApp* app) {
 void wmbus_scanning_indicator_off(WmbusApp* app) { cues_off(app); }
 void wmbus_scanning_indicator_on (WmbusApp* app) { cues_on(app); }
 
-/* ------------- Telegram callback (worker thread) ------------- */
+/* ------------- Callbacks of the worker thread ------------- */
+
+void wmbus_app_on_radio_change(WmbusApp* app) { app->telegram_seq++; }
 
 static bool key_lookup(void* ctx, uint16_t m, uint32_t id, uint8_t key[16]) {
     WmbusApp* app = ctx;

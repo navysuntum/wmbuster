@@ -1,11 +1,11 @@
 /*
- * Real implementation of `wmbus_hal_rx_drain` for mainline Flipper firmware.
+ * Real implementation of the RX-FIFO hooks of wmbus_worker.c for mainline Flipper firmware.
  *
  * The official `furi_hal_subghz_*` API does not expose continuous chip-level
  * RX. We bypass it by talking to the CC1101 directly over the SubGHz SPI
  * bus that is already wired up by `furi_hal_subghz_rx()`.
  *
- * Sequence per call:
+ * Sequence per call of `wmbus_hal_rx_drain`:
  *   1. Acquire the SubGHz SPI bus.
  *   2. Read the CC1101_STATUS_RXBYTES register twice (datasheet erratum:
  *      retry until two consecutive reads agree, ignoring overflow flag).
@@ -62,6 +62,20 @@ void wmbus_hal_rx_rearm(bool external) {
     furi_hal_spi_acquire(h);
     restart_rx(h);
     furi_hal_spi_release(h);
+}
+
+/* By PKTCTRL0: 0x02 in both presets (wmbus_presets.h), 0x45 after a reset, and
+ * 0x00 or 0xFF from a module without power. */
+bool wmbus_hal_rx_is_set_up(bool external) {
+    const FuriHalSpiBusHandle* h = external
+                                       ? &furi_hal_spi_bus_handle_external
+                                       : &furi_hal_spi_bus_handle_subghz;
+    const uint8_t tx[2] = {CC1101_READ | CC1101_PKTCTRL0, 0};
+    uint8_t rx[2] = {0, 0};
+    furi_hal_spi_acquire(h);
+    bool ok = furi_hal_spi_bus_trx(h, tx, rx, sizeof(tx), 100);
+    furi_hal_spi_release(h);
+    return ok && rx[1] == 0x02;
 }
 
 size_t wmbus_hal_rx_drain(uint8_t* dst, size_t cap, bool external, bool* restarted) {

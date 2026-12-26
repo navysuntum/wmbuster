@@ -70,6 +70,17 @@ class Cli:
         except self.lost:
             pass
 
+    def leave(self, line):
+        """Send a last command and close the port before the Flipper acts on it:
+        its CLI still takes what arrived before DTR fell. open() comes back."""
+        self.write(line.encode() + b"\r")
+        try:
+            self.s.dtr = False  # at once; close() alone may take longer
+        except self.lost:
+            pass  # a pseudo-terminal has no DTR
+        time.sleep(0.05)
+        self.close()
+
     # ---- bytes ----
 
     def read(self):

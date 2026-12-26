@@ -4,9 +4,8 @@
 
 #include <applications/drivers/subghz/cc1101_ext/cc1101_ext_interconnect.h>
 #include <furi.h>
-#include <furi_hal.h>
-#include <furi_hal_power.h>
 #include <furi_hal_usb_cdc.h>
+#include <power/power_service/power.h>
 
 #define TAG "WmbusRadio"
 
@@ -17,27 +16,32 @@
 #define PLUGIN_HEAP      (6 * 1024 + 512)
 #define PLUGIN_LOAD_PEAK (9 * 1024 + 256)
 #define LOAD_HEAP_MARGIN 1536
-/* A command on the USB CLI starts a thread with a 4 KB stack in one block. */
-#define CLI_COMMAND_HEAP (4 * 1024 + 512)
 
-/* Read by the worker thread, written only while that is stopped. */
+/* Written by whoever opens or closes the module: the GUI thread while the
+ * worker is stopped, else the worker. */
 static bool s_loaded = false;
 
-/* Only release the OTG rail if we were the one who enabled it. */
+/* Only switch the 5 V off if we were the one who asked for it. */
 static bool s_otg_owned = false;
 
+/* Through the power service, not furi_hal_power: on USB power the charger
+ * refuses the 5 V boost, as the pin has the USB's 5 V. The service keeps the
+ * request and switches the boost on when USB is unplugged, until it is taken
+ * back; power_is_otg_enabled is that request. */
 static void otg_power_on(void) {
-    if(furi_hal_power_is_otg_enabled()) return;
-    uint8_t tries = 0;
-    while(!furi_hal_power_is_otg_enabled() && tries++ < 5) {
-        furi_hal_power_enable_otg();
-        furi_delay_ms(10);
+    Power* power = furi_record_open(RECORD_POWER);
+    if(!power_is_otg_enabled(power)) {
+        power_enable_otg(power, true);
+        furi_delay_ms(10); /* the module starts */
+        s_otg_owned = true;
     }
-    s_otg_owned = furi_hal_power_is_otg_enabled();
+    furi_record_close(RECORD_POWER);
 }
 
 static void otg_power_off(void) {
-    if(s_otg_owned && furi_hal_power_is_otg_enabled()) furi_hal_power_disable_otg();
+    if(!s_otg_owned) return;
+    power_enable_otg(furi_record_open(RECORD_POWER), false);
+    furi_record_close(RECORD_POWER);
     s_otg_owned = false;
 }
 
@@ -47,24 +51,17 @@ static void unload(void) {
     otg_power_off();
 }
 
-/* Whether a program on a computer has the Flipper's serial port open. */
-static bool usb_port_open(void) {
+bool wmbus_radio_usb_port_open(void) {
     return furi_hal_cdc_get_ctrl_line_state(0) & CdcCtrlLineDTR;
-}
-
-/* While the port is open, a CLI command may start or end at any moment of the
- * loading, and one that finds no block for its stack reboots the Flipper. So
- * all of it must fit one block: in a heap in pieces, the plugin can take the
- * place a command has just left. */
-static bool plugin_fits(void) {
-    const size_t need = PLUGIN_LOAD_PEAK + LOAD_HEAP_MARGIN;
-    if(usb_port_open()) return memmgr_heap_get_max_free_block() >= need + CLI_COMMAND_HEAP;
-    return memmgr_get_free_heap() >= need;
 }
 
 const SubGhzDevice* wmbus_radio_open_external(WmbusModuleSetting module) {
     if(module == WmbusModuleInternal) return NULL;
-    if(!plugin_fits()) {
+    if(wmbus_radio_usb_port_open()) {
+        FURI_LOG_I(TAG, "USB port open, using internal");
+        return NULL;
+    }
+    if(memmgr_get_free_heap() < PLUGIN_LOAD_PEAK + LOAD_HEAP_MARGIN) {
         FURI_LOG_E(TAG, "no memory for the external CC1101 plugin, using internal");
         return NULL;
     }

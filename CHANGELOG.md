@@ -74,6 +74,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   starts the radio, not at launch, and only stays while the module is in use.
   With Module set to Internal it is never loaded. If memory is too short for
   it, the internal radio is used and Scan shows `INT`.
+- The external CC1101 is not used while a program on a computer has the USB port
+  open (qFlipper, lab.flipper.net, a terminal). When one connects, reception
+  goes on with the internal radio and Scan changes to `INT`; open Scan after
+  closing the program to use the module again.
 - The header of Scan shows an antenna mark with the number of meters, then an
   envelope mark with the number of packets, instead of `3/57`, which read as "3
   of 57 meters". When the counts need the room, the frequency is left out.
@@ -99,11 +103,16 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   log goes on once there is room, Config and a new key say **Not enough
   memory**, and settings and pins are saved on exit instead.
 - Opening Scan with a long list while a terminal (the Flipper's CLI) is open on
-  USB no longer reboots the Flipper with "out of memory". The driver of the
-  external CC1101 is loaded only if a CLI command still fits beside it; if not,
-  the internal radio is used and Scan shows `INT`. While qFlipper or
-  lab.flipper.net shows the screen, that happens even with a short list. Without
-  a computer the driver still loads with 32 meters.
+  USB no longer reboots the Flipper with "out of memory": the driver of the
+  external CC1101 is not loaded then. Without a computer it still loads with 32
+  meters.
+- Connecting qFlipper or lab.flipper.net while the external CC1101 receives no
+  longer reboots the Flipper with "out of memory": the module's driver gives its
+  memory back first. With 32 meters it still can, with the internal radio too:
+  usually with Scan on the screen, rarely from the main menu. Leave Scan first.
+- Unplugging USB while the external CC1101 receives no longer leaves the module
+  without power, with `EXT` on Scan and nothing heard. Its 5 V is switched on
+  within a second and the module is set up again.
 - The Encrypted page said `Key  does not fit` for a decrypted telegram whose
   text was not kept. It says `Readings  no memory` now.
 

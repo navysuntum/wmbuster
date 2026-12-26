@@ -124,7 +124,7 @@ struct WmbusApp {
     /* Finder open on the detail screen: the worker mutes the per-telegram
      * alert and beeps, pitched by RSSI, only for detail_manuf / detail_id. */
     volatile bool      finder_active;
-    uint32_t           telegram_seq;   /* incremented per accepted telegram */
+    uint32_t           telegram_seq;   /* goes up with what Scan shows; worker only */
     uint32_t           last_shown_seq; /* what UI last drew */
 
     /* Count of every accepted telegram since launch or Clear meters, whether
@@ -184,6 +184,10 @@ void wmbus_app_on_telegram(
     WmbusApp* app,
     const uint8_t* frame, size_t len,
     int8_t rssi);
+
+/* Called from worker context when it changed to the other radio, so that Scan
+ * shows it. */
+void wmbus_app_on_radio_change(WmbusApp* app);
 
 /* Whether `need` bytes can be allocated with some left for the rest of the
  * firmware. Ask before any large allocation: a malloc that fails reboots the

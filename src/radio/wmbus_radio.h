@@ -11,13 +11,21 @@
 extern "C" {
 #endif
 
+/* Whether a program on a computer has the Flipper's serial port open. It may
+ * start an RPC session at any moment, which takes about 17 KB with the screen
+ * shown: that and the plugin do not fit, and the firmware reboots the Flipper.
+ * So the module is not used while the port is open. */
+bool wmbus_radio_usb_port_open(void);
+
 /* Open the external module, powered and ready for a preset. NULL means use
- * the internal radio: `module` is Internal, no module answers (Auto and
- * External alike), or the heap is too short for the plugin; then nothing
- * stays loaded. Not from the worker thread: loading needs more stack. */
+ * the internal radio: `module` is Internal, the USB port is open, no module
+ * answers (Auto and External alike), or the heap is too short for the plugin;
+ * then nothing stays loaded. Not from the worker thread: loading needs more
+ * stack. */
 const SubGhzDevice* wmbus_radio_open_external(WmbusModuleSetting module);
 
-/* Power the module off and unload the plugin. NULL does nothing. */
+/* Power the module off and unload the plugin, from any thread. NULL does
+ * nothing. */
 void wmbus_radio_close_external(const SubGhzDevice* dev);
 
 /* Heap that opening `module` would still take, 0 once it is open. */

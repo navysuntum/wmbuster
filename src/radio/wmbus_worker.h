@@ -29,5 +29,10 @@ void wmbus_worker_start(WmbusWorker* w, WmbusMode mode);
 void wmbus_worker_stop(WmbusWorker* w);
 
 /* Returns true when the worker is currently using the external CC1101;
- * false for NULL. */
+ * false for NULL. It changes to false when a computer opens the USB port:
+ * the worker then gives the module back and goes on with the internal radio. */
 bool wmbus_worker_is_external(const WmbusWorker* w);
+
+/* Take the external module again if only the USB port stood in the way and
+ * is closed now. Restarts the reception for it; else does nothing. */
+void wmbus_worker_retry_external(WmbusWorker* w);
