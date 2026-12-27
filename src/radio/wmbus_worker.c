@@ -15,7 +15,8 @@
  * them on-device. `external` picks the SPI handle. drain sets *restarted
  * when the FIFO overflowed and RX was restarted: the stream read so far is
  * broken. rearm drops the FIFO and starts a new sync search. is_set_up is
- * false when the chip lost the preset, as after a loss of power. */
+ * false when the chip lost the preset, as after a loss of power. answers is
+ * false when there is no chip on the bus. */
 __attribute__((weak)) size_t
     wmbus_hal_rx_drain(uint8_t* dst, size_t cap, bool external, bool* restarted) {
     (void)dst; (void)cap; (void)external;
@@ -24,6 +25,7 @@ __attribute__((weak)) size_t
 }
 __attribute__((weak)) void wmbus_hal_rx_rearm(bool external) { (void)external; }
 __attribute__((weak)) bool wmbus_hal_rx_is_set_up(bool external) { (void)external; return true; }
+__attribute__((weak)) bool wmbus_hal_rx_answers(bool external) { (void)external; return true; }
 
 struct WmbusWorker {
     WmbusApp*       app;
@@ -31,9 +33,10 @@ struct WmbusWorker {
     volatile bool   running;
     WmbusMode       mode;
     /* External CC1101 in use; NULL = internal. Set before the thread starts;
-     * the thread clears it when the USB port opens. */
+     * the thread clears it when it gives the module back. */
     const SubGhzDevice* volatile ext;
-    volatile bool   usb_in_way;  /* internal only because the port was open */
+    volatile bool   retry_ext;  /* internal, but worth one more try: the USB
+                                 * port was open, or the module got lost */
 
     WmbusSlicer     slicer;
 };
@@ -50,6 +53,10 @@ static int32_t worker_thread(void* ctx);
  * path by the disassembly, over all drivers: about 1.6 KB. */
 #define WORKER_STACK 2560
 #define EXTERNAL_CHECK_MS 1000
+/* Checks in a row that find the module without the preset before it is given
+ * up: 3 to 4 s after the loss. One that is back within 2 s is always kept, well
+ * over the 1 s without power after USB is unplugged. */
+#define EXTERNAL_CHECKS_LOST 4
 
 /* On top of the two sizes: the FuriThread, its name and the block headers. */
 size_t wmbus_worker_heap(void) {
@@ -79,7 +86,7 @@ void wmbus_worker_start(WmbusWorker* w, WmbusMode mode) {
      * the worker has to spare. */
     const WmbusModuleSetting module = w->app->settings.module;
     w->ext = wmbus_radio_open_external(module);
-    w->usb_in_way = !w->ext && module != WmbusModuleInternal && wmbus_radio_usb_port_open();
+    w->retry_ext = !w->ext && module != WmbusModuleInternal && wmbus_radio_usb_port_open();
     w->running = true;
     furi_thread_start(w->thread);
 }
@@ -93,7 +100,7 @@ void wmbus_worker_stop(WmbusWorker* w) {
 }
 
 void wmbus_worker_retry_external(WmbusWorker* w) {
-    if(!w->usb_in_way || wmbus_radio_usb_port_open()) return;
+    if(!w->retry_ext || wmbus_radio_usb_port_open()) return;
     wmbus_worker_stop(w);
     wmbus_worker_start(w, w->mode);
 }
@@ -122,12 +129,25 @@ static void radio_start(const WmbusWorker* w, const SubGhzDevice* dev) {
 
 static void radio_stop(const SubGhzDevice* dev) {
     if(dev) {
+        /* The official firmware crashes in idle when the module is gone. */
+        if(!wmbus_hal_rx_answers(true)) return;
         subghz_devices_idle(dev);
         subghz_devices_sleep(dev);
     } else {
         furi_hal_subghz_idle();
         furi_hal_subghz_sleep();
     }
+}
+
+/* Give the external module back and go on with the internal radio. */
+static void switch_to_internal(WmbusWorker* w, const SubGhzDevice* dev) {
+    radio_stop(dev);
+    w->ext = NULL;
+    w->retry_ext = true;
+    wmbus_radio_close_external(dev);
+    wmbus_slicer_reset(&w->slicer);
+    radio_start(w, NULL);
+    wmbus_app_on_radio_change(w->app);
 }
 
 static int32_t worker_thread(void* ctx) {
@@ -142,32 +162,37 @@ static int32_t worker_thread(void* ctx) {
 
     uint32_t idle_ticks = 0;
     uint32_t checked = furi_get_tick();
+    uint8_t checks_lost = 0;
     while(w->running) {
         furi_delay_tick(1);
 
         /* Here and not on the GUI thread, whose tick is 500 ms: see
          * wmbus_radio_usb_port_open for what is at stake. */
-        if(is_external && wmbus_radio_usb_port_open()) {
-            radio_stop(dev);
-            w->ext = NULL;
-            w->usb_in_way = true;
-            wmbus_radio_close_external(dev);
-            dev = NULL;
-            is_external = false;
-            wmbus_slicer_reset(&w->slicer);
-            idle_ticks = 0;
-            radio_start(w, dev);
-            wmbus_app_on_radio_change(w->app);
-        }
+        bool give_back = is_external && wmbus_radio_usb_port_open();
 
         /* Unplugging USB leaves the module without power until the firmware
-         * switches the 5 V on, up to 1 s later: it comes back unconfigured. */
-        if(is_external && furi_get_tick() - checked >= furi_ms_to_ticks(EXTERNAL_CHECK_MS)) {
+         * switches the 5 V on, up to 1 s later: it comes back unconfigured.
+         * Not subghz_devices_is_connect: on a started device the official
+         * firmware reads PARTNUM there, which is 0 on a real CC1101, and says
+         * no. A module that never keeps the preset counts as lost too. */
+        if(is_external && !give_back &&
+           furi_get_tick() - checked >= furi_ms_to_ticks(EXTERNAL_CHECK_MS)) {
             checked = furi_get_tick();
-            if(!wmbus_hal_rx_is_set_up(true) && subghz_devices_is_connect(dev)) {
+            if(wmbus_hal_rx_is_set_up(true)) {
+                checks_lost = 0;
+            } else if(++checks_lost >= EXTERNAL_CHECKS_LOST) {
+                give_back = true;
+            } else if(wmbus_hal_rx_answers(true)) {
                 wmbus_slicer_reset(&w->slicer);
                 radio_start(w, dev);
             }
+        }
+
+        if(give_back) {
+            switch_to_internal(w, dev);
+            dev = NULL;
+            is_external = false;
+            idle_ticks = 0;
         }
 
         int8_t rssi = (int8_t)(is_external ? subghz_devices_get_rssi(dev)

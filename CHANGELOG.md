@@ -14,6 +14,13 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   telegrams too.
 - An external CC1101 that answers but then does not start: the app goes on with
   the internal radio and Scan shows `INT`. It showed `EXT` and heard nothing.
+- An external CC1101 that stops answering while it receives: after 3 to 4
+  seconds the app goes on with the internal radio and Scan shows `INT`. It kept
+  showing `EXT` and heard nothing. On the official firmware, leaving the app or
+  connecting a computer could then crash the Flipper.
+- On the official firmware, an external CC1101 that lost its settings, as after
+  the USB cable was unplugged, is set up again. The fix in 1.15.0 worked only on
+  Unleashed.
 
 ## [1.15.1] — 2026-12-27
 

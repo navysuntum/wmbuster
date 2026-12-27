@@ -78,6 +78,26 @@ bool wmbus_hal_rx_is_set_up(bool external) {
     return ok && rx[1] == 0x02;
 }
 
+/* By VERSION: the same twice, and neither 0x00 nor 0xFF. Without a module MISO
+ * floats and may read as anything. Bit 7 of the status byte, which comes first,
+ * is set while the chip is not ready. */
+bool wmbus_hal_rx_answers(bool external) {
+    const FuriHalSpiBusHandle* h = external
+                                       ? &furi_hal_spi_bus_handle_external
+                                       : &furi_hal_spi_bus_handle_subghz;
+    const uint8_t tx[2] = {CC1101_READ | CC1101_BURST | CC1101_STATUS_VERSION, 0};
+    uint8_t version[2] = {0, 0};
+    bool ok = true;
+    furi_hal_spi_acquire(h);
+    for(size_t i = 0; ok && i < sizeof(version); i++) {
+        uint8_t rx[2] = {0, 0};
+        ok = furi_hal_spi_bus_trx(h, tx, rx, sizeof(tx), 100) && !(rx[0] & 0x80);
+        version[i] = rx[1];
+    }
+    furi_hal_spi_release(h);
+    return ok && version[0] == version[1] && version[0] != 0x00 && version[0] != 0xFF;
+}
+
 size_t wmbus_hal_rx_drain(uint8_t* dst, size_t cap, bool external, bool* restarted) {
     *restarted = false;
     if(!dst || cap == 0) return 0;

@@ -279,6 +279,13 @@ driver back at once and goes on with the internal radio, on Scan and in the
 menu; Scan changes to `INT`. To use the module again, close the program and
 open Scan. A cable that only charges does not matter.
 
+**If the module stops answering while it receives** (a loose contact, no 5 V),
+the app goes on with the internal radio after 3 to 4 seconds and Scan changes
+to `INT`. It tries the module once more the next time you open Scan or come back
+to it, and after that whenever you come back from **Config**. A loss of power of
+up to 2 seconds, as when you unplug the USB cable, does not matter: the app sets
+the module up again and stays on `EXT`.
+
 The internal radio is also used if memory is too short for the driver.
 
 ## Memory limits
