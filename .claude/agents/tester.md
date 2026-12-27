@@ -28,7 +28,7 @@ Write the plan to a file in your temporary directory before running anything. Ea
 - boundaries: empty, shortest, longest, one over, a full table (32 meters);
 - bad input: truncated telegrams, wrong CRC, lengths that lie, a wrong or missing key, damaged files on the SD card;
 - neighbours: other drivers matching the same manufacturer, version and medium, and other callers of a changed function;
-- limits of the device: heap, the 4 KB app stack, label and value widths on screen.
+- limits of the device: heap, the 3 KB app stack, label and value widths on screen.
 
 Use the lowest level that can show the failure.
 

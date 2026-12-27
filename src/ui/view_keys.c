@@ -56,7 +56,7 @@ static void build_cb(uint16_t m, uint32_t id, const uint8_t key[16], void* ctx) 
 
 void wmbus_view_keys_enter(void* ctx) {
     WmbusApp* app = ctx;
-    if(!wmbus_heap_make_room(app, KEYS_HEAP)) {
+    if(!wmbus_heap_make_room(app, WMBUS_RARE_VIEW_HEAP + KEYS_HEAP)) {
         wmbus_no_memory_show(app);
         return;
     }
@@ -65,7 +65,7 @@ void wmbus_view_keys_enter(void* ctx) {
     s_keys_text[0] = 0;
     if(app->key_store) key_store_iter(app->key_store, build_cb, &b);
 
-    text_box_reset(app->text_box);
+    wmbus_rare_view_open(app, WmbusViewDetail);
     if(b.count == 0) {
         snprintf(s_keys_text, KEYS_TEXT_CAP,
                  "No keys loaded.\n\n"
@@ -89,7 +89,7 @@ bool wmbus_view_keys_event(void* ctx, SceneManagerEvent ev) {
 
 void wmbus_view_keys_exit(void* ctx) {
     WmbusApp* app = ctx;
-    text_box_reset(app->text_box);
+    if(app->rare_view == WmbusViewDetail) text_box_reset(app->text_box);
     free(s_keys_text);
     s_keys_text = NULL;
     wmbus_no_memory_hide(app);

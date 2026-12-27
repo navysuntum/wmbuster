@@ -46,7 +46,9 @@ bool wmbus_worker_is_external(const WmbusWorker* w) {
 
 static int32_t worker_thread(void* ctx);
 
-#define WORKER_STACK 3072
+/* Measured on real telegrams with the SD log on: 1.2 KB in use. The deepest
+ * path by the disassembly, over all drivers: about 1.6 KB. */
+#define WORKER_STACK 2560
 #define EXTERNAL_CHECK_MS 1000
 
 /* On top of the two sizes: the FuriThread, its name and the block headers. */

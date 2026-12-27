@@ -14,15 +14,22 @@ typedef struct KeyStore KeyStore;
 
 KeyStore* key_store_alloc(Storage* storage);
 void      key_store_free(KeyStore* ks);
+/* Once, into an empty store. */
 bool      key_store_load(KeyStore* ks);
 
 /* Lookup by 16-bit M-field + 32-bit ID. Returns true if found. */
 bool key_store_lookup(KeyStore* ks, uint16_t m, uint32_t id, uint8_t out_key[16]);
 
-/* Add or replace a key in memory. Returns false when the store is full
- * (KEY_STORE_MAX keys) and the meter is not in it. */
+/* Add or replace a key in memory. The store takes heap only for the keys it
+ * has, so a key for a new meter moves it to a larger block: hold app->lock,
+ * as for lookup. A failed call changes nothing. */
 #define KEY_STORE_MAX 32
-bool key_store_set(KeyStore* ks, uint16_t m, uint32_t id, const uint8_t key[16]);
+typedef enum {
+    KeyStoreOk,
+    KeyStoreFull,     /* KEY_STORE_MAX keys, none for this meter */
+    KeyStoreNoMemory,
+} KeyStoreResult;
+KeyStoreResult key_store_set(KeyStore* ks, uint16_t m, uint32_t id, const uint8_t key[16]);
 
 /* Append the key as a line to keys.csv (created if missing), after a
  * '\n' if the file does not end in one. The rest of the file, comments

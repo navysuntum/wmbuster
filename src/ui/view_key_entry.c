@@ -33,6 +33,11 @@ static void on_popup_done(void* ctx) {
 
 void wmbus_view_key_entry_enter(void* ctx) {
     WmbusApp* app = ctx;
+    if(!wmbus_heap_has(WMBUS_RARE_VIEW_HEAP)) {
+        wmbus_no_memory_show(app);
+        return;
+    }
+    wmbus_rare_view_open(app, WmbusViewByteInput);
     char m[4];
     wmbus_manuf_decode(app->detail_manuf, m);
     snprintf(s_header, sizeof(s_header), "Key %s %08lX", m, (unsigned long)app->detail_id);
@@ -61,13 +66,18 @@ static void show_result(WmbusApp* app, const char* title, const char* text) {
 }
 
 static void save(WmbusApp* app) {
-    bool stored = false, written = false, auto_dec;
+    KeyStoreResult stored = KeyStoreNoMemory;
+    bool written = false, auto_dec;
     furi_mutex_acquire(app->lock, FuriWaitForever);
     if(app->key_store) stored = key_store_set(app->key_store, app->detail_manuf, app->detail_id, s_key);
     auto_dec = app->settings.auto_decrypt;
     furi_mutex_release(app->lock);
 
-    if(!stored) {
+    if(stored == KeyStoreNoMemory) {
+        show_result(app, "Not enough memory", "Key not saved.\nClose USB apps");
+        return;
+    }
+    if(stored == KeyStoreFull) {
         snprintf(s_text, sizeof(s_text), "Key list full (%d)\nRemove some in keys.csv", KEY_STORE_MAX);
         show_result(app, "Not saved", s_text);
         return;
@@ -90,6 +100,7 @@ static void save(WmbusApp* app) {
 
 bool wmbus_view_key_entry_event(void* ctx, SceneManagerEvent e) {
     WmbusApp* app = ctx;
+    if(wmbus_no_memory_event(app, e)) return true;
     if(e.type != SceneManagerEventTypeCustom) return false;
     if(e.event == KeyEntryEventSave) {
         save(app);
@@ -108,5 +119,6 @@ void wmbus_view_key_entry_exit(void* ctx) {
     /* The keypad edits s_key in place (it keeps the pointer), so wiping
      * it also clears what the keypad would show next time. */
     memset(s_key, 0, sizeof(s_key));
+    app->no_memory = false;
     popup_reset(app->popup);
 }

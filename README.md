@@ -287,15 +287,16 @@ The list holds up to 32 meters. The Flipper has little free memory, and an app
 on a computer that is connected to it (qFlipper, lab.flipper.net) takes a large
 part of it. With a long list and such an app connected:
 
-- **Not enough memory** on screen means that Scan, a meter's details, Config,
-  Keys, Export CSV or Clear meters did not fit. The app goes back and keeps running.
-  If this happens on the way back from Config, reception has stopped: open Scan
-  again.
+- **Not enough memory** on screen means that Scan, Config, Keys, typing a key,
+  About, Export CSV or Clear meters did not fit. The app goes back and keeps
+  running. If this happens on the way back from Config, reception has stopped:
+  open Scan again.
 - **The list is short or empty after launch** when the other app was connected
   first. The missing meters are not lost, they stay in `meters.csv`. With an
   empty list **Export CSV** says *No meters*, although the file has some.
 - **Not enough memory** after typing a key: the key works until you leave the
-  app, but is not in `keys.csv`.
+  app, but is not in `keys.csv`. If it says *Key not saved*, there was no room
+  for the key at all: type it again after closing the other app.
 - **The SD log has gaps.** Telegrams heard while memory is short are left out;
   logging goes on by itself once there is room.
 - **Readings  no memory** on a meter's Encrypted page: the telegram was
@@ -311,11 +312,12 @@ Reception goes on after you leave Scan. When memory is short, Keys, Export CSV
 and Clear meters stop it to make room. To start it again, close the other app
 and open Scan; with a long list Scan may not fit before that.
 
-With 32 meters on the list, opening qFlipper or lab.flipper.net while Scan is on
-the screen takes the last memory and usually restarts the Flipper. Leave Scan
-first. From the main menu it usually works, but so little memory is left that
-connecting, or **Export CSV** while the program is connected, sometimes restarts
-the Flipper too.
+With 32 meters on the list, opening qFlipper or lab.flipper.net takes nearly all
+the memory that is left. It works in the main menu and on Scan, but now and then
+the free memory is split into pieces too small for the program, and the Flipper
+restarts (2 of 80 tries on Scan). If all 32 meters send very long readings, it
+restarts in most cases. With up to 22 meters it did not happen in any test. To
+be safe with a full list, leave wM-Buster before you connect.
 
 ## Documentation
 

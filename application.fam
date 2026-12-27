@@ -4,12 +4,12 @@ App(
     apptype=FlipperAppType.EXTERNAL,
     entry_point="wmbus_app",
     requires=["gui", "storage", "dialogs"],
-    stack_size=4 * 1024,  # peak use 1.4 KB, see the ram-check skill
+    stack_size=3 * 1024,  # peak use 1.9 KB, see the ram-check skill
     fap_category="Sub-GHz",
     fap_icon="assets/icon_10x10.png",
     fap_icon_assets="assets",
     fap_author="wm-buster",
-    fap_version="1.15.0",
+    fap_version="1.15.1",
     fap_description="EU wM-Bus listener: T1/C1/T+C/S1, AES-128 mode 5/7 + ELL, OMS DIF/VIF, manufacturer drivers. RX-only.",
     sources=[
         "src/app/wmbus_app.c",

@@ -28,8 +28,14 @@ typedef struct DetailCanvas DetailCanvas;
 DetailCanvas* detail_canvas_alloc(void);
 void          detail_canvas_free(DetailCanvas* dc);
 View*         detail_canvas_get_view(DetailCanvas* dc);
-/* Heap that detail_canvas_alloc takes. */
+/* Heap that detail_canvas_alloc takes; the model comes on top. */
 size_t        detail_canvas_heap(void);
+
+/* Lends the screen its model, detail_canvas_model_size bytes, which this
+ * clears; NULL takes it back. Without one the screen is empty and ignores what
+ * it is given. */
+size_t      detail_canvas_model_size(void);
+void        detail_canvas_set_model(DetailCanvas* dc, void* model);
 
 /* Called when Left is pressed on the Info page, the [< Scan] button. The
  * caller leaves the screen the same way Back does. */

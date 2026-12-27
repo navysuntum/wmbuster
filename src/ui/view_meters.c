@@ -164,13 +164,14 @@ void wmbus_view_meters_enter(void* ctx) {
     /* The radio first, as it picks the one the header names. */
     if(!wmbus_scan_view_open(app) || !wmbus_scanning_start(app)) {
         wmbus_no_memory_show(app);
+        wmbus_rare_view_close(app);
         return;
     }
     scan_canvas_set_tap_callback(app->scan_canvas, on_pick, app);
     scan_canvas_set_button_callback(app->scan_canvas, on_button, app);
     rebuild(app);
     view_dispatcher_switch_to_view(app->view_dispatcher, WmbusViewScan);
-    wmbus_detail_view_close(app); /* back from Detail */
+    wmbus_rare_view_close(app); /* back from Config */
     app->on_meters_view = true;
     app->last_shown_seq = app->telegram_seq;
 }

@@ -55,6 +55,20 @@ typedef struct {
     uint32_t total_telegrams;
 } ScanModel;
 
+/* What the view holds: the model itself is lent by the caller, NULL while the
+ * other screen has it. Code in with_model is skipped then. */
+typedef struct {
+    ScanModel* m;
+} ScanModelRef;
+
+#define with_model(sc, code, update)                           \
+    with_view_model((sc)->view, ScanModelRef * ref,            \
+        {                                                      \
+            ScanModel* m = ref->m;                             \
+            if(m) code                                         \
+        },                                                     \
+        update)
+
 struct ScanCanvas {
     View*           view;
     ScanCanvasTapCb cb;
@@ -233,8 +247,9 @@ static void draw_row(Canvas* c, int y_top, const ScanRow* r, bool selected,
 /* ---------- View callbacks ---------- */
 
 static void scan_view_draw(Canvas* c, void* m_) {
-    const ScanModel* m = m_;
+    const ScanModel* m = ((const ScanModelRef*)m_)->m;
     canvas_clear(c);
+    if(!m) return;
     draw_header(c, m);
 
     if(m->row_count == 0) {
@@ -276,7 +291,7 @@ static bool scan_view_input(InputEvent* ev, void* ctx) {
     bool need_redraw = false;
 
     if(ev->key == InputKeyUp || ev->key == InputKeyDown) {
-        with_view_model(sc->view, ScanModel * m,
+        with_model(sc,
             {
                 if(m->row_count == 0) {
                     /* nothing */
@@ -300,7 +315,7 @@ static bool scan_view_input(InputEvent* ev, void* ctx) {
         handled = true;
     } else if(ev->key == InputKeyOk && ev->type == InputTypeShort) {
         uint16_t mi = 0xFFFF;
-        with_view_model(sc->view, ScanModel * m,
+        with_model(sc,
             {
                 if(m->cursor < m->row_count) mi = m->rows[m->cursor].meter_idx;
             },
@@ -321,7 +336,7 @@ ScanCanvas* scan_canvas_alloc(void) {
     ScanCanvas* sc = malloc(sizeof(ScanCanvas));
     memset(sc, 0, sizeof(*sc));
     sc->view = view_alloc();
-    view_allocate_model(sc->view, ViewModelTypeLocking, sizeof(ScanModel));
+    view_allocate_model(sc->view, ViewModelTypeLocking, sizeof(ScanModelRef));
     view_set_context(sc->view, sc);
     view_set_draw_callback(sc->view, scan_view_draw);
     view_set_input_callback(sc->view, scan_view_input);
@@ -337,14 +352,25 @@ void scan_canvas_free(ScanCanvas* sc) {
 /* On top of the two sizes: the View, its model's mutex and the block
  * headers. */
 size_t scan_canvas_heap(void) {
-    return sizeof(ScanCanvas) + sizeof(ScanModel) + 232;
+    return sizeof(ScanCanvas) + sizeof(ScanModelRef) + 232;
+}
+
+size_t scan_canvas_model_size(void) { return sizeof(ScanModel); }
+
+void scan_canvas_set_model(ScanCanvas* sc, void* model) {
+    with_view_model(sc->view, ScanModelRef * ref,
+        {
+            if(model) memset(model, 0, sizeof(ScanModel));
+            ref->m = model;
+        },
+        false);
 }
 
 View* scan_canvas_get_view(ScanCanvas* sc) { return sc->view; }
 
 ScanPosition scan_canvas_get_position(ScanCanvas* sc) {
     ScanPosition pos = {0};
-    with_view_model(sc->view, ScanModel * m,
+    with_model(sc,
         {
             pos.cursor = m->cursor;
             pos.scroll = m->scroll;
@@ -354,7 +380,7 @@ ScanPosition scan_canvas_get_position(ScanCanvas* sc) {
 }
 
 void scan_canvas_set_position(ScanCanvas* sc, ScanPosition pos) {
-    with_view_model(sc->view, ScanModel * m,
+    with_model(sc,
         {
             m->cursor = pos.cursor;
             m->scroll = pos.scroll;
@@ -373,7 +399,7 @@ void scan_canvas_set_button_callback(ScanCanvas* sc, ScanCanvasButtonCb cb, void
 }
 
 void scan_canvas_fill_rows(ScanCanvas* sc, ScanCanvasFillCb fill, void* ctx) {
-    with_view_model(sc->view, ScanModel * m,
+    with_model(sc,
         {
             size_t n = fill(m->rows, ctx);
             m->row_count = n;
@@ -385,7 +411,7 @@ void scan_canvas_fill_rows(ScanCanvas* sc, ScanCanvasFillCb fill, void* ctx) {
 
 void scan_canvas_set_meta(ScanCanvas* sc, const char* band, bool show_brand,
                           uint32_t total_telegrams, const char* empty_text) {
-    with_view_model(sc->view, ScanModel * m,
+    with_model(sc,
         {
             strncpy(m->band, band, sizeof(m->band) - 1);
             m->band[sizeof(m->band) - 1] = 0;

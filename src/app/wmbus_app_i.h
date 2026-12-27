@@ -48,7 +48,7 @@ typedef enum {
 } WmbusScene;
 
 typedef enum {
-    WmbusViewMeters,
+    WmbusViewNone,
     WmbusViewDetail,
     WmbusViewSettings,
     WmbusViewSubmenu,
@@ -83,16 +83,22 @@ struct WmbusApp {
     ViewDispatcher*    view_dispatcher;
     SceneManager*      scene_manager;
     Submenu*           submenu;
-    VariableItemList*  var_list;
-    TextBox*           text_box;
     Popup*             popup;
-    ByteInput*         byte_input;
     DialogEx*          clear_dialog; /* NULL unless Clear meters is asking */
     /* NULL until their scene is entered, freed once it is left for good:
      * wmbus_scan_view_open and friends. */
     ScanCanvas*          scan_canvas;
     struct DetailCanvas* detail_canvas;
-    struct AboutCanvas*  about_canvas;
+    void*                meter_model;      /* lent to one of the two */
+    bool                 detail_has_model;
+    /* The one of these that exists: wmbus_rare_view_open. */
+    WmbusView          rare_view;
+    union {
+        VariableItemList*   var_list;     /* Config: WmbusViewSettings */
+        TextBox*            text_box;     /* Keys: WmbusViewDetail     */
+        ByteInput*          byte_input;   /* key entry                 */
+        struct AboutCanvas* about_canvas;
+    };
     struct KeyStore*     key_store;
     Storage*           storage;
     NotificationApp*   notifications;
@@ -115,7 +121,7 @@ struct WmbusApp {
     bool               alerts_active;  /* scan screens: telegrams beep / buzz */
     bool               led_active;     /* set while cyan blink is running */
     bool               no_memory;      /* the scene shows the no-memory popup */
-    ScanPosition       scan_position;  /* of the Scan list while it is closed */
+    ScanPosition       scan_position;  /* of the Scan list while it has no model */
     bool               on_meters_view; /* tick callback rebuilds list while true */
     bool               on_detail_view; /* tick callback refreshes the detail page */
     uint16_t           detail_manuf;   /* meter shown on the detail page: looked up */
@@ -196,17 +202,28 @@ void wmbus_app_on_radio_change(WmbusApp* app);
 bool wmbus_heap_has(size_t need);
 bool wmbus_heap_make_room(WmbusApp* app, size_t need);
 
-/* The Scan and Detail screens exist only while their scene is open or under
- * the current one, to save heap. open creates the screen unless it is there
- * and returns false, creating nothing, when the heap is too short. Close a
- * screen once another view is shown: removing the current one stops the
- * dispatcher, which closes the app. */
+/* The Scan and Detail screens exist from the opening of Scan until the main
+ * menu is back. They share one block for what they show, and open hands it to
+ * the screen: going from one to the other takes no heap, so it can't fail or
+ * split the heap while qFlipper is connected. scan_view_open returns false,
+ * creating nothing, when the heap is too short; detail_view_open needs Scan
+ * open. Both keep what is there when the screen has the block already. Close
+ * once another view is shown: removing the current one stops the dispatcher,
+ * which closes the app. */
 bool wmbus_scan_view_open(WmbusApp* app);
-void wmbus_scan_view_close(WmbusApp* app);
-bool wmbus_detail_view_open(WmbusApp* app);
-void wmbus_detail_view_close(WmbusApp* app);
+void wmbus_detail_view_open(WmbusApp* app);
+void wmbus_meter_views_close(WmbusApp* app);
 
-/* Heap that the worker and the screens above would still take. */
+/* Config, Keys, About and the key entry: at most one of them is open, and
+ * only that one exists. Check the heap for WMBUS_RARE_VIEW_HEAP (the largest,
+ * Config, takes 384 bytes) and what the scene fills it with before open.
+ * Close it once another view is shown, as above; without one, close does
+ * nothing. */
+#define WMBUS_RARE_VIEW_HEAP 384
+void wmbus_rare_view_open(WmbusApp* app, WmbusView id);
+void wmbus_rare_view_close(WmbusApp* app);
+
+/* Heap that the worker and the Scan and Detail screens would still take. */
 size_t wmbus_app_pending_heap(const WmbusApp* app);
 
 /* What a scene shows instead of its screen when the heap is too short: a

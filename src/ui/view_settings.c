@@ -142,10 +142,11 @@ void wmbus_view_settings_enter(void* ctx) {
     /* Stop the radio so mode changes apply on next start. */
     wmbus_scanning_stop(app);
     s_on_enter = app->settings;
-    if(!wmbus_heap_has(SETTINGS_HEAP)) {
+    if(!wmbus_heap_has(WMBUS_RARE_VIEW_HEAP + SETTINGS_HEAP)) {
         wmbus_no_memory_show(app);
         return;
     }
+    wmbus_rare_view_open(app, WmbusViewSettings);
     settings_build(app);
     variable_item_list_set_selected_item(app->var_list, 0);
     view_dispatcher_switch_to_view(app->view_dispatcher, WmbusViewSettings);
@@ -169,7 +170,8 @@ bool wmbus_view_settings_event(void* ctx, SceneManagerEvent ev) {
 void wmbus_view_settings_exit(void* ctx) {
     WmbusApp* app = ctx;
     wmbus_no_memory_hide(app);
-    variable_item_list_reset(app->var_list);
+    /* Its rows go now: Scan needs the memory before the list is freed. */
+    if(app->rare_view == WmbusViewSettings) variable_item_list_reset(app->var_list);
     const WmbusSettings* s = &app->settings;
     if(s->mode != s_on_enter.mode || s->filter != s_on_enter.filter ||
        s->sort != s_on_enter.sort || s->module != s_on_enter.module ||

@@ -76,10 +76,15 @@ static void on_tick_event(void* ctx) {
 /* ------------- About scene ------------- */
 static void about_enter(void* ctx) {
     WmbusApp* app = ctx;
+    if(!wmbus_heap_has(WMBUS_RARE_VIEW_HEAP)) {
+        wmbus_no_memory_show(app);
+        return;
+    }
+    wmbus_rare_view_open(app, WmbusViewAbout);
     view_dispatcher_switch_to_view(app->view_dispatcher, WmbusViewAbout);
 }
-static bool about_event(void* ctx, SceneManagerEvent e) { (void)ctx; (void)e; return false; }
-static void about_exit(void* ctx) { (void)ctx; }
+static bool about_event(void* ctx, SceneManagerEvent e) { return wmbus_no_memory_event(ctx, e); }
+static void about_exit(void* ctx) { wmbus_no_memory_hide(ctx); }
 
 /* ------------- Result popup (Export, Clear meters) ------------- *
  * Closes itself after 2 s, or on Back. */
@@ -130,46 +135,90 @@ bool wmbus_heap_make_room(WmbusApp* app, size_t need) {
     return wmbus_heap_has(need);
 }
 
+/* The larger of the two models: Scan and Detail share one block. */
+static size_t meter_model_size(void) {
+    return MAX(scan_canvas_model_size(), detail_canvas_model_size());
+}
+
+static size_t meter_views_heap(void) {
+    return scan_canvas_heap() + detail_canvas_heap() + meter_model_size() + 8;
+}
+
 bool wmbus_scan_view_open(WmbusApp* app) {
-    if(app->scan_canvas) return true;
-    if(!wmbus_heap_has(scan_canvas_heap())) return false;
-    app->scan_canvas = scan_canvas_alloc();
+    if(app->scan_canvas && !app->detail_has_model) return true;
+    if(!app->scan_canvas) {
+        if(!wmbus_heap_has(meter_views_heap())) return false;
+        app->meter_model = malloc(meter_model_size());
+        app->scan_canvas = scan_canvas_alloc();
+        app->detail_canvas = detail_canvas_alloc();
+        view_dispatcher_add_view(app->view_dispatcher, WmbusViewScan,
+                                 scan_canvas_get_view(app->scan_canvas));
+        view_dispatcher_add_view(app->view_dispatcher, WmbusViewDetailCanvas,
+                                 detail_canvas_get_view(app->detail_canvas));
+    }
+    detail_canvas_set_model(app->detail_canvas, NULL);
+    scan_canvas_set_model(app->scan_canvas, app->meter_model);
     scan_canvas_set_position(app->scan_canvas, app->scan_position);
-    view_dispatcher_add_view(app->view_dispatcher, WmbusViewScan,
-                             scan_canvas_get_view(app->scan_canvas));
+    app->detail_has_model = false;
     return true;
 }
 
-void wmbus_scan_view_close(WmbusApp* app) {
-    if(!app->scan_canvas) return;
+void wmbus_detail_view_open(WmbusApp* app) {
+    if(app->detail_has_model) return;
     app->scan_position = scan_canvas_get_position(app->scan_canvas);
+    scan_canvas_set_model(app->scan_canvas, NULL);
+    detail_canvas_set_model(app->detail_canvas, app->meter_model);
+    app->detail_has_model = true;
+}
+
+void wmbus_meter_views_close(WmbusApp* app) {
+    if(!app->scan_canvas) return;
+    if(!app->detail_has_model) app->scan_position = scan_canvas_get_position(app->scan_canvas);
     view_dispatcher_remove_view(app->view_dispatcher, WmbusViewScan);
-    scan_canvas_free(app->scan_canvas);
-    app->scan_canvas = NULL;
-}
-
-bool wmbus_detail_view_open(WmbusApp* app) {
-    if(app->detail_canvas) return true;
-    if(!wmbus_heap_has(detail_canvas_heap())) return false;
-    app->detail_canvas = detail_canvas_alloc();
-    view_dispatcher_add_view(app->view_dispatcher, WmbusViewDetailCanvas,
-                             detail_canvas_get_view(app->detail_canvas));
-    return true;
-}
-
-void wmbus_detail_view_close(WmbusApp* app) {
-    if(!app->detail_canvas) return;
     view_dispatcher_remove_view(app->view_dispatcher, WmbusViewDetailCanvas);
+    scan_canvas_free(app->scan_canvas);
     detail_canvas_free(app->detail_canvas);
+    free(app->meter_model);
+    app->scan_canvas = NULL;
     app->detail_canvas = NULL;
+    app->detail_has_model = false;
+}
+
+void wmbus_rare_view_open(WmbusApp* app, WmbusView id) {
+    View* view;
+    if(id == WmbusViewSettings) {
+        app->var_list = variable_item_list_alloc();
+        view = variable_item_list_get_view(app->var_list);
+    } else if(id == WmbusViewDetail) {
+        app->text_box = text_box_alloc();
+        view = text_box_get_view(app->text_box);
+    } else if(id == WmbusViewByteInput) {
+        app->byte_input = byte_input_alloc();
+        view = byte_input_get_view(app->byte_input);
+    } else {
+        app->about_canvas = about_canvas_alloc();
+        view = about_canvas_get_view(app->about_canvas);
+    }
+    app->rare_view = id;
+    view_dispatcher_add_view(app->view_dispatcher, id, view);
+}
+
+void wmbus_rare_view_close(WmbusApp* app) {
+    const WmbusView id = app->rare_view;
+    if(id == WmbusViewNone) return;
+    app->rare_view = WmbusViewNone;
+    view_dispatcher_remove_view(app->view_dispatcher, id);
+    if(id == WmbusViewSettings)       variable_item_list_free(app->var_list);
+    else if(id == WmbusViewDetail)    text_box_free(app->text_box);
+    else if(id == WmbusViewByteInput) byte_input_free(app->byte_input);
+    else                              about_canvas_free(app->about_canvas);
 }
 
 /* Also called on the worker thread, by meters_db_spare. A pointer that is
  * just being set or cleared only makes it set aside too much for a moment. */
 size_t wmbus_app_pending_heap(const WmbusApp* app) {
     return (app->worker ? 0 : wmbus_worker_heap()) +
-           (app->scan_canvas ? 0 : scan_canvas_heap()) +
-           (app->detail_canvas ? 0 : detail_canvas_heap());
+           (app->scan_canvas ? 0 : meter_views_heap());
 }
 
 static const char k_no_memory[] = "Not enough memory";
@@ -374,8 +423,8 @@ static void start_enter(void* ctx) {
     submenu_add_item(app->submenu, "About",        StartIdxAbout,  start_pick, app);
     view_dispatcher_switch_to_view(app->view_dispatcher, WmbusViewSubmenu);
     clear_dialog_free(app);
-    wmbus_scan_view_close(app);
-    wmbus_detail_view_close(app);
+    wmbus_rare_view_close(app);
+    wmbus_meter_views_close(app);
 }
 
 static bool start_event(void* ctx, SceneManagerEvent e) { (void)ctx; (void)e; return false; }
@@ -462,18 +511,12 @@ WmbusApp* wmbus_app_alloc(void) {
     view_dispatcher_set_tick_event_callback(app->view_dispatcher, on_tick_event, 500);
 
     app->submenu = submenu_alloc();
-    app->var_list = variable_item_list_alloc();
-    app->text_box = text_box_alloc();
+    /* Not created on demand like the others: it also says that memory is
+     * short. */
     app->popup = popup_alloc();
-    app->byte_input = byte_input_alloc();
-    app->about_canvas  = about_canvas_alloc();
 
-    view_dispatcher_add_view(app->view_dispatcher, WmbusViewSubmenu,      submenu_get_view(app->submenu));
-    view_dispatcher_add_view(app->view_dispatcher, WmbusViewSettings,     variable_item_list_get_view(app->var_list));
-    view_dispatcher_add_view(app->view_dispatcher, WmbusViewDetail,       text_box_get_view(app->text_box));
-    view_dispatcher_add_view(app->view_dispatcher, WmbusViewPopup,        popup_get_view(app->popup));
-    view_dispatcher_add_view(app->view_dispatcher, WmbusViewAbout,        about_canvas_get_view(app->about_canvas));
-    view_dispatcher_add_view(app->view_dispatcher, WmbusViewByteInput,    byte_input_get_view(app->byte_input));
+    view_dispatcher_add_view(app->view_dispatcher, WmbusViewSubmenu, submenu_get_view(app->submenu));
+    view_dispatcher_add_view(app->view_dispatcher, WmbusViewPopup, popup_get_view(app->popup));
 
     view_dispatcher_attach_to_gui(app->view_dispatcher, app->gui, ViewDispatcherTypeFullscreen);
 
@@ -493,21 +536,13 @@ void wmbus_app_free(WmbusApp* app) {
 
     /* Closed from outside while they were open. */
     clear_dialog_free(app);
-    wmbus_scan_view_close(app);
-    wmbus_detail_view_close(app);
+    wmbus_rare_view_close(app);
+    wmbus_meter_views_close(app);
     view_dispatcher_remove_view(app->view_dispatcher, WmbusViewSubmenu);
-    view_dispatcher_remove_view(app->view_dispatcher, WmbusViewSettings);
-    view_dispatcher_remove_view(app->view_dispatcher, WmbusViewDetail);
     view_dispatcher_remove_view(app->view_dispatcher, WmbusViewPopup);
-    view_dispatcher_remove_view(app->view_dispatcher, WmbusViewAbout);
-    view_dispatcher_remove_view(app->view_dispatcher, WmbusViewByteInput);
 
     submenu_free(app->submenu);
-    variable_item_list_free(app->var_list);
-    text_box_free(app->text_box);
     popup_free(app->popup);
-    byte_input_free(app->byte_input);
-    about_canvas_free(app->about_canvas);
 
     scene_manager_free(app->scene_manager);
     view_dispatcher_free(app->view_dispatcher);

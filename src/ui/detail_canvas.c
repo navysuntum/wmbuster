@@ -68,7 +68,6 @@
 #define DETAIL_LIST_TOP  (TITLE_H + 1)
 #define DETAIL_VISIBLE   ((FOOTER_TOP - DETAIL_LIST_TOP) / DETAIL_ROW_H)
 #define DETAIL_RAW_BYTES_PER_ROW 8
-#define DETAIL_RAW_MAX_BYTES     256
 
 /* Signal page sparkline: one 3-px bar per sample with a 1-px gap, as many
  * of the newest samples as the width holds (31 of RSSI_HIST_LEN). */
@@ -111,11 +110,25 @@ typedef struct {
     size_t   enc_count;
     size_t   enc_scroll;
     /* Raw mode: cached APDU + cursor for OK-toggled hex dump. */
-    uint8_t  apdu[DETAIL_RAW_MAX_BYTES];
+    uint8_t  apdu[WMBUS_APDU_MAX];
     size_t   apdu_len;
     bool     raw_view;
     size_t   raw_scroll;         /* row index into the dump grid             */
 } DetailModel;
+
+/* What the view holds: the model itself is lent by the caller, NULL while the
+ * other screen has it. Code in with_model is skipped then. */
+typedef struct {
+    DetailModel* m;
+} DetailModelRef;
+
+#define with_model(dc, code, update)                           \
+    with_view_model((dc)->view, DetailModelRef * ref,          \
+        {                                                      \
+            DetailModel* m = ref->m;                           \
+            if(m) code                                         \
+        },                                                     \
+        update)
 
 struct DetailCanvas {
     View*               view;
@@ -486,8 +499,9 @@ static void draw_enc(Canvas* c, const DetailModel* m) {
 }
 
 static void detail_view_draw(Canvas* c, void* m_) {
-    const DetailModel* m = m_;
+    const DetailModel* m = ((const DetailModelRef*)m_)->m;
     canvas_clear(c);
+    if(!m) return;
     if(m->page == PageData)        draw_data(c, m);
     else if(m->page == PageEnc)    draw_enc(c, m);
     else if(m->page == PageSignal) draw_signal(c, m);
@@ -518,7 +532,7 @@ static bool detail_view_input(InputEvent* ev, void* ctx) {
     bool need = false;
     bool finder_on = false, finder_off = false;
     bool consumed = true;
-    with_view_model(dc->view, DetailModel * m,
+    with_model(dc,
         {
             if(m->page == PageFinder) {
                 /* OK or Back close the finder; every other key is ignored. */
@@ -570,8 +584,7 @@ static bool detail_view_input(InputEvent* ev, void* ctx) {
             }
         },
         need);
-    /* Outside the model lock: the callback switches scenes. Leaving frees
-     * this canvas, so nothing may touch dc after that. */
+    /* Outside the model lock: the callback switches scenes. */
     if(leave) {
         if(dc->leave_cb) dc->leave_cb(dc->leave_ctx);
         return consumed;
@@ -588,7 +601,7 @@ DetailCanvas* detail_canvas_alloc(void) {
     DetailCanvas* dc = malloc(sizeof(DetailCanvas));
     memset(dc, 0, sizeof(*dc));
     dc->view = view_alloc();
-    view_allocate_model(dc->view, ViewModelTypeLocking, sizeof(DetailModel));
+    view_allocate_model(dc->view, ViewModelTypeLocking, sizeof(DetailModelRef));
     view_set_context(dc->view, dc);
     view_set_draw_callback(dc->view, detail_view_draw);
     view_set_input_callback(dc->view, detail_view_input);
@@ -604,7 +617,18 @@ void detail_canvas_free(DetailCanvas* dc) {
 /* On top of the two sizes: the View, its model's mutex and the block
  * headers. */
 size_t detail_canvas_heap(void) {
-    return sizeof(DetailCanvas) + sizeof(DetailModel) + 232;
+    return sizeof(DetailCanvas) + sizeof(DetailModelRef) + 232;
+}
+
+size_t detail_canvas_model_size(void) { return sizeof(DetailModel); }
+
+void detail_canvas_set_model(DetailCanvas* dc, void* model) {
+    with_view_model(dc->view, DetailModelRef * ref,
+        {
+            if(model) memset(model, 0, sizeof(DetailModel));
+            ref->m = model;
+        },
+        false);
 }
 
 View* detail_canvas_get_view(DetailCanvas* dc) { return dc->view; }
@@ -636,7 +660,7 @@ void detail_canvas_set_key_callback(DetailCanvas* dc, DetailCanvasKeyCb cb, void
 }
 
 void detail_canvas_set_pinned(DetailCanvas* dc, bool pinned) {
-    with_view_model(dc->view, DetailModel * m, { m->pinned = pinned; }, true);
+    with_model(dc, { m->pinned = pinned; }, true);
 }
 
 static void copy_str(char* dst, size_t cap, const char* src) {
@@ -649,7 +673,7 @@ void detail_canvas_set_header(DetailCanvas* dc,
                               const char* medium, const char* type_line,
                               int8_t rssi, uint32_t pkt, const char* badge,
                               bool locked) {
-    with_view_model(dc->view, DetailModel * m,
+    with_model(dc,
         {
             copy_str(m->id_line,   sizeof(m->id_line),   id_line);
             copy_str(m->model,     sizeof(m->model),     model);
@@ -664,7 +688,7 @@ void detail_canvas_set_header(DetailCanvas* dc,
 }
 
 void detail_canvas_set_timing(DetailCanvas* dc, uint32_t interval_s, uint32_t since_s) {
-    with_view_model(dc->view, DetailModel * m,
+    with_model(dc,
         {
             m->interval_s = interval_s;
             m->since_s = since_s;
@@ -678,7 +702,7 @@ void detail_canvas_set_rssi_history(DetailCanvas* dc, const int8_t* rssi, size_t
         rssi += n - RSSI_HIST_LEN;   /* keep the newest */
         n = RSSI_HIST_LEN;
     }
-    with_view_model(dc->view, DetailModel * m,
+    with_model(dc,
         {
             if(n) memcpy(m->rssi_hist, rssi, n);
             m->rssi_hist_len = (uint8_t)n;
@@ -689,7 +713,7 @@ void detail_canvas_set_rssi_history(DetailCanvas* dc, const int8_t* rssi, size_t
 void detail_canvas_set_rows(DetailCanvas* dc, const DetailRow* rows, size_t n) {
     if(n > DETAIL_MAX_ROWS) n = DETAIL_MAX_ROWS;
     bool was_finder = false;
-    with_view_model(dc->view, DetailModel * m,
+    with_model(dc,
         {
             was_finder = (m->page == PageFinder);
             for(size_t i = 0; i < n; i++) m->rows[i] = rows[i];
@@ -707,7 +731,7 @@ void detail_canvas_set_rows(DetailCanvas* dc, const DetailRow* rows, size_t n) {
 void detail_canvas_set_raw(DetailCanvas* dc,
                            const uint8_t* apdu, size_t apdu_len) {
     bool was_finder = false;
-    with_view_model(dc->view, DetailModel * m,
+    with_model(dc,
         {
             was_finder = (m->page == PageFinder);
             size_t cap = sizeof(m->apdu);
@@ -729,7 +753,7 @@ void detail_canvas_update_data(DetailCanvas* dc,
                                const uint8_t* apdu, size_t apdu_len) {
     if(!rows) n = 0;
     if(n > DETAIL_MAX_ROWS) n = DETAIL_MAX_ROWS;
-    with_view_model(dc->view, DetailModel * m,
+    with_model(dc,
         {
             for(size_t i = 0; i < n; i++) m->rows[i] = rows[i];
             m->row_count = n;
@@ -753,7 +777,7 @@ void detail_canvas_set_encrypted(DetailCanvas* dc, bool present, bool locked,
                                  const DetailRow* rows, size_t n) {
     if(!present || !rows) n = 0;
     if(n > DETAIL_ENC_ROWS) n = DETAIL_ENC_ROWS;
-    with_view_model(dc->view, DetailModel * m,
+    with_model(dc,
         {
             m->has_enc = present;
             m->enc_locked = locked;

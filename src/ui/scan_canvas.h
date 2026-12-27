@@ -35,11 +35,17 @@ typedef struct {
 ScanCanvas* scan_canvas_alloc(void);
 void        scan_canvas_free(ScanCanvas* sc);
 View*       scan_canvas_get_view(ScanCanvas* sc);
-/* Heap that scan_canvas_alloc takes. */
+/* Heap that scan_canvas_alloc takes; the model comes on top. */
 size_t      scan_canvas_heap(void);
 
+/* Lends the screen its model, scan_canvas_model_size bytes, which this
+ * clears; NULL takes it back. Without one the screen is empty and ignores what
+ * it is given. */
+size_t      scan_canvas_model_size(void);
+void        scan_canvas_set_model(ScanCanvas* sc, void* model);
+
 /* The selected and the topmost row, to carry them over to the next
- * ScanCanvas. The next scan_canvas_fill_rows limits them to the rows there
+ * model. The next scan_canvas_fill_rows limits them to the rows there
  * are. */
 ScanPosition scan_canvas_get_position(ScanCanvas* sc);
 void         scan_canvas_set_position(ScanCanvas* sc, ScanPosition pos);

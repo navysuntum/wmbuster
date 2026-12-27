@@ -270,10 +270,7 @@ static const char* copy_enc_text(WmbusApp* app, const WmbusMeter* mt, char* buf,
 
 void wmbus_view_detail_enter(void* ctx) {
     WmbusApp* app = ctx;
-    if(!wmbus_detail_view_open(app)) {
-        wmbus_no_memory_show(app);
-        return;
-    }
+    wmbus_detail_view_open(app);
     detail_canvas_set_leave_callback(app->detail_canvas, on_leave, app);
     detail_canvas_set_pin_callback(app->detail_canvas, on_pin, app);
     detail_canvas_set_finder_callback(app->detail_canvas, on_finder, app);
@@ -301,6 +298,7 @@ void wmbus_view_detail_enter(void* ctx) {
         detail_canvas_set_raw(app->detail_canvas, NULL, 0);
         detail_canvas_set_encrypted(app->detail_canvas, false, false, NULL, 0);
         view_dispatcher_switch_to_view(app->view_dispatcher, WmbusViewDetailCanvas);
+        wmbus_rare_view_close(app);
         return;
     }
 
@@ -316,6 +314,7 @@ void wmbus_view_detail_enter(void* ctx) {
     app->on_detail_view = true;
 
     view_dispatcher_switch_to_view(app->view_dispatcher, WmbusViewDetailCanvas);
+    wmbus_rare_view_close(app); /* back from the key entry */
 }
 
 /* Called from every GUI tick while the detail screen is open. Updates the
@@ -349,12 +348,13 @@ void wmbus_view_detail_refresh(WmbusApp* app) {
 }
 
 bool wmbus_view_detail_event(void* ctx, SceneManagerEvent ev) {
-    return wmbus_no_memory_event(ctx, ev);
+    UNUSED(ctx);
+    UNUSED(ev);
+    return false;
 }
 
 void wmbus_view_detail_exit(void* ctx) {
     WmbusApp* app = ctx;
     set_finder(app, false);
     app->on_detail_view = false;
-    wmbus_no_memory_hide(app);
 }

@@ -7,6 +7,20 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.15.1] — 2026-12-27
+
+### Fixed
+- The Flipper restarted almost every time qFlipper or lab.flipper.net connected
+  while Scan or a meter's page was open with 32 meters in the list. Now it
+  rarely does (2 of 80 tries on Scan); if all 32 send very long readings, it
+  still happens in most cases. About 2.2 KB more memory stays free.
+- With such a program connected and a long list, a meter's page opens from Scan
+  instead of the Flipper restarting or the app saying **Not enough memory**.
+
+### Changed
+- Keys take memory only for as many as there are. If there is none left for a
+  newly typed key, the app says **Key not saved**.
+
 ## [1.15.0] — 2026-12-26
 
 ### Added
@@ -601,7 +615,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - SD logging of raw + parsed telegrams for offline analysis.
 - Custom canvas views for the meter list and per-meter detail page.
 
-[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.15.0...HEAD
+[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.15.1...HEAD
+[1.15.1]: https://github.com/navysuntum/wmbuster/compare/v1.15.0...v1.15.1
 [1.15.0]: https://github.com/navysuntum/wmbuster/compare/v1.14.0...v1.15.0
 [1.14.0]: https://github.com/navysuntum/wmbuster/compare/v1.13.0...v1.14.0
 [1.13.0]: https://github.com/navysuntum/wmbuster/compare/v1.12.0...v1.13.0
