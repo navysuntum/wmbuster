@@ -81,7 +81,11 @@ const SubGhzDevice* wmbus_radio_open_external(WmbusModuleSetting module) {
         return NULL;
     }
     FURI_LOG_I(TAG, "external CC1101 detected");
-    subghz_devices_begin(dev);
+    if(!subghz_devices_begin(dev)) {
+        FURI_LOG_E(TAG, "external CC1101 did not start, using internal");
+        wmbus_radio_close_external(dev); /* begin allocates before it fails */
+        return NULL;
+    }
     return dev;
 }
 

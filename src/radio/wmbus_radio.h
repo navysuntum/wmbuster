@@ -19,9 +19,9 @@ bool wmbus_radio_usb_port_open(void);
 
 /* Open the external module, powered and ready for a preset. NULL means use
  * the internal radio: `module` is Internal, the USB port is open, no module
- * answers (Auto and External alike), or the heap is too short for the plugin;
- * then nothing stays loaded. Not from the worker thread: loading needs more
- * stack. */
+ * answers or it does not start (Auto and External alike), or the heap is too
+ * short for the plugin; then nothing stays loaded. Not from the worker thread:
+ * loading needs more stack. */
 const SubGhzDevice* wmbus_radio_open_external(WmbusModuleSetting module);
 
 /* Power the module off and unload the plugin, from any thread. NULL does

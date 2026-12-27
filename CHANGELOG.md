@@ -12,6 +12,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   rows name the error codes of a Diehl HYDRUS 2.0 (`Past  H05 leakage` instead
   of `MFCT 80`) and the Info page shows the meter's model, for encrypted
   telegrams too.
+- An external CC1101 that answers but then does not start: the app goes on with
+  the internal radio and Scan shows `INT`. It showed `EXT` and heard nothing.
 
 ## [1.15.1] — 2026-12-27
 

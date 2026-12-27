@@ -268,7 +268,7 @@ reading appears.
 
 If you have a GPIO-attached CC1101 module wired to the standard Flipper
 pin-out, switch **Scan → Config → Module → External**. If no module is
-detected the app falls back to the internal radio.
+detected, or it does not start, the app falls back to the internal radio.
 
 Scan shows `INT` or `EXT`, whichever radio is receiving.
 
