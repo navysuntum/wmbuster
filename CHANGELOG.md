@@ -7,6 +7,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [1.15.2] — 2026-12-27
+
 ### Fixed
 - A meter behind a radio module that has no driver of its own: the **Status**
   rows name the error codes of a Diehl HYDRUS 2.0 (`Past  H05 leakage` instead
@@ -17,7 +19,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - An external CC1101 that stops answering while it receives: after 3 to 4
   seconds the app goes on with the internal radio and Scan shows `INT`. It kept
   showing `EXT` and heard nothing. On the official firmware, leaving the app or
-  connecting a computer could then crash the Flipper.
+  connecting a computer could then crash the Flipper. The app tries the module
+  again when you open Scan.
 - On the official firmware, an external CC1101 that lost its settings, as after
   the USB cable was unplugged, is set up again. The fix in 1.15.0 worked only on
   Unleashed.
@@ -630,7 +633,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - SD logging of raw + parsed telegrams for offline analysis.
 - Custom canvas views for the meter list and per-meter detail page.
 
-[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.15.1...HEAD
+[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.15.2...HEAD
+[1.15.2]: https://github.com/navysuntum/wmbuster/compare/v1.15.1...v1.15.2
 [1.15.1]: https://github.com/navysuntum/wmbuster/compare/v1.15.0...v1.15.1
 [1.15.0]: https://github.com/navysuntum/wmbuster/compare/v1.14.0...v1.15.0
 [1.14.0]: https://github.com/navysuntum/wmbuster/compare/v1.13.0...v1.14.0
