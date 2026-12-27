@@ -250,6 +250,39 @@ int main(void) {
             "927E00F481007685005B63007C6500002F2F2F", want, "Leak");
     }
 
+    /* The same telegram with fraud dates of wmbusmeters issue #2182: the
+     * month is binary (0B, 0C), not BCD. Month 0 and 13 to 15 are no date. */
+    {
+        static const struct { const char* date; const char* want; } k_fraud[] = {
+            {"232B21", "Fraud  2023-11-21\n"}, {"232C12", "Fraud  2023-12-12\n"},
+            {"242A14", "Fraud  2024-10-14\n"}, {"232912", "Fraud  2023-09-12\n"},
+            {"232012", NULL}, {"232D12", NULL}, {"232F12", NULL},
+        };
+        for(size_t i = 0; i < sizeof(k_fraud) / sizeof(k_fraud[0]); i++) {
+            char hex[200];
+            snprintf(hex, sizeof(hex),
+                     "4E44B4097856341213077A1D0840052F2F0C1362713400046D1432533B0F171A%s"
+                     "00000000A46700956A00A56D006171001F7500967800687B00927E00F48100"
+                     "7685005B63007C6500002F2F2F", k_fraud[i].date);
+            const char* const want[] = {"Tamper  removed\n", "Mn1  265.32 m3\n",
+                                        k_fraud[i].want, NULL};
+            fails += run_engine("hydrodigit fraud month", hex, want,
+                                k_fraud[i].want ? NULL : "Fraud");
+        }
+    }
+    /* The leak date next to it stays BCD: 12 is December, 0C is no month.
+     * Synthetic. */
+    {
+        static const char* const want[] = {"Fraud  2023-11-21\n", "Leak  2023-12-05\n", NULL};
+        fails += run_engine("hydrodigit leak month",
+            "2244B4097856341213077A400000000C1362713400046D1432533B0F82232B21231205",
+            want, NULL);
+        static const char* const fraud[] = {"Fraud  2023-11-21\n", NULL};
+        fails += run_engine("hydrodigit leak month hex",
+            "2244B4097856341213077A400000000C1362713400046D1432533B0F82232B21230C05",
+            fraud, "Leak");
+    }
+
     /* Version 0x17 (HYDRODIGIT-S1 layout), hydrodigit.xmq telegrams. The
      * first sits behind an ELL I (8C, CC, ACC), so it is fed from the inner
      * CI 0x7A. The contents byte 0x03 is battery + backflow here (battery 0

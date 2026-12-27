@@ -8,7 +8,9 @@
  *
  * Versions 0x13 and 0x15 (wmbusmeters `drivers/src/hydrodigit.xmq`):
  *     bit 0 = battery voltage (1 byte, table below)
- *     bit 1 = fraud date      (BCD YY, type bits + MM, DD)
+ *     bit 1 = fraud date      (BCD YY, type bits + month, BCD DD; the month
+ *                              is binary in the low 4 bits: upstream commit
+ *                              0df902b8, issue #2182)
  *     bit 7 = leak date       (BCD YY MM DD)
  *     bit 2 = backflow        (4 LE bytes, litres)
  *     bit 4 = monthly history (12 x 3 LE bytes, /100 = m3)
@@ -60,11 +62,16 @@ static int bcd(uint8_t b) {
     return ((b >> 4) > 9 || (b & 0x0F) > 9) ? -1 : (b >> 4) * 10 + (b & 0x0F);
 }
 
-/* "Label  20YY-MM-DD"; nothing for an unset (00 00 00) or invalid date.
- * The top three bits of the month byte are fraud-type flags. */
+/* BCD month; the top three bits of its byte are fraud-type flags. */
+static int bcd_month(uint8_t mm) {
+    return bcd(mm & 0x1F);
+}
+
+/* "Label  20YY-MM-DD" with BCD year and day; nothing for an unset
+ * (00 00 00) or invalid date. */
 static size_t add_date(char* o, size_t cap, size_t pos, const char* label,
-                       uint8_t yy, uint8_t mm, uint8_t dd) {
-    int y = bcd(yy), m = bcd(mm & 0x1F), d = bcd(dd);
+                       uint8_t yy, int m, uint8_t dd) {
+    int y = bcd(yy), d = bcd(dd);
     if(y >= 0 && m >= 1 && m <= 12 && d >= 1 && d <= 31)
         ADD("%s  20%02d-%02d-%02d\n", label, y, m, d);
     return pos;
@@ -101,12 +108,12 @@ static size_t trailer_classic(const uint8_t* m, size_t mlen,
         i++;
     }
     if((fid & 0x02) && i + 3 <= mlen) {
-        pos = add_date(o, cap, pos, "Fraud", m[i], m[i + 1], m[i + 2]);
+        pos = add_date(o, cap, pos, "Fraud", m[i], m[i + 1] & 0x0F, m[i + 2]);
         pos = add_tamper(o, cap, pos, m[i + 1], "mag", "sensor", "removed");
         i += 3;
     }
     if((fid & 0x80) && i + 3 <= mlen) {
-        pos = add_date(o, cap, pos, "Leak", m[i], m[i + 1], m[i + 2]);
+        pos = add_date(o, cap, pos, "Leak", m[i], bcd_month(m[i + 1]), m[i + 2]);
         i += 3;
     }
     if((fid & 0x04) && i + 4 <= mlen) {
@@ -151,17 +158,17 @@ static size_t trailer_s1(const uint8_t* m, size_t mlen, uint8_t vol_vif,
         i += 4;
     }
     if(fid & 0x04) {
-        pos = add_date(o, cap, pos, "Fraud", m[i + 2], m[i + 1], m[i]);
+        pos = add_date(o, cap, pos, "Fraud", m[i + 2], bcd_month(m[i + 1]), m[i]);
         /* 0x40 = backflow, 0x20 = overflow. */
         pos = add_tamper(o, cap, pos, m[i + 1] & 0x60, NULL, "backflow", "overflow");
         i += 3;
     }
     if(fid & 0x08) {
-        pos = add_date(o, cap, pos, "Leak", m[i + 2], m[i + 1], m[i]);
+        pos = add_date(o, cap, pos, "Leak", m[i + 2], bcd_month(m[i + 1]), m[i]);
         i += 3;
     }
     if(fid & 0x10) {
-        pos = add_date(o, cap, pos, "Burst", m[i + 2], m[i + 1], m[i]);
+        pos = add_date(o, cap, pos, "Burst", m[i + 2], bcd_month(m[i + 1]), m[i]);
         i += 3;
     }
     if(fid & 0x20) i += 6;

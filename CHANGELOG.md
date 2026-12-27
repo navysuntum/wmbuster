@@ -7,6 +7,17 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Added
+- Qundis walk-by telegrams of heat meters that count in 100 Wh show their
+  readings and monthly consumption.
+
+### Fixed
+- Some Qundis heat meters (Q heat 5.5) send walk-by telegrams with another
+  header byte: they show their readings, and encrypted ones ask for the key and
+  open with it. They showed only date, time and error flags.
+- BMeters Hydrodigit (versions 0x13 and 0x15): a fraud date in October,
+  November or December is shown. The row was missing.
+
 ## [1.15.2] — 2026-12-27
 
 ### Fixed

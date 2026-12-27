@@ -510,6 +510,10 @@ static void test_status_behind_adapter(void) {
           drv_is(&t, dme, 0x76, 0x07) && !strcmp(s, "Past=H05 leakage;"), s);
 }
 
+/* wmbusmeters issue #2222: encrypted heat block with byte 3 = 10. ID and key
+ * (k_bad) are made up by its author. */
+#define QHEAT_WB10 "5844934478563412483778077978563412934448040DFF5F350082E4103579277C4CCB0948C0BDB5346347B814478C824124BA5E706772E1A54A1862C8E164BEA87DA7ED5ABC717AA133B1A1978002FD170100046D2309543C"
+
 /* Synthetic Qundis walk-by telegrams (CI 78, ID 12345678), the block
  * encrypted with k_bad. */
 typedef struct {
@@ -595,6 +599,27 @@ static void test_qundis_walkby(void) {
     check("walk-by heat behind a converter",
           tg.dec_ok && strstr(text, "Qundis Q-Heat\n") && strstr(text, "Energy  12345000 Wh\n") &&
               strstr(text, "DateTime  2026-08-11 17:15\n"), text);
+    /* Heat may have 10 in byte 3, which tells nothing about the key. */
+    tg = decode(QHEAT_WB10, k_bad);
+    check("walk-by heat, byte 3 = 10",
+          tg.encrypted && tg.dec_ok && strstr(text, "Qundis Q-Heat\nEnergy  3628000 Wh\n") &&
+              strstr(text, "Date#17  2026-11-30\nEnergy#17  2505000 Wh\n") &&
+              strstr(text, "2026-11  1493 kWh\n2026-10  754 kWh\n2026-09  258 kWh\n"),
+          text);
+    tg = decode(QHEAT_WB10, wrong);
+    check("walk-by heat, byte 3 = 10, wrong key",
+          tg.encrypted && tg.key_found && !tg.dec_ok && locked("mode 5"), text);
+    tg = decode(QHEAT_WB10, NULL);
+    check("walk-by heat, byte 3 = 10, no key", tg.encrypted && locked("mode 5"), text);
+    h.b3 = 0x10;
+    h.body[3] = 0xC1; /* the block says water: strict */
+    h.body[4] = 0x13;
+    tg = decode_walkby(&h, k_bad);
+    check("walk-by water inside, byte 3 = 10", !tg.dec_ok && !strstr(text, "Volume"), text);
+    h.b3 = 0x00;
+    h.body[3] = 0xC0;
+    h.body[4] = 0x06;
+
     h.identity = false;
     tg = decode_walkby(&h, k_bad);
     check("converter without the meter's identity is locked",
@@ -642,6 +667,15 @@ static void test_qundis_walkby(void) {
         if(tg.encrypted || strstr(text, "Volume") || strstr(text, "\n20"))
             check("walk-by: unknown header", false, text);
     }
+    static const uint8_t k_water_medium[] = {0x06, 0x07, 0x15, 0x16};
+    for(size_t i = 0; i < sizeof(k_water_medium); i++) {
+        w = wb_water();
+        w.b3 = 0x10;
+        w.medium = w.iv_medium = k_water_medium[i];
+        tg = decode_walkby(&w, k_bad);
+        check("walk-by water, byte 3 = 10", !tg.encrypted && !strstr(text, "Volume"), text);
+    }
+
     /* Any key but the right one, and none, over many ciphertexts. */
     for(int i = 0; i < 2000; i++) {
         w = wb_water();

@@ -2,8 +2,10 @@
  * wmbusmeters drivers/src/{qwaterv2,qheatv2,qcaloric}.xmq; the logger of the
  * allocator and the 10 l water steps follow wmbusmeters PR #2212.
  *
- *   0  00 82 counter XX 00 XX XX 07 type   header (byte 3 is 00 for water
- *                                          and heat; water also has byte 7 00)
+ *   0  00 82 counter XX 00 XX XX 07 type   header (byte 3 is 00 for water,
+ *                                          00 or 10 for heat, meaning unknown,
+ *                                          issues #1033 and #2222; water also
+ *                                          has byte 7 00)
  *   9  VIF of the three readings
  *  10  date the meter went into error (type G, FFFF = never)
  *  12  total (8 BCD digits)
@@ -15,8 +17,8 @@
  *
  * The monthly values are what the counter gained in the month: in 10 l
  * steps for water (the readings are in litres), else in the unit of the
- * VIF. An allocator restarts from 0 after its set date, so the month after
- * it is sent minus the value at that date.
+ * VIF (for 05, 100 Wh, see issue #1434). An allocator restarts from 0 after
+ * its set date, so the month after it is sent minus the value at that date.
  *
  * Any other layout, VIF or length shows nothing from the block.
  *
@@ -43,6 +45,8 @@
 #define ENC_AT    5
 #define ENC_LEN   48
 #define ENC_PAD   0x2F /* byte 52, in every public telegram */
+
+#define B3_HEAT 0x10 /* byte 3 of some heat blocks, else 00 */
 
 #define MEDIUM_HCA       0x08
 #define MEDIUM_CONVERTER 0x37
@@ -88,16 +92,16 @@ static int month_end(const uint8_t* p) {
 static bool header_known(const uint8_t* b) {
     if(b[0] != 0x00 || b[1] != 0x82 || b[4] != 0x00) return false;
     if(b[8] == QUNDIS_WALKBY_HCA) return b[7] == 0x07 && b[9] == 0x6E;
-    if(b[3] != 0x00) return false;
-    if(b[8] == QUNDIS_WALKBY_WATER) return (b[7] == 0x07 || b[7] == 0x00) && b[9] == 0x13;
-    return b[8] == QUNDIS_WALKBY_HEAT && b[7] == 0x07 &&
+    if(b[8] == QUNDIS_WALKBY_WATER)
+        return b[3] == 0x00 && (b[7] == 0x07 || b[7] == 0x00) && b[9] == 0x13;
+    return b[8] == QUNDIS_WALKBY_HEAT && (b[3] == 0x00 || b[3] == B3_HEAT) && b[7] == 0x07 &&
            (b[9] == 0x05 || b[9] == 0x06 || b[9] == 0x0D || b[9] == 0x0E);
 }
 
 static bool layout_known(const uint8_t* b, uint8_t type) {
-    /* Heat in 100 Wh (05) or MJ (0E): no public telegram shows the unit of
-     * the monthly values. */
-    return header_known(b) && b[8] == type && b[9] != 0x05 && b[9] != 0x0E;
+    /* Heat in MJ (0E): no public telegram shows the unit of the monthly
+     * values. */
+    return header_known(b) && b[8] == type && b[9] != 0x0E;
 }
 
 static Find find(const uint8_t* apdu, size_t len) {
@@ -106,20 +110,33 @@ static Find find(const uint8_t* apdu, size_t len) {
     return f;
 }
 
-static bool encrypted(const uint8_t* b, uint8_t medium) {
-    return b && b[0] == 0x00 && b[1] == 0x82 && b[4] == ENC_MARK &&
-           (b[3] == 0x00 || medium == MEDIUM_HCA);
+/* Warm, plain, hot and cold water. */
+static bool is_water(uint8_t medium) {
+    return medium == 0x06 || medium == 0x07 || medium == 0x15 || medium == 0x16;
+}
+
+/* The block's own type is encrypted. The medium, behind a radio converter
+ * that of the 07 79 record, rules out water; header_known() checks the type
+ * after the decryption. */
+static bool encrypted(const Find* f, uint8_t medium) {
+    const uint8_t* b = f->block;
+    if(!b || b[0] != 0x00 || b[1] != 0x82 || b[4] != ENC_MARK) return false;
+    if(b[3] == 0x00 || medium == MEDIUM_HCA) return true;
+    if(f->identity) medium = f->identity[7];
+    return b[3] == B3_HEAT && !is_water(medium);
 }
 
 bool qundis_walkby_is_encrypted(const WmbusLinkFrame* link) {
-    return link->ci == 0x78 && encrypted(find(link->apdu, link->apdu_len).block, link->medium);
+    if(link->ci != 0x78) return false;
+    Find f = find(link->apdu, link->apdu_len);
+    return encrypted(&f, link->medium);
 }
 
 bool qundis_walkby_decrypt(const WmbusLinkFrame* link, const uint8_t key[16], uint8_t* out,
                            size_t cap) {
     if(link->ci != 0x78 || link->apdu_len > cap) return false;
     Find f = find(link->apdu, link->apdu_len);
-    if(!encrypted(f.block, link->medium)) return false;
+    if(!encrypted(&f, link->medium)) return false;
 
     WmbusCryptoIvCtx ivx = {.m_field = link->M, .access_no = f.block[2]};
     if(f.identity) {
@@ -232,6 +249,8 @@ static size_t logger_rows(const uint8_t* b, char* out, size_t cap, size_t pos) {
             snprintf(value, sizeof(value), "%u.%02u m^3", u / 100, u % 100);
         else if(hca)
             snprintf(value, sizeof(value), "%u u", u);
+        else if(b[9] == 0x05)
+            snprintf(value, sizeof(value), "%u.%u kWh", u / 10, u % 10);
         else if(b[9] == 0x06)
             snprintf(value, sizeof(value), "%u kWh", u);
         else

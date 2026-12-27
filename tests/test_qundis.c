@@ -54,6 +54,18 @@ static const char k_heat_kwh[] =
     "003F3C490900005F318010000083003C0022000B0000000000000000000A002B00510083002F02FD"
     "170000046D16085832";
 
+/* wmbusmeters issue #1033, ID replaced: block byte 3 is 10. */
+static const char k_heat_hdr10[] =
+    "58449344785634123C3778077978563412"
+    "93443C040DFF5F3500825810005E0107C006FFFF00000000FE2600000000FF280000000000800080"
+    "00800000000000000000000000000000000000002F02FD172000046D180EED29";
+
+/* wmbusmeters issue #1434, IDs replaced: VIF 05, 100 Wh. */
+static const char k_heat_100wh[] =
+    "5344934478563412233778077978563412"
+    "934423040DFF5F3500824C0000810007C005FFFF39670900FF2C608707001E3B36630900BE15921B"
+    "F30BC60A8E072200000000000000CA002300BD092F046D2206053C";
+
 /* qcaloric.xmq 90919293. */
 static const char k_hca[] =
     "49449344939291903408780DFF5F350082180000800007B06EFFFF970000009F2C70020000BE2697"
@@ -216,6 +228,25 @@ static void reference_telegrams(void) {
               has(out, "2025-02  131 kWh\n"),
           out);
 
+    /* Its readings are 0, which the walker does not show. */
+    decode_frame(k_heat_hdr10, out, sizeof(out));
+    check("heat, header byte 3 = 10",
+          has(out, "Date#1  2023-06-30\n") && has(out, "Date#17  2023-08-31\n") &&
+              has(out, "2023-08  0 kWh\n") && !has(out, "2022-11"),
+          out);
+
+    /* January to November add up to the difference of the two readings. */
+    decode_frame(k_heat_100wh, out, sizeof(out));
+    check("heat 100 Wh",
+          has(out, "Energy  9673900 Wh\n") && has(out, "Date#1  2023-12-31\n") &&
+              has(out, "Energy#1  7876000 Wh\n") && has(out, "Date#17  2024-11-30\n") &&
+              has(out, "Energy#17  9633600 Wh\n") &&
+              has(out, "2024-11  249.3 kWh\n2024-10  3.5 kWh\n2024-09  20.2 kWh\n"
+                       "2024-08  0.0 kWh\n2024-07  0.0 kWh\n2024-06  0.0 kWh\n"
+                       "2024-05  3.4 kWh\n2024-04  193.4 kWh\n2024-03  275.8 kWh\n"
+                       "2024-02  305.9 kWh\n2024-01  705.8 kWh\n2023-12  556.6 kWh\n"),
+          out);
+
     /* Set date 2020-12-31 at 270: January is sent as -221. */
     decode_frame(k_hca, out, sizeof(out));
     check("hca month after the set date",
@@ -246,9 +277,9 @@ static void unknown_layouts(void) {
     /* Offset into the APDU, new byte. */
     static const struct { const char* name; int at; uint8_t v; } k_bad[] = {
         {"length", 3, 0x34},    {"byte 0", 4, 0x01},       {"magic", 5, 0x38},
-        {"byte 3", 7, 0x18},    {"encrypted", 8, 0x35},    {"byte 7", 11, 0x06},
-        {"type", 12, 0xC2},     {"other type", 12, 0xC0},  {"volume VIF", 13, 0x14},
-        {"total digits", 16, 0xFA},
+        {"byte 3", 7, 0x10},    {"byte 3", 7, 0x18},       {"encrypted", 8, 0x35},
+        {"byte 7", 11, 0x06},   {"type", 12, 0xC2},        {"other type", 12, 0xC0},
+        {"volume VIF", 13, 0x14}, {"total digits", 16, 0xFA},
     };
     for(size_t i = 0; i < sizeof(k_bad) / sizeof(k_bad[0]); i++) {
         memcpy(a, good, sizeof(a));
@@ -257,12 +288,20 @@ static void unknown_layouts(void) {
         check(k_bad[i].name, !has(out, "Volume") && !has_logger(out), out);
     }
 
-    /* Heat units without a public telegram. */
+    /* Heat: byte 3 is 00 or 10, nothing else. */
     Block s = k_block;
     s.type = 0xC0;
-    s.vif = 0x05;
-    decode_block(&s, out, sizeof(out));
-    check("heat 100 Wh", !has(out, "Energy") && !has_logger(out), out);
+    s.vif = 0x06;
+    s.total = 0x00009130;
+    build(&s, a);
+    a[7] = 0x10;
+    decode_apdu(0xC0, 0x78, a, sizeof(a), out, sizeof(out));
+    check("heat byte 3 = 10", has(out, "Energy  9130000 Wh\n"), out);
+    a[7] = 0x18;
+    decode_apdu(0xC0, 0x78, a, sizeof(a), out, sizeof(out));
+    check("heat byte 3", !has(out, "Energy") && !has_logger(out), out);
+
+    /* A heat unit without a public telegram. */
     s.vif = 0x0E;
     decode_block(&s, out, sizeof(out));
     check("heat MJ", !has(out, "Energy") && !has_logger(out), out);

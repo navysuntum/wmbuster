@@ -203,12 +203,15 @@ in one manufacturer block (`0DFF5F`). `qundis/qundis_walkby.c` turns it into
 the rows of a standard telegram and adds the 12 monthly values as `YYYY-MM`
 rows, newest first; `meter.text` holds only the first few, the SD log all of
 them. Water months are in 10 l steps, and an allocator's first month after its
-set date is sent minus the value at that date (wmbusmeters PR #2212). Shown
-only for the layout, VIF and length seen in public telegrams; the history is
-also dropped when it does not add up to the two dated readings. Not read: heat
-in 100 Wh or MJ, and the header's other bytes. The error flags (`ErrFlags`) stay raw:
-wmbusmeters names their bits, but calls the heat meter's table uncertain and
-no public telegram has one set.
+set date is sent minus the value at that date (wmbusmeters PR #2212). Heat
+months are in the unit of the readings, shown in kWh or kJ (100 Wh: issue
+#1434). Shown only for the layout, VIF and length seen in public telegrams; the
+history is also dropped when it does not add up to the two dated readings.
+Header byte 3 may be `10` instead of `00` in heat blocks (issues #1033, #2222;
+meaning unknown), water needs `00`. Not read: heat in MJ, and the header's other
+bytes. The error flags (`ErrFlags`) stay raw: wmbusmeters names their bits, but
+calls the heat meter's table uncertain, and the public telegrams with one set
+do not say what was wrong.
 
 Newer meters encrypt the block (header byte 4 = `35`) although the telegram has
 no TPL header: bytes 5-52 are AES-128-CBC with the meter key and a mode 5 IV
@@ -288,7 +291,8 @@ parser and the registry.
 ### BMeters Hydrodigit
 
 `bmeters/hydrodigit.c` has two trailer layouts, chosen by the version byte.
-0x13 and 0x15 follow wmbusmeters `hydrodigit.xmq` (battery voltage). 0x17
+0x13 and 0x15 follow wmbusmeters `hydrodigit.xmq` (battery voltage; the month of
+the fraud date is binary, the other date digits are BCD). 0x17
 (HYDRODIGIT-S1) follows `hydrodigits1.xmq` of the fork
 jukkapirinen/wmbusmeters (commit 248777e): another contents byte, battery in
 percent, dates as DD MM YY. Upstream still reads 0x17 with the first layout,
