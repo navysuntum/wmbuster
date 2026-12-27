@@ -57,6 +57,8 @@ One run takes about 50 s, and the snapshot and restore 15 s more: reboot, synthe
 
 What the USB side takes, which no build can change: the CLI 6 KB and 4 KB more while a command runs, which must be one block (its thread stack: the CLI rebooted the Flipper with 9.3 KB free and a largest block of 3.9 KB), so every reading here is about 10 KB lower than without USB; an RPC session 14 KB; the screen on top of it 3 KB.
 
+A phone over Bluetooth is not covered by `worst-case`, and is milder: the RPC session with the screen takes the same 13 KB, but the CLI is not there. 32 meters on Scan, port closed (2026-12-27, 1.15.2, unlshd-098): lowest 6.4–6.7 KB with External, whose driver stays loaded, 12.6–12.9 KB with Internal; 4.6–5.2 KB when the phone was connected before the app started.
+
 ### `scripts/ram device`
 
 ```sh

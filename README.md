@@ -277,7 +277,8 @@ port open** (qFlipper, lab.flipper.net, a terminal): its driver and such a
 program do not fit in the memory together. When one connects, the app gives the
 driver back at once and goes on with the internal radio, on Scan and in the
 menu; Scan changes to `INT`. To use the module again, close the program and
-open Scan. A cable that only charges does not matter.
+open Scan. A cable that only charges does not matter, and neither does the
+Flipper app on a phone, connected over Bluetooth: the module stays in use.
 
 **If the module stops answering while it receives** (a loose contact, no 5 V),
 the app goes on with the internal radio after 3 to 4 seconds and Scan changes
@@ -291,8 +292,9 @@ The internal radio is also used if memory is too short for the driver.
 ## Memory limits
 
 The list holds up to 32 meters. The Flipper has little free memory, and an app
-on a computer that is connected to it (qFlipper, lab.flipper.net) takes a large
-part of it. With a long list and such an app connected:
+that is connected to it takes a large part of it: qFlipper or lab.flipper.net on
+a computer, less so the Flipper app on a phone. With a long list and such an app
+connected:
 
 - **Not enough memory** on screen means that Scan, Config, Keys, typing a key,
   About, Export CSV or Clear meters did not fit. The app goes back and keeps
@@ -325,6 +327,14 @@ the free memory is split into pieces too small for the program, and the Flipper
 restarts (2 of 80 tries on Scan). If all 32 meters send very long readings, it
 restarts in most cases. With up to 22 meters it did not happen in any test. To
 be safe with a full list, leave wM-Buster before you connect.
+
+The Flipper app on a phone, connected over Bluetooth, leaves more room. With 32
+meters, an external CC1101 and the remote control open on the phone, at least
+6 KB stayed free on Scan, in the main menu and during Export CSV. If the phone
+was connected before you start wM-Buster, the list is shorter (27 to 29 of 32
+meters in the tests); the others stay in `meters.csv`. The Flipper did not
+restart in any of 13 tests, all on the Unleashed firmware. In a test with a
+short list, telegrams came in as often with the phone connected as without it.
 
 ## Documentation
 
