@@ -663,6 +663,7 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
             .version = link.version,
             .medium = link.medium,
             .ci = link.ci,
+            .drv = tg.drv,
         };
     }
 
@@ -679,6 +680,7 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
     mt->version = link.version;
     mt->medium  = link.medium;
     mt->inner_medium = tg.has_inner ? tg.inner.medium : 0;
+    mt->drv = tg.drv;
     mt->encrypted = (kind == MeterKindEncrypted);
     mt->have_key = tg.key_found;
     mt->decrypted_ok = tg.dec_ok;

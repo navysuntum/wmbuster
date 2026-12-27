@@ -254,6 +254,7 @@ TELEGRAM_SRC = test_telegram.c \
                ../src/app/telegram.c \
                ../src/app/text_rows.c \
                ../src/app/value_short.c \
+               ../src/ui/status_rows.c \
                ../src/drivers/engine/driver.c \
                ../src/drivers/engine/oms_split.c \
                ../src/drivers/engine/registry.c \

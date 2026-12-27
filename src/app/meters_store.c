@@ -181,6 +181,7 @@ bool wmbus_meter_parse(const char* line, size_t len, unsigned version, WmbusMete
     out->version = (uint8_t)hv;
     if(!field(&p, end, f, sizeof(f), false) || !parse_hex(f, 2, &hv)) return false;
     out->medium = (uint8_t)hv;
+    out->drv = (WmbusDriverAddr){out->manuf, out->version, out->medium};
     if(!field(&p, end, f, sizeof(f), false) || !parse_dec(f, -128, 127, &dv)) return false;
     out->rssi = (int8_t)dv;
     if(!field(&p, end, f, sizeof(f), false) || !parse_dec(f, 0, 2147483647L, &dv)) return false;

@@ -70,6 +70,8 @@ static void test_round_trip(void) {
     check("same ver / med / rssi / count / ci",
           b.m.version == 0x1A && b.m.medium == 0x07 && b.m.rssi == -73 &&
           b.m.telegram_count == 42 && b.m.ci == 0x7A);
+    check("driver address is the sender's", b.m.drv.manuf == a.m.manuf &&
+          b.m.drv.version == a.m.version && b.m.drv.medium == a.m.medium);
     check("same flags", b.m.encrypted && b.m.decrypted_ok && b.m.have_key);
     check("same interval / last_rtc", b.m.interval_s[MeterKindEncrypted] == 240 && b.m.last_rtc == 1766236800u);
     check("same apdu", b.m.apdu_len == 5 && memcmp(meter_apdu(&b.m), "\x2F\x2F\x04\x13\x00", 5) == 0);

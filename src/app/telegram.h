@@ -6,6 +6,7 @@
  * the app (tests/test_telegram.c).
  */
 
+#include "../drivers/engine/driver.h"
 #include "../protocol/wmbus_compact.h"
 #include "../protocol/wmbus_link.h"
 
@@ -25,6 +26,9 @@ typedef struct {
     bool           dec_ok;    /* encrypted, and every layer was opened       */
     bool           has_inner; /* a long TPL header names the meter:          */
     WmbusTplAddr   inner;
+    /* Whose driver speaks for the telegram, locked ones too: the sender's,
+     * or that of `inner` when only the latter has one. */
+    WmbusDriverAddr drv;
 } WmbusTelegram;
 
 /* Decode `link` into `text`: a title line, then "Label  Value" rows, or the

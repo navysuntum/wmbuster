@@ -99,6 +99,14 @@ void wmbus_telegram_decode(WmbusLinkFrame* link, WmbusKeyLookup lookup, void* lo
     /* Read now: the ELL payload `link` points into is overwritten when a
      * compact frame is expanded. */
     out->has_inner = wmbus_link_tpl_addr(link, &out->inner);
+    /* No driver for the sender: take the one of the meter it sends for.
+     * Before anything returns, as a locked telegram has a status byte too. */
+    const WmbusTplAddr* a = &out->inner;
+    bool by_inner = out->has_inner &&
+                    !wmbus_engine_model_name(link->M, link->version, link->medium) &&
+                    wmbus_engine_model_name(a->M, a->version, a->medium);
+    out->drv = by_inner ? (WmbusDriverAddr){a->M, a->version, a->medium} :
+                          (WmbusDriverAddr){link->M, link->version, link->medium};
 
     const uint8_t* plain = link->apdu;
     size_t plain_len = link->apdu_len;
@@ -187,22 +195,14 @@ void wmbus_telegram_decode(WmbusLinkFrame* link, WmbusKeyLookup lookup, void* lo
         wmbus_compact_learn(compact, link->M, link->medium, rec, rec_len);
     }
 
-    /* No driver for the sender: take the one of the meter it sends for. */
-    const WmbusTplAddr* a = &out->inner;
-    bool by_inner = out->has_inner &&
-                    !wmbus_engine_model_name(link->M, link->version, link->medium) &&
-                    wmbus_engine_model_name(a->M, a->version, a->medium);
-
     if(tpl_dec) {
         /* A decrypted payload is OMS-standard by definition; manufacturer
          * drivers only apply to telegrams without TPL encryption. */
         size_t pos = (size_t)snprintf(text, cap, "Decrypted OK\n");
         if(pos < cap) pos += wmbus_app_render(rec, rec_len, text + pos, cap - pos);
         if(pos < cap)
-            wmbus_engine_notes(by_inner ? a->M : link->M,
-                               by_inner ? a->version : link->version,
-                               by_inner ? a->medium : link->medium, rec, rec_len, text + pos,
-                               cap - pos);
+            wmbus_engine_notes(out->drv.manuf, out->drv.version, out->drv.medium, rec, rec_len,
+                               text + pos, cap - pos);
         add_meter_row(link, out, false, text, cap);
         return;
     }

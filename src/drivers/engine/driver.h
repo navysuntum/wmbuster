@@ -40,6 +40,14 @@ typedef struct {
     uint8_t medium;     /* link-header byte 6 (or 0xFF wildcard)  */
 } WmbusMVT;
 
+/* The address a driver is looked up by. Not always that of the sender: see
+ * WmbusTelegram.drv (app/telegram.h). */
+typedef struct {
+    uint16_t manuf;
+    uint8_t  version;
+    uint8_t  medium;
+} WmbusDriverAddr;
+
 /* Decode a plain-text APDU into a multi-line, human-readable
  * report. The first line is treated as the meter title (used as
  * the detail-view subtitle and the meter-list short summary).

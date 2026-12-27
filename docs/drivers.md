@@ -92,7 +92,11 @@ radio module or adapter sends for it. `src/app/telegram.c` handles it:
 - A `Meter` row gives the inner manufacturer and ID when they differ.
 - The driver is the one of the link header's (M,V,T); if there is none, the
   one of the inner (M,V,T), which then also fills `WmbusDecodeCtx`. So a
-  driver needs no row for the radio modules that may carry it.
+  driver needs no row for the radio modules that may carry it. The choice is
+  made once per telegram, locked ones included (`WmbusTelegram.drv`), and the
+  `Status` rows and the model on the Info page go by it too; `V=` `T=` there
+  stay the sender's. It is not saved to `meters.csv`: after a restart the model
+  is back with the first telegram that the meter's row shows.
 - A key is looked up under the link header first, then under the inner one.
 - The type shown for a radio module (0x37) is that of the inner meter.
 

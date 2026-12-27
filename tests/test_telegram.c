@@ -7,6 +7,7 @@
 #include "../src/drivers/engine/driver.h"
 #include "../src/protocol/wmbus_aes.h"
 #include "../src/protocol/wmbus_crc.h"
+#include "../src/ui/status_rows.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -418,6 +419,97 @@ static void test_hydrus_status(void) {
           lf.has_tpl_status && l && !strcmp(l, "Status") && !strcmp(v, "A05 leakage"), v);
 }
 
+/* The status rows of the telegram decoded last, "Label=Value;" each. */
+static const char* shown_status(const WmbusTelegram* t) {
+    static char s[WMBUS_TPL_STATUS_PARTS * 34 + 1];
+    DetailRow rows[WMBUS_TPL_STATUS_PARTS];
+    size_t n = status_rows(&t->drv, lf.tpl_status, rows), at = 0;
+    s[0] = 0;
+    for(size_t i = 0; i < n; i++)
+        at += (size_t)snprintf(s + at, sizeof(s) - at, "%s=%s;", rows[i].label, rows[i].value);
+    return s;
+}
+
+static bool drv_is(const WmbusTelegram* t, uint16_t m, uint8_t v, uint8_t med) {
+    return t->drv.manuf == m && t->drv.version == v && t->drv.medium == med;
+}
+
+static const char* model_of(const WmbusTelegram* t) {
+    const char* m = wmbus_engine_model_name(t->drv.manuf, t->drv.version, t->drv.medium);
+    return m ? m : "";
+}
+
+/* Synthetic: a HYDRUS 2.0 (DME,76,07, ID 12345678) in the long TPL header,
+ * sent by a radio module with the link address `LINK`. The status rows and
+ * the model go by the same driver as the text. */
+#define BEHIND(LINK, STS, CW, REC) "1D44" LINK "72" "78563412A5117607" "01" STS CW REC
+#define KAM_ADAPTER "2D2C999999990137" /* no driver */
+#define FM_RADIO4   "6850111111115237" /* a driver of its own */
+#define OPEN_REC    "04FD1700000800"
+#define LOCKED_REC  "00112233445566778899AABBCCDDEEFF"
+
+static void test_status_behind_adapter(void) {
+    const uint16_t kam = 0x2C2D, tch = 0x5068, dme = 0x11A5;
+    const char* s;
+
+    WmbusTelegram t = decode(BEHIND(KAM_ADAPTER, "80", "0000", OPEN_REC), NULL);
+    s = shown_status(&t);
+    check("adapter: text by the driver of the meter",
+          lf.M == kam && strstr(text, "PastError  H05 leakage\n"), text);
+    check("adapter: status named by the driver of the meter", !strcmp(s, "Past=H05 leakage;"), s);
+    check("adapter: model of the meter", !strcmp(model_of(&t), "Diehl Hydrus water"), model_of(&t));
+    check("adapter: V= T= stay the sender's", lf.version == 0x01 && lf.medium == 0x37, NULL);
+
+    t = decode(BEHIND(KAM_ADAPTER, "97", "0000", OPEN_REC), NULL);
+    s = shown_status(&t);
+    check("adapter: named code beside the standard bits",
+          !strcmp(s, "Status=ALARM;Status=POWER LOW;Status=TEMP ERR;Status=A05 leakage;"), s);
+
+    t = decode(BEHIND(KAM_ADAPTER, "00", "0000", OPEN_REC), NULL);
+    s = shown_status(&t);
+    check("adapter: status 0", !strcmp(s, "Status=OK;") && drv_is(&t, dme, 0x76, 0x07), s);
+
+    /* Locked, mode 5: the status byte is in clear. */
+    for(int bad = 0; bad < 2; bad++) {
+        t = decode("26" "44" KAM_ADAPTER "72" "78563412A5117607" "0180" "1005" LOCKED_REC,
+                   bad ? k_bad : NULL);
+        s = shown_status(&t);
+        check(bad ? "adapter, wrong key: status and model of the meter" :
+                    "adapter, no key: status and model of the meter",
+              t.encrypted && !t.dec_ok && locked("mode 5") && !strcmp(s, "Past=H05 leakage;") &&
+                  !strcmp(model_of(&t), "Diehl Hydrus water"), s);
+    }
+
+    /* Opened: the records are OPEN_REC, encrypted with k_bad. */
+    t = decode("2644" KAM_ADAPTER "72" "78563412A5117607" "0180" "1005"
+               "5A4F616F88AF347996A378E41D49A55E", k_bad);
+    s = shown_status(&t);
+    check("adapter, decrypted: notes, status and model of the meter",
+          t.dec_ok && strstr(text, "PastError  H05 leakage\n") && !strcmp(s, "Past=H05 leakage;") &&
+              !strcmp(model_of(&t), "Diehl Hydrus water"), text);
+
+    /* A sender with a driver keeps it, in clear and locked. */
+    t = decode(BEHIND(FM_RADIO4, "80", "0000", OPEN_REC), NULL);
+    s = shown_status(&t);
+    check("sender with a driver: its status and model",
+          drv_is(&t, tch, 0x52, 0x37) && !strcmp(s, "Status=MFCT 80;") &&
+              !strcmp(model_of(&t), "Techem FM radio 4 water"), s);
+    t = decode("26" "44" FM_RADIO4 "72" "78563412A5117607" "0180" "1005" LOCKED_REC, NULL);
+    s = shown_status(&t);
+    check("sender with a driver, locked: its status and model",
+          t.encrypted && drv_is(&t, tch, 0x52, 0x37) && !strcmp(s, "Status=MFCT 80;"), s);
+
+    /* No driver on either side: the sender's address; short header: no other. */
+    t = decode("1D44" KAM_ADAPTER "72" "785634122D2C0137" "0180" "0000" OPEN_REC, NULL);
+    s = shown_status(&t);
+    check("no driver at all: the sender's address",
+          drv_is(&t, kam, 0x01, 0x37) && !model_of(&t)[0] && !strcmp(s, "Status=MFCT 80;"), s);
+    t = decode("0F44" HYDRUS_LINK "76077A0180000002FD170000", NULL);
+    s = shown_status(&t);
+    check("no adapter: the meter's own driver",
+          drv_is(&t, dme, 0x76, 0x07) && !strcmp(s, "Past=H05 leakage;"), s);
+}
+
 /* Synthetic Qundis walk-by telegrams (CI 78, ID 12345678), the block
  * encrypted with k_bad. */
 typedef struct {
@@ -603,6 +695,7 @@ int main(void) {
     test_sanxing();
     test_hydrus();
     test_hydrus_status();
+    test_status_behind_adapter();
     test_qundis_walkby();
     test_rows();
     if(failures) printf("%d failure(s)\n", failures);

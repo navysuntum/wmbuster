@@ -23,6 +23,8 @@
 #include <stddef.h>
 #include <stdbool.h>
 
+#include "detail_row.h"
+
 typedef struct DetailCanvas DetailCanvas;
 
 DetailCanvas* detail_canvas_alloc(void);
@@ -95,17 +97,12 @@ void detail_canvas_set_timing(DetailCanvas* dc, uint32_t interval_s, uint32_t si
  * page, scroll position or raw toggle, so it can be pushed live. */
 void detail_canvas_set_rssi_history(DetailCanvas* dc, const int8_t* rssi, size_t n);
 
-/* Label/value rows for the Data page. The caller filters out empty and
- * uninformative entries (see keep_row in view_detail.c). Resets the view
- * to the Info page in fields mode. */
-typedef struct {
-    char label[12];
-    char value[20];
-} DetailRow;
-
 /* The Data page: 15 decoded rows and the five TPL status flags. */
 #define DETAIL_MAX_ROWS 20
 
+/* Label/value rows for the Data page. The caller filters out empty and
+ * uninformative entries (see keep_row in view_detail.c). Resets the view
+ * to the Info page in fields mode. */
 void detail_canvas_set_rows(DetailCanvas* dc, const DetailRow* rows, size_t n);
 
 /* Replace the Data page rows and the APDU of the meter already shown, for
