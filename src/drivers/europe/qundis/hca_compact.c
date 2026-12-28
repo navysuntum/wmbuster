@@ -1,4 +1,5 @@
-/* Heat cost allocators from Qundis, ista and Brunata: generic OMS walker.
+/* Heat cost allocators from Qundis, ista and Brunata, and the other ista
+ * meters: generic OMS walker.
  *
  * None of these has a fixed byte layout upstream. Checked against
  * wmbusmeters (commit 205b79b):
@@ -9,6 +10,7 @@
  *                             read by qundis_walkby.c.
  *   drivers/src/istaheat.xmq  IST,a9,04 / IST,a9,0c: an OMS heat meter, not an
  *                             HCA. Upstream has no ista HCA driver.
+ *   drivers/src/istawater.xmq IST,31,07 / IST,33,07: an OMS water meter.
  *   Brunata: upstream has brunatawm.xmq (DWZ water) and metronahca.xmq only;
  *            no BRA heat cost allocator driver.
  * Otherwise every driver here runs the walker.
@@ -33,7 +35,7 @@ static const WmbusMVT k_mvt_qds[] = {
 const WmbusDriver wmbus_drv_qundis_hca = {
     .title = "Qundis HCA",
     .mvt = k_mvt_qds,
-    .decode_ex = decode_qds,
+    .fn = &(const WmbusDriverFns){.decode_ex = decode_qds},
 };
 
 /* ---- ista doprimo HCA (no upstream driver) ---- */
@@ -44,7 +46,6 @@ static const WmbusMVT k_mvt_ist[] = {
 const WmbusDriver wmbus_drv_ista_hca = {
     .title = "ista doprimo HCA",
     .mvt = k_mvt_ist,
-    .decode = NULL,
 };
 
 /* ---- ista heat meter (istaheat.xmq) ---- */
@@ -56,7 +57,19 @@ static const WmbusMVT k_mvt_ist_heat[] = {
 const WmbusDriver wmbus_drv_ista_heat = {
     .title = "ista heat meter",
     .mvt = k_mvt_ist_heat,
-    .decode = NULL,
+};
+
+/* ---- ista radio net 3 water meter in OMS mode (istawater.xmq): C1, mode 7;
+ * storage 2 is the end of last month ---- */
+static const WmbusMVT k_mvt_ist_water[] = {
+    {"IST", 0x29, 0x07}, /* no upstream row: wmbusmeters issue #992 */
+    {"IST", 0x31, 0x07},
+    {"IST", 0x33, 0x07},
+    { {0}, 0, 0 }
+};
+const WmbusDriver wmbus_drv_ista_water = {
+    .title = "ista water",
+    .mvt = k_mvt_ist_water,
 };
 
 /* ---- Brunata Futura+ (no upstream driver) ---- */
@@ -67,5 +80,4 @@ static const WmbusMVT k_mvt_bra[] = {
 const WmbusDriver wmbus_drv_brunata_hca = {
     .title = "Brunata Futura+ HCA",
     .mvt = k_mvt_bra,
-    .decode = NULL,
 };

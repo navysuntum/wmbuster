@@ -28,7 +28,7 @@ static size_t decode_mk3(uint16_t m, uint8_t v, uint8_t med,
 const WmbusDriver wmbus_drv_techem_mkradio3 = {
     .title = "Techem MK-Radio3 water",
     .mvt = k_mvt_mk3,
-    .decode = decode_mk3,
+    .fn = &(const WmbusDriverFns){.decode = decode_mk3},
 };
 
 /* MK-Radio 4 — versions 0x95/0x70 + mediums 0x62/0x72
@@ -50,7 +50,7 @@ static size_t decode_mk4(uint16_t m, uint8_t v, uint8_t med,
 const WmbusDriver wmbus_drv_techem_mkradio4 = {
     .title = "Techem MK-Radio4 water",
     .mvt = k_mvt_mk4,
-    .decode = decode_mk4,
+    .fn = &(const WmbusDriverFns){.decode = decode_mk4},
 };
 
 /* MK-Radio 4a — mkradio4a.xmq (mvt = HYD,fe,06). Unlike 3/4 it is OMS
@@ -65,5 +65,4 @@ static const WmbusMVT k_mvt_mk4a[] = {
 const WmbusDriver wmbus_drv_techem_mkradio4a = {
     .title = "Techem MK-Radio4a water",
     .mvt = k_mvt_mk4a,
-    .decode = NULL,
 };

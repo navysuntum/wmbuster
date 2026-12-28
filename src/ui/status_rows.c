@@ -8,7 +8,8 @@ size_t status_rows(const WmbusDriverAddr* drv, uint8_t status, DetailRow* rows) 
     for(size_t i = 0; i < count; i++) {
         DetailRow* r = &rows[i];
         const char* label = NULL;
-        if(parts[i] & 0xE0)
+        /* Bit 4 alone may be a code too; beside bits 7..5 it is part of theirs. */
+        if((parts[i] & 0xE0) || (parts[i] == 0x10 && !(status & 0xE0)))
             label = wmbus_engine_status(drv->manuf, drv->version, drv->medium, status, r->value,
                                         sizeof(r->value));
         snprintf(r->label, sizeof(r->label), "%s", label ? label : "Status");

@@ -351,6 +351,5 @@ static const WmbusMVT k_mvt_izar[] = {
 const WmbusDriver wmbus_drv_diehl_izar = {
     .title = "Diehl IZAR water",
     .mvt = k_mvt_izar,
-    .decode = NULL,
-    .decode_ex = decode_izar_ex,
+    .fn = &(const WmbusDriverFns){.decode_ex = decode_izar_ex},
 };

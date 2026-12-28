@@ -85,5 +85,6 @@ static const WmbusMVT k_mvt[] = {
 };
 const WmbusDriver wmbus_drv_bfw_radio = {
     .title = "BFW 240-Radio HCA",
-    .mvt = k_mvt, .decode = decode_bfw,
+    .mvt = k_mvt,
+    .fn = &(const WmbusDriverFns){.decode = decode_bfw},
 };

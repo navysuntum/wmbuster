@@ -40,5 +40,5 @@ static size_t decode(const WmbusDecodeCtx* ctx, char* o, size_t cap) {
 const WmbusDriver wmbus_drv_techem_fmradio4 = {
     .title = "Techem FM radio 4 water",
     .mvt = k_mvt,
-    .decode_ex = decode,
+    .fn = &(const WmbusDriverFns){.decode_ex = decode},
 };

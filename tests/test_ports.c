@@ -76,10 +76,10 @@ static int run(const char* name, const WmbusDriver* drv,
     WmbusDecodeCtx ctx;
     wmbus_engine_ctx_init(&ctx, &link, link.ci, link.apdu, link.apdu_len);
     char out[1024] = {0};
-    size_t n = drv->decode_ex
-        ? drv->decode_ex(&ctx, out, sizeof(out))
-        : drv->decode(link.M, link.version, link.medium,
-                      ctx.apdu, ctx.apdu_len, out, sizeof(out));
+    size_t n = drv->fn->decode_ex
+        ? drv->fn->decode_ex(&ctx, out, sizeof(out))
+        : drv->fn->decode(link.M, link.version, link.medium,
+                          ctx.apdu, ctx.apdu_len, out, sizeof(out));
     out[n < sizeof(out) ? n : sizeof(out) - 1] = 0;
 
     printf("--- %s ---\n%s\n", name, out);

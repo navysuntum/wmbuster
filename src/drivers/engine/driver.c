@@ -59,7 +59,7 @@ static const WmbusMVT k_unknown_mvt[] = { { {0}, 0, 0 } };
 static const WmbusDriver k_unknown_driver = {
     .title = "OMS payload",
     .mvt = k_unknown_mvt,
-    .decode = decode_unknown_oms,
+    .fn = &(const WmbusDriverFns){.decode = decode_unknown_oms},
 };
 
 const WmbusDriver* wmbus_engine_find(
@@ -145,16 +145,17 @@ size_t wmbus_engine_decode_ctx(const WmbusDecodeCtx* ctx,
     /* The sentinel and decoder-less drivers both end in the OMS walker,
      * which turns a manufacturer-private payload into nonsense records
      * (e.g. a Techem CI=A2 frame read as a 6-byte "VolFlow"). */
-    bool walker_only = (d == &k_unknown_driver) || (!d->decode && !d->decode_ex);
+    const WmbusDriverFns* fn = d->fn;
+    bool walker_only = (d == &k_unknown_driver) || !fn || (!fn->decode && !fn->decode_ex);
     if(walker_only && ctx->ci != 0 && !wmbus_ci_is_oms(ctx->ci)) {
         return wmbus_engine_render_proprietary(ctx, out, cap);
     }
-    if(d->decode_ex) {
-        return d->decode_ex(ctx, out, cap);
+    if(fn && fn->decode_ex) {
+        return fn->decode_ex(ctx, out, cap);
     }
-    if(d->decode) {
-        return d->decode(ctx->manuf, ctx->version, ctx->medium,
-                         ctx->apdu, ctx->apdu_len, out, cap);
+    if(fn && fn->decode) {
+        return fn->decode(ctx->manuf, ctx->version, ctx->medium,
+                          ctx->apdu, ctx->apdu_len, out, cap);
     }
     /* No custom decode → render with title + OMS walker. */
     size_t pos = wmbus_engine_render_oms(d->title, ctx->apdu, ctx->apdu_len, out, cap);
@@ -166,15 +167,15 @@ size_t wmbus_engine_decode_ctx(const WmbusDecodeCtx* ctx,
 
 size_t wmbus_engine_notes(uint16_t manuf, uint8_t version, uint8_t medium,
                           const uint8_t* rec, size_t len, char* out, size_t cap) {
-    const WmbusDriver* d = wmbus_engine_find(manuf, version, medium);
-    return d->notes && cap ? d->notes(version, medium, rec, len, out, cap) : 0;
+    const WmbusDriverFns* fn = wmbus_engine_find(manuf, version, medium)->fn;
+    return fn && fn->notes && cap ? fn->notes(version, medium, rec, len, out, cap) : 0;
 }
 
 const char* wmbus_engine_status(uint16_t manuf, uint8_t version, uint8_t medium,
                                 uint8_t status, char* out, size_t cap) {
-    if(!(status & 0xE0) || !cap) return NULL;
-    const WmbusDriver* d = wmbus_engine_find(manuf, version, medium);
-    return d->status ? d->status(version, medium, status, out, cap) : NULL;
+    if(!(status & 0xF0) || !cap) return NULL;
+    const WmbusDriverFns* fn = wmbus_engine_find(manuf, version, medium)->fn;
+    return fn && fn->status ? fn->status(version, medium, status, out, cap) : NULL;
 }
 
 const char* wmbus_engine_model_name(

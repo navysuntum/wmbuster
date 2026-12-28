@@ -99,5 +99,6 @@ static const WmbusMVT k_mvt[] = {
 };
 const WmbusDriver wmbus_drv_engelmann_hydroclima = {
     .title = "BMeters Hydroclima",
-    .mvt = k_mvt, .decode_ex = decode_hydroclima,
+    .mvt = k_mvt,
+    .fn = &(const WmbusDriverFns){.decode_ex = decode_hydroclima},
 };

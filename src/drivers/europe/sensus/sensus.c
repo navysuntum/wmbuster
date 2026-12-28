@@ -12,7 +12,7 @@ static const WmbusMVT k_mvt_iperl[] = {
 };
 const WmbusDriver wmbus_drv_sensus_iperl = {
     .title = "Sensus iPERL water",
-    .mvt = k_mvt_iperl, .decode = NULL,
+    .mvt = k_mvt_iperl,
 };
 
 static const WmbusMVT k_mvt_pollucom[] = {
@@ -22,7 +22,7 @@ static const WmbusMVT k_mvt_pollucom[] = {
 };
 const WmbusDriver wmbus_drv_sensus_pollucom = {
     .title = "Sensus PolluCom F heat",
-    .mvt = k_mvt_pollucom, .decode = NULL,
+    .mvt = k_mvt_pollucom,
 };
 
 /* Spanner-Pollux water (legacy Sensus) */
@@ -32,5 +32,5 @@ static const WmbusMVT k_mvt_spx[] = {
 };
 const WmbusDriver wmbus_drv_sensus_spx = {
     .title = "Sensus/Spanner water",
-    .mvt = k_mvt_spx, .decode = NULL,
+    .mvt = k_mvt_spx,
 };

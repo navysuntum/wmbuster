@@ -102,66 +102,66 @@ typedef struct {
     uint8_t  mask;       /* mask applied to VIF (without ext bit 0x80) */
     uint8_t  match;      /* expected value after mask */
     int8_t   exp_base;   /* 10^x = exp_base + (vif & ~mask) */
+    uint8_t  kind;       /* VifKindHint; here it fills the padding: 12 bytes, not 16 */
     const char* quantity;
     const char* unit;
-    VifKindHint kind;
 } VifEntry;
 
 /* Primary VIFs (no extension marker). EN 13757-3 §6.4.4 + Annex C. */
 static const VifEntry k_vif[] = {
     /* Energy: 0000_0xxx → 10^(x-3) Wh */
-    {0x78, 0x00, -3, "Energy",      "Wh",     VifKindAuto},
+    {0x78, 0x00, -3, VifKindAuto, "Energy",      "Wh"},
     /* Energy: 0000_1xxx → 10^(x-3) kJ */
-    {0x78, 0x08, -3, "Energy",      "kJ",     VifKindAuto},
+    {0x78, 0x08, -3, VifKindAuto, "Energy",      "kJ"},
     /* Volume: 0001_0xxx → 10^(x-6) m^3 */
-    {0x78, 0x10, -6, "Volume",      "m^3",    VifKindAuto},
+    {0x78, 0x10, -6, VifKindAuto, "Volume",      "m^3"},
     /* Mass:   0001_1xxx → 10^(x-3) kg */
-    {0x78, 0x18, -3, "Mass",        "kg",     VifKindAuto},
+    {0x78, 0x18, -3, VifKindAuto, "Mass",        "kg"},
     /* Power:  0010_1xxx → 10^(x-3) W */
-    {0x78, 0x28, -3, "Power",       "W",      VifKindAuto},
+    {0x78, 0x28, -3, VifKindAuto, "Power",       "W"},
     /* Power:  0011_0xxx → 10^(x-3) kJ/h */
-    {0x78, 0x30, -3, "Power",       "kJ/h",   VifKindAuto},
+    {0x78, 0x30, -3, VifKindAuto, "Power",       "kJ/h"},
     /* Volume flow */
-    {0x78, 0x38, -6, "VolFlow",  "m^3/h",  VifKindAuto},
-    {0x78, 0x40, -7, "VolFlow",  "m^3/min",VifKindAuto},
-    {0x78, 0x48, -9, "VolFlow",  "m^3/s",  VifKindAuto},
-    {0x78, 0x50, -3, "MassFlow", "kg/h",   VifKindAuto},
+    {0x78, 0x38, -6, VifKindAuto, "VolFlow",  "m^3/h"},
+    {0x78, 0x40, -7, VifKindAuto, "VolFlow",  "m^3/min"},
+    {0x78, 0x48, -9, VifKindAuto, "VolFlow",  "m^3/s"},
+    {0x78, 0x50, -3, VifKindAuto, "MassFlow", "kg/h"},
     /* Temperatures (4-wide runs each) */
-    {0x7C, 0x58, -3, "FlowTemp", "C",      VifKindAuto},
-    {0x7C, 0x5C, -3, "RetTemp",  "C",      VifKindAuto},
-    {0x7C, 0x60, -3, "TempDiff", "K",      VifKindAuto},
-    {0x7C, 0x64, -3, "ExtTemp",  "C",      VifKindAuto},
+    {0x7C, 0x58, -3, VifKindAuto, "FlowTemp", "C"},
+    {0x7C, 0x5C, -3, VifKindAuto, "RetTemp",  "C"},
+    {0x7C, 0x60, -3, VifKindAuto, "TempDiff", "K"},
+    {0x7C, 0x64, -3, VifKindAuto, "ExtTemp",  "C"},
     /* Pressure 1 mbar .. 1000 bar */
-    {0x7C, 0x68, -3, "Pressure",    "bar",    VifKindAuto},
+    {0x7C, 0x68, -3, VifKindAuto, "Pressure",    "bar"},
     /* Lifetime / averaging counters (units encoded in sub-bits, but
      * the user-visible value is "raw integer ticks" for our purposes). */
     /* Time: the low two bits pick the unit (s, min, h, d), not an
      * exponent. Actuality duration 0x74.. is what gateways append. */
-    {0x7F, 0x20, 0, "OnTime",     "s",      VifKindAuto},
-    {0x7F, 0x21, 0, "OnTime",     "min",    VifKindAuto},
-    {0x7F, 0x22, 0, "OnTime",     "h",      VifKindAuto},
-    {0x7F, 0x23, 0, "OnTime",     "d",      VifKindAuto},
-    {0x7F, 0x24, 0, "Operating",  "s",      VifKindAuto},
-    {0x7F, 0x25, 0, "Operating",  "min",    VifKindAuto},
-    {0x7F, 0x26, 0, "Operating",  "h",      VifKindAuto},
-    {0x7F, 0x27, 0, "Operating",  "d",      VifKindAuto},
-    {0x7F, 0x70, 0, "Averaging",  "s",      VifKindAuto},
-    {0x7F, 0x71, 0, "Averaging",  "min",    VifKindAuto},
-    {0x7F, 0x72, 0, "Averaging",  "h",      VifKindAuto},
-    {0x7F, 0x73, 0, "Averaging",  "d",      VifKindAuto},
-    {0x7F, 0x74, 0, "Actuality",  "s",      VifKindAuto},
-    {0x7F, 0x75, 0, "Actuality",  "min",    VifKindAuto},
-    {0x7F, 0x76, 0, "Actuality",  "h",      VifKindAuto},
-    {0x7F, 0x77, 0, "Actuality",  "d",      VifKindAuto},
+    {0x7F, 0x20, 0, VifKindAuto, "OnTime",     "s"},
+    {0x7F, 0x21, 0, VifKindAuto, "OnTime",     "min"},
+    {0x7F, 0x22, 0, VifKindAuto, "OnTime",     "h"},
+    {0x7F, 0x23, 0, VifKindAuto, "OnTime",     "d"},
+    {0x7F, 0x24, 0, VifKindAuto, "Operating",  "s"},
+    {0x7F, 0x25, 0, VifKindAuto, "Operating",  "min"},
+    {0x7F, 0x26, 0, VifKindAuto, "Operating",  "h"},
+    {0x7F, 0x27, 0, VifKindAuto, "Operating",  "d"},
+    {0x7F, 0x70, 0, VifKindAuto, "Averaging",  "s"},
+    {0x7F, 0x71, 0, VifKindAuto, "Averaging",  "min"},
+    {0x7F, 0x72, 0, VifKindAuto, "Averaging",  "h"},
+    {0x7F, 0x73, 0, VifKindAuto, "Averaging",  "d"},
+    {0x7F, 0x74, 0, VifKindAuto, "Actuality",  "s"},
+    {0x7F, 0x75, 0, VifKindAuto, "Actuality",  "min"},
+    {0x7F, 0x76, 0, VifKindAuto, "Actuality",  "h"},
+    {0x7F, 0x77, 0, VifKindAuto, "Actuality",  "d"},
     /* Date type G (16-bit) and DateTime type F (32-bit) */
-    {0xFF, 0x6C, 0, "Date",         "",       VifKindAuto},
-    {0xFF, 0x6D, 0, "DateTime",     "",       VifKindAuto},
+    {0xFF, 0x6C, 0, VifKindAuto, "Date",         ""},
+    {0xFF, 0x6D, 0, VifKindAuto, "DateTime",     ""},
     /* Heat-cost allocator (dimensionless), fabrication & enhanced IDs,
      * bus address. */
-    {0xFF, 0x6E, 0, "HCA",          "u",      VifKindAuto},
-    {0xFF, 0x78, 0, "FabNo",      "",       VifKindAuto},
-    {0xFF, 0x79, 0, "EnhancedID", "",       VifKindAuto},
-    {0xFF, 0x7A, 0, "BusAddr",    "",       VifKindAuto},
+    {0xFF, 0x6E, 0, VifKindAuto, "HCA",          "u"},
+    {0xFF, 0x78, 0, VifKindAuto, "FabNo",      ""},
+    {0xFF, 0x79, 0, VifKindAuto, "EnhancedID", ""},
+    {0xFF, 0x7A, 0, VifKindAuto, "BusAddr",    ""},
 };
 
 /* Extension VIF table after primary 0xFB. EN 13757-3:2018 Table 14, as
@@ -170,29 +170,34 @@ static const VifEntry k_vif[] = {
  * at m-bus.com/documentation-wired/08-appendix, section 8.4.4 b. Codes
  * in neither stay Unknown: a guessed unit is worse than no row. */
 static const VifEntry k_vif_fb[] = {
-    {0x7E, 0x00, -1, "Energy",      "MWh",   VifKindAuto},
-    {0x7E, 0x02,  0, "Q-energy",    "kvarh", VifKindAuto},
-    {0x7E, 0x04,  0, "S-energy",    "kVAh",  VifKindAuto},
-    {0x7E, 0x08, -1, "Energy",      "GJ",    VifKindAuto},
-    {0x7E, 0x10,  2, "Volume",      "m^3",   VifKindAuto},
-    {0x7C, 0x14, -3, "Q-power",     "kvar",  VifKindAuto},
-    {0x7E, 0x18,  2, "Mass",        "t",     VifKindAuto},
-    {0x7E, 0x1A, -1, "Humidity",    "%RH",   VifKindAuto},
-    {0x7F, 0x20,  0, "Volume",      "ft^3",  VifKindAuto},
-    {0x7F, 0x21, -1, "Volume",      "ft^3",  VifKindAuto},
-    {0x7E, 0x22, -1, "Volume",      "USgal", VifKindAuto},
-    {0x7F, 0x24, -3, "VolFlow",     "gal/m", VifKindAuto},
-    {0x7F, 0x25,  0, "VolFlow",     "gal/m", VifKindAuto},
-    {0x7F, 0x26,  0, "VolFlow",     "gal/h", VifKindAuto},
-    {0x7E, 0x28, -1, "Power",       "MW",    VifKindAuto},
+    {0x7E, 0x00, -1, VifKindAuto, "Energy",      "MWh"},
+    {0x7E, 0x02,  0, VifKindAuto, "Q-energy",    "kvarh"},
+    {0x7E, 0x04,  0, VifKindAuto, "S-energy",    "kVAh"},
+    {0x7E, 0x08, -1, VifKindAuto, "Energy",      "GJ"},
+    {0x7E, 0x10,  2, VifKindAuto, "Volume",      "m^3"},
+    {0x7C, 0x14, -3, VifKindAuto, "Q-power",     "kvar"},
+    {0x7E, 0x18,  2, VifKindAuto, "Mass",        "t"},
+    {0x7E, 0x1A, -1, VifKindAuto, "Humidity",    "%RH"},
+    {0x7F, 0x20,  0, VifKindAuto, "Volume",      "ft^3"},
+    {0x7F, 0x21, -1, VifKindAuto, "Volume",      "ft^3"},
+    {0x7E, 0x22, -1, VifKindAuto, "Volume",      "USgal"},
+    {0x7F, 0x24, -3, VifKindAuto, "VolFlow",     "gal/m"},
+    {0x7F, 0x25,  0, VifKindAuto, "VolFlow",     "gal/m"},
+    {0x7F, 0x26,  0, VifKindAuto, "VolFlow",     "gal/h"},
+    {0x7E, 0x28, -1, VifKindAuto, "Power",       "MW"},
+    /* Phase angle, voltage to voltage and voltage to current: the vif.rs of
+     * github.com/hupe1980/mbus-kit, pyMBusMaster and scambus agree; no public
+     * telegram has one. */
+    {0x7F, 0x2A, -1, VifKindAuto, "AngleUU",     "deg"},
+    {0x7F, 0x2B, -1, VifKindAuto, "AngleUI",     "deg"},
     /* wmbusmeters drivers/src/gransystems.xmq 02FB2D, em24.xmq 02FB2E. */
-    {0x7C, 0x2C, -3, "Frequency",   "Hz",    VifKindAuto},
-    {0x7E, 0x30, -1, "Power",       "GJ/h",  VifKindAuto},
-    {0x7C, 0x34, -3, "S-power",     "kVA",   VifKindAuto},
-    {0x7C, 0x58, -3, "FlowTemp",    "F",     VifKindAuto},
-    {0x7C, 0x5C, -3, "RetTemp",     "F",     VifKindAuto},
-    {0x7C, 0x60, -3, "TempDiff",    "F",     VifKindAuto},
-    {0x7C, 0x64, -3, "ExtTemp",     "F",     VifKindAuto},
+    {0x7C, 0x2C, -3, VifKindAuto, "Frequency",   "Hz"},
+    {0x7E, 0x30, -1, VifKindAuto, "Power",       "GJ/h"},
+    {0x7C, 0x34, -3, VifKindAuto, "S-power",     "kVA"},
+    {0x7C, 0x58, -3, VifKindAuto, "FlowTemp",    "F"},
+    {0x7C, 0x5C, -3, VifKindAuto, "RetTemp",     "F"},
+    {0x7C, 0x60, -3, VifKindAuto, "TempDiff",    "F"},
+    {0x7C, 0x64, -3, VifKindAuto, "ExtTemp",     "F"},
 };
 
 /* Extension VIF table after primary 0xFD. EN 13757-3 Table 14b/c.
@@ -201,66 +206,66 @@ static const VifEntry k_vif_fb[] = {
  * here. */
 static const VifEntry k_vif_fd[] = {
     /* Credit / debit (8-digit BCD) */
-    {0x7C, 0x00, -3, "Credit",      "EUR",   VifKindAuto},
-    {0x7C, 0x04, -3, "Debit",       "EUR",   VifKindAuto},
+    {0x7C, 0x00, -3, VifKindAuto, "Credit",      "EUR"},
+    {0x7C, 0x04, -3, VifKindAuto, "Debit",       "EUR"},
     /* Identification / metadata (single-byte VIF) */
-    {0x7F, 0x08,  0, "AccessNo",    "",      VifKindAuto},
-    {0x7F, 0x09,  0, "Medium",      "",      VifKindAuto},
-    {0x7F, 0x0A,  0, "Manuf",       "",      VifKindAuto},
-    {0x7F, 0x0B,  0, "ParamSet",    "",      VifKindHex},
-    {0x7F, 0x0C,  0, "Model",       "",      VifKindAscii},
-    {0x7F, 0x0D,  0, "HWVer",       "",      VifKindAscii},
-    {0x7F, 0x0E,  0, "FWVer",       "",      VifKindAscii},
-    {0x7F, 0x0F,  0, "SWVer",       "",      VifKindAscii},
-    {0x7F, 0x10,  0, "Location",    "",      VifKindAuto},
-    {0x7F, 0x11,  0, "Customer",    "",      VifKindAuto},
-    {0x7F, 0x12,  0, "AccessLvl",   "",      VifKindAuto},
-    {0x7F, 0x13,  0, "PassWord",    "",      VifKindAuto},
-    {0x7F, 0x16,  0, "Password",    "",      VifKindAuto},
-    {0x7F, 0x17,  0, "ErrFlags",    "",      VifKindHex},
-    {0x7F, 0x18,  0, "ErrMask",     "",      VifKindHex},
-    {0x7F, 0x1A,  0, "DigitalOut",  "",      VifKindHex},
-    {0x7F, 0x1B,  0, "DigitalIn",   "",      VifKindHex},
-    {0x7F, 0x1C,  0, "BaudRate",    "Bd",    VifKindAuto},
+    {0x7F, 0x08,  0, VifKindAuto, "AccessNo",    ""},
+    {0x7F, 0x09,  0, VifKindAuto, "Medium",      ""},
+    {0x7F, 0x0A,  0, VifKindAuto, "Manuf",       ""},
+    {0x7F, 0x0B,  0, VifKindHex, "ParamSet",    ""},
+    {0x7F, 0x0C,  0, VifKindAscii, "Model",       ""},
+    {0x7F, 0x0D,  0, VifKindAscii, "HWVer",       ""},
+    {0x7F, 0x0E,  0, VifKindAscii, "FWVer",       ""},
+    {0x7F, 0x0F,  0, VifKindAscii, "SWVer",       ""},
+    {0x7F, 0x10,  0, VifKindAuto, "Location",    ""},
+    {0x7F, 0x11,  0, VifKindAuto, "Customer",    ""},
+    {0x7F, 0x12,  0, VifKindAuto, "AccessLvl",   ""},
+    {0x7F, 0x13,  0, VifKindAuto, "PassWord",    ""},
+    {0x7F, 0x16,  0, VifKindAuto, "Password",    ""},
+    {0x7F, 0x17,  0, VifKindHex, "ErrFlags",    ""},
+    {0x7F, 0x18,  0, VifKindHex, "ErrMask",     ""},
+    {0x7F, 0x1A,  0, VifKindHex, "DigitalOut",  ""},
+    {0x7F, 0x1B,  0, VifKindHex, "DigitalIn",   ""},
+    {0x7F, 0x1C,  0, VifKindAuto, "BaudRate",    "Bd"},
     /* Duration since last readout: the low two bits pick the unit. */
-    {0x7F, 0x2C,  0, "SinceRead",   "s",     VifKindAuto},
-    {0x7F, 0x2D,  0, "SinceRead",   "min",   VifKindAuto},
-    {0x7F, 0x2E,  0, "SinceRead",   "h",     VifKindAuto},
-    {0x7F, 0x2F,  0, "SinceRead",   "d",     VifKindAuto},
+    {0x7F, 0x2C,  0, VifKindAuto, "SinceRead",   "s"},
+    {0x7F, 0x2D,  0, VifKindAuto, "SinceRead",   "min"},
+    {0x7F, 0x2E,  0, VifKindAuto, "SinceRead",   "h"},
+    {0x7F, 0x2F,  0, VifKindAuto, "SinceRead",   "d"},
     /* Tariff: start (date type by length: m-bus.com, 08-appendix, note 2
      * to section 8.4.4 a) and duration (min, h, d). */
-    {0x7F, 0x30,  0, "TariffStart", "",      VifKindDate},
-    {0x7F, 0x31,  0, "TariffDur",   "min",   VifKindAuto},
-    {0x7F, 0x32,  0, "TariffDur",   "h",     VifKindAuto},
-    {0x7F, 0x33,  0, "TariffDur",   "d",     VifKindAuto},
+    {0x7F, 0x30,  0, VifKindDate, "TariffStart", ""},
+    {0x7F, 0x31,  0, VifKindAuto, "TariffDur",   "min"},
+    {0x7F, 0x32,  0, VifKindAuto, "TariffDur",   "h"},
+    {0x7F, 0x33,  0, VifKindAuto, "TariffDur",   "d"},
     /* Dimensionless / counter */
-    {0x7F, 0x3A,  0, "Counter",     "",      VifKindAuto},
+    {0x7F, 0x3A,  0, VifKindAuto, "Counter",     ""},
     /* Voltage  0100_xxxx → 10^(x-9)  V  (16 codes) */
-    {0x70, 0x40, -9, "Voltage",     "V",     VifKindAuto},
+    {0x70, 0x40, -9, VifKindAuto, "Voltage",     "V"},
     /* Amperage 0101_xxxx → 10^(x-12) A  (16 codes) */
-    {0x70, 0x50,-12, "Current",     "A",     VifKindAuto},
+    {0x70, 0x50,-12, VifKindAuto, "Current",     "A"},
     /* Reset / cumulation counters */
-    {0x7F, 0x60,  0, "Resets",      "",      VifKindAuto},
-    {0x7F, 0x61,  0, "Cumul",       "",      VifKindAuto},
+    {0x7F, 0x60,  0, VifKindAuto, "Resets",      ""},
+    {0x7F, 0x61,  0, VifKindAuto, "Cumul",       ""},
     /* Special supplier info (manufacturer-specific blob) */
-    {0x7F, 0x67,  0, "SupplierInfo","",      VifKindHex},
+    {0x7F, 0x67,  0, VifKindHex, "SupplierInfo",""},
     /* FD 68-6F are durations, the low two bits pick the unit (h, d,
      * months, years): m-bus.com/documentation-wired/08-appendix section
      * 8.4.4 a, and libmbus mbus_vib_unit_lookup_fd. Reactive and
      * apparent energy are FB codes, not these. */
-    {0x7F, 0x68,  0, "SinceCumul",  "h",     VifKindAuto},
-    {0x7F, 0x69,  0, "SinceCumul",  "d",     VifKindAuto},
-    {0x7F, 0x6A,  0, "SinceCumul",  "mo",    VifKindAuto},
-    {0x7F, 0x6B,  0, "SinceCumul",  "y",     VifKindAuto},
-    {0x7F, 0x6C,  0, "BattTime",    "h",     VifKindAuto},
-    {0x7F, 0x6D,  0, "BattTime",    "d",     VifKindAuto},
-    {0x7F, 0x6E,  0, "BattTime",    "mo",    VifKindAuto},
-    {0x7F, 0x6F,  0, "BattTime",    "y",     VifKindAuto},
+    {0x7F, 0x68,  0, VifKindAuto, "SinceCumul",  "h"},
+    {0x7F, 0x69,  0, VifKindAuto, "SinceCumul",  "d"},
+    {0x7F, 0x6A,  0, VifKindAuto, "SinceCumul",  "mo"},
+    {0x7F, 0x6B,  0, VifKindAuto, "SinceCumul",  "y"},
+    {0x7F, 0x6C,  0, VifKindAuto, "BattTime",    "h"},
+    {0x7F, 0x6D,  0, VifKindAuto, "BattTime",    "d"},
+    {0x7F, 0x6E,  0, VifKindAuto, "BattTime",    "mo"},
+    {0x7F, 0x6F,  0, VifKindAuto, "BattTime",    "y"},
     /* RF level (EN 13757-3 FD 71, signed dBm); gateways append it. FD 70
      * and up is not phase or frequency: those are FB codes. */
-    {0x7F, 0x71,  0, "RfLevel",     "dBm",   VifKindAuto},
+    {0x7F, 0x71,  0, VifKindAuto, "RfLevel",     "dBm"},
     /* Remaining battery (days) */
-    {0x7F, 0x74,  0, "BatteryDays", "d",     VifKindAuto},
+    {0x7F, 0x74,  0, VifKindAuto, "BatteryDays", "d"},
 };
 
 static const VifEntry* vif_table_lookup(const VifEntry* tbl, size_t n,
@@ -721,13 +726,15 @@ static bool record_is_useful(const WmbusRecord* r) {
      * Exception: certain *parameter* records (model/firmware/error/
      * counters) are emitted as strings, which keeps them visible
      * regardless of value. Voltage / Current zero readings are kept
-     * too because they are meaningful on smart-meter disconnect. */
+     * too because they are meaningful on smart-meter disconnect, and an
+     * angle of 0 is that of a plain resistive load. */
     if((r->kind == WmbusValueInt || r->kind == WmbusValueBcd) && r->i == 0) {
         if(strcmp(r->quantity, "Voltage")  == 0) return true;
         if(strcmp(r->quantity, "Current")  == 0) return true;
         if(strcmp(r->quantity, "Power")    == 0) return true;
         if(strcmp(r->quantity, "Frequency")== 0) return true;
         if(strcmp(r->quantity, "RfLevel")  == 0) return true;
+        if(strncmp(r->quantity, "Angle", 5) == 0) return true;
         return false;
     }
     /* Skip empty date strings. */
@@ -758,7 +765,8 @@ static bool record_label(const WmbusRecord* r, char* out, size_t cap) {
         {"Pressure", "Press"}, {"Energy", "En"},     {"Volume", "Vol"},
         {"DateTime", "Time"},  {"Frequency", "Freq"},
         {"Humidity", "Hum"},   {"Operating", "OpTime"}, {"EnhancedID", "EnhID"},
-        {"TariffDur", "TDur"}, {"TariffStart", "TStart"}};
+        {"TariffDur", "TDur"}, {"TariffStart", "TStart"},
+        {"AngleUU", "AngUU"},  {"AngleUI", "AngUI"}};
     char mark[32];
     int n = snprintf(mark, sizeof(mark), "%s%s%s%s", func[r->func & 3],
                      (r->flags & WMBUS_REC_BACKWARD) ? "Rev" : "",

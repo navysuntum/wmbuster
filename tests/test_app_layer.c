@@ -311,6 +311,13 @@ static void test_extension_tables(void) {
     /* wmbusmeters gransystems.xmq 02FB2D and em24.xmq 02FB2E. */
     IS("FB 2D frequency", "Frequency  49.98 Hz\n", 0x02, 0xFB, 0x2D, 0x86, 0x13);
     IS("FB 2E frequency", "Frequency  50 Hz\n", 0x02, 0xFB, 0x2E, 0xF4, 0x01);
+    /* Phase angles, 0.1 degree: synthetic, there is no public telegram. */
+    IS("FB 2A angle U-U", "AngleUU  120.1 deg\n", 0x02, 0xFB, 0x2A, 0xB1, 0x04);
+    IS("FB 2B angle U-I", "AngleUI  -25.8 deg\n", 0x02, 0xFB, 0x2B, 0xFE, 0xFE);
+    IS("FB 2B below one degree", "AngleUI  -0.5 deg\n", 0x02, 0xFB, 0x2B, 0xFB, 0xFF);
+    IS("FB 2B angle 0 is a value", "AngleUI  0 deg\n", 0x02, 0xFB, 0x2B, 0x00, 0x00);
+    IS("FB 2B of a phase", "AngleUIL3  31 deg\n", 0x02, 0xFB, 0xAB, 0xFC, 0x03, 0x36, 0x01);
+    IS("FB 2B stored, maximum", "AngUIMax#1  31 deg\n", 0x52, 0xFB, 0x2B, 0x36, 0x01);
     /* supercom587.xmq 03FD6C: battery operating time, not kVAh. */
     IS("FD 6C battery operating time", "BattTime  5470 h\n",
        0x03, 0xFD, 0x6C, 0x5E, 0x15, 0x00);

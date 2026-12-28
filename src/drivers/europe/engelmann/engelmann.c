@@ -13,7 +13,7 @@ static const WmbusMVT k_mvt_sensostar[] = {
 };
 const WmbusDriver wmbus_drv_engelmann_sensostar = {
     .title = "Engelmann Sensostar",
-    .mvt = k_mvt_sensostar, .decode = NULL,
+    .mvt = k_mvt_sensostar,
 };
 
 static const WmbusMVT k_mvt_faw[] = {
@@ -23,7 +23,7 @@ static const WmbusMVT k_mvt_faw[] = {
 };
 const WmbusDriver wmbus_drv_engelmann_faw = {
     .title = "Engelmann Waterstar",
-    .mvt = k_mvt_faw, .decode = NULL,
+    .mvt = k_mvt_faw,
 };
 
 static const WmbusMVT k_mvt_hcae2[] = {
@@ -34,7 +34,7 @@ static const WmbusMVT k_mvt_hcae2[] = {
 };
 const WmbusDriver wmbus_drv_engelmann_hcae2 = {
     .title = "Engelmann HCA-E2",
-    .mvt = k_mvt_hcae2, .decode = NULL,
+    .mvt = k_mvt_hcae2,
 };
 
 /* DWZ Waterstar M (rebadged Engelmann firmware variant). */
@@ -44,11 +44,12 @@ static const WmbusMVT k_mvt_waterstarm[] = {
     {"DWZ", 0x02, 0x06},
     {"DWZ", 0x02, 0x07},
     {"EFE", 0x03, 0x07},
+    {"EFE", 0x70, 0x06}, /* warm water: wmbusmeters issue #2231 */
     {"EFE", 0x70, 0x07},
     {"DWZ", 0xFF, 0xFF},
     { {0}, 0, 0 }
 };
 const WmbusDriver wmbus_drv_waterstarm = {
     .title = "DWZ Waterstar M",
-    .mvt = k_mvt_waterstarm, .decode = NULL,
+    .mvt = k_mvt_waterstarm,
 };

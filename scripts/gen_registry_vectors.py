@@ -109,6 +109,7 @@ UPSTREAM_TO_OURS = {
     "iometer": "wmbus_drv_iometer",
     "iperl": "wmbus_drv_sensus_iperl",
     "istaheat": "wmbus_drv_ista_heat",
+    "istawater": "wmbus_drv_ista_water",
     "itron": "wmbus_drv_itron_water",
     "itronhca": "wmbus_drv_itron_hca",
     "itronheat": "wmbus_drv_itron_heat",

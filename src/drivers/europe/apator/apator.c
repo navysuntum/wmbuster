@@ -1,10 +1,10 @@
-/* Apator (Poland) — diverse portfolio: amiplus elec, 162/172
- * water, 08 gas, ELF heat, OP-041A water, Ultrimis water,
- * Powogaz water (APT), Aquastream (IMT).
+/* Apator (Poland) — diverse portfolio: amiplus elec, ELF heat,
+ * OP-041A water, Ultrimis water, Powogaz water (APT), Aquastream
+ * (IMT), heat cost allocators. The 162, 172 and 08 water meters are in
+ * apator_water.c, NA-1 in apator_na1.c.
  *
- * wmbusmeters refs: drivers/src/{amiplus,apator08,apator162,
- *   apator172,aptmbusna,op041a,elf,elf2,ultrimisv2,aquastream,
- *   apatoreitn,apatoreitn40}.xmq.
+ * wmbusmeters refs: drivers/src/{amiplus,aptmbusna,op041a,elf,elf2,
+ *   ultrimisv2,aquastream,apatoreitn,apatoreitn40}.xmq.
  */
 
 #include "../../engine/driver.h"
@@ -25,39 +25,7 @@ static const WmbusMVT k_mvt_amiplus[] = {
 };
 const WmbusDriver wmbus_drv_apator_amiplus = {
     .title = "Apator amiplus elec",
-    .mvt = k_mvt_amiplus, .decode = NULL,
-};
-
-/* Apator 162 water */
-static const WmbusMVT k_mvt_a162[] = {
-    {"APA", 0x05, 0x06},
-    {"APA", 0x05, 0x07},
-    { {0}, 0, 0 }
-};
-const WmbusDriver wmbus_drv_apator_162 = {
-    .title = "Apator 162 water",
-    .mvt = k_mvt_a162, .decode = NULL,
-};
-
-/* Apator 172 water */
-static const WmbusMVT k_mvt_a172[] = {
-    {"APT", 0x04, 0x11},
-    { {0}, 0, 0 }
-};
-const WmbusDriver wmbus_drv_apator_172 = {
-    .title = "Apator 172 water",
-    .mvt = k_mvt_a172, .decode = NULL,
-};
-
-/* Apator 08 gas */
-static const WmbusMVT k_mvt_a08[] = {
-    {"APT", 0x03, 0x03},
-    {"APT", 0x0F, 0x0F},
-    { {0}, 0, 0 }
-};
-const WmbusDriver wmbus_drv_apator_08 = {
-    .title = "Apator 08 gas",
-    .mvt = k_mvt_a08, .decode = NULL,
+    .mvt = k_mvt_amiplus,
 };
 
 /* MBUS-NA1 / NA-1 water — the (APA, 0x14, 0x07) tuple now lives in
@@ -70,7 +38,7 @@ static const WmbusMVT k_mvt_na1_oms[] = {
 };
 const WmbusDriver wmbus_drv_apator_na1_oms = {
     .title = "Apator NA-1 water",
-    .mvt = k_mvt_na1_oms, .decode = NULL,
+    .mvt = k_mvt_na1_oms,
 };
 
 /* OP-041A water */
@@ -80,7 +48,7 @@ static const WmbusMVT k_mvt_op041a[] = {
 };
 const WmbusDriver wmbus_drv_apator_op041a = {
     .title = "Apator OP-041A water",
-    .mvt = k_mvt_op041a, .decode = NULL,
+    .mvt = k_mvt_op041a,
 };
 
 /* ELF / ELF2 heat */
@@ -93,7 +61,7 @@ static const WmbusMVT k_mvt_elf[] = {
 };
 const WmbusDriver wmbus_drv_apator_elf = {
     .title = "Apator ELF heat",
-    .mvt = k_mvt_elf, .decode = NULL,
+    .mvt = k_mvt_elf,
 };
 
 /* Apator HCA / E.ITN (heat-cost allocator) — 1:1 port of the
@@ -215,7 +183,8 @@ static const WmbusMVT k_mvt_apator_hca[] = {
 };
 const WmbusDriver wmbus_drv_apator_hca = {
     .title = "Apator HCA",
-    .mvt = k_mvt_apator_hca, .decode = decode_apator_hca,
+    .mvt = k_mvt_apator_hca,
+    .fn = &(const WmbusDriverFns){.decode = decode_apator_hca},
 };
 
 /* Apator E-ITN 40 heat cost allocator — wmbusmeters
@@ -299,7 +268,8 @@ static const WmbusMVT k_mvt_apator_eitn40[] = {
 };
 const WmbusDriver wmbus_drv_apator_eitn40 = {
     .title = "Apator E-ITN 40",
-    .mvt = k_mvt_apator_eitn40, .decode_ex = decode_apator_eitn40,
+    .mvt = k_mvt_apator_eitn40,
+    .fn = &(const WmbusDriverFns){.decode_ex = decode_apator_eitn40},
 };
 
 /* Ultrimis water (cold), wmbusmeters ultrimisv2.xmq */
@@ -310,7 +280,7 @@ static const WmbusMVT k_mvt_ultrimis[] = {
 };
 const WmbusDriver wmbus_drv_apator_ultrimis = {
     .title = "Apator Ultrimis water",
-    .mvt = k_mvt_ultrimis, .decode = NULL,
+    .mvt = k_mvt_ultrimis,
 };
 
 /* Apator Powogaz / Aquastream (IMT) */
@@ -321,5 +291,5 @@ static const WmbusMVT k_mvt_aquastream[] = {
 };
 const WmbusDriver wmbus_drv_apator_aquastream = {
     .title = "Apator Aquastream",
-    .mvt = k_mvt_aquastream, .decode = NULL,
+    .mvt = k_mvt_aquastream,
 };

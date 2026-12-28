@@ -66,5 +66,6 @@ static const WmbusMVT k_mvt[] = {
 };
 const WmbusDriver wmbus_drv_gwf_water = {
     .title = "GWF water",
-    .mvt = k_mvt, .decode_ex = decode_gwf,
+    .mvt = k_mvt,
+    .fn = &(const WmbusDriverFns){.decode_ex = decode_gwf},
 };

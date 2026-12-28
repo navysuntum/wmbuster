@@ -48,11 +48,33 @@ static const struct {
 #undef A
 #undef H
 
-/* HYDRUS 2.0 only: version 0x76 (the specification) and 0x61, whose status
- * 0x80 and error word matched the H05 on the display (issue #2204); the
- * hydrus.xmq telegram with status 0xC0 has H13 in its error word too. */
+/* The meters these two tables fit: version 0x76 (the specification) and
+ * 0x61, whose status 0x80 and error word matched the H05 on the display
+ * (issue #2204); the hydrus.xmq telegram with status 0xC0 has H13 in its error
+ * word too. 0x75 and 0x63 rest on one meter each, whose status and error word
+ * agree: 0x40 = H11 with H11, H06, H17 (issue #1035), and 0xE0 = H14 with H12,
+ * H14, H13 (PR #2192). */
 static bool is_hydrus2(uint8_t version, uint8_t medium) {
-    return (version == 0x76 || version == 0x61) && medium == 0x07;
+    return (version == 0x76 || version == 0x61 || version == 0x75 || version == 0x63) &&
+           medium == 0x07;
+}
+
+/* HYDRUS 1.3 (version 0x70, "Generation-ID 70") has another table: Diehl
+ * "HYDRUS 1.3" product specification, p. 34. The high nibble is one code, for
+ * one or two errors (E) or alarms (A); bit 3 (error C1) and bit 2 (alarm A9,
+ * battery) keep their standard meaning beside it. Its error word is not
+ * described there. Public: status 0x30, issue #488. */
+static const char* hydrus13_flag(uint8_t status) {
+    switch(status >> 4) {
+    case 0x1: return "E1/E4 temp/sonic"; /* temperature out of range, ultrasonic */
+    case 0x3: return "E7 air in pipe";
+    case 0x7: return "A4 sensor fault"; /* ultrasonic or temperature measuring */
+    case 0x9: return "A3/A5 idle/leak"; /* no usage, leakage */
+    case 0xB: return "A1 backflow";
+    case 0xD: return "A6 below 3 C";
+    case 0xF: return "A7 air in pipe";
+    default: return NULL;
+    }
 }
 
 static const char* hydrus_flag_name(uint8_t number) {
@@ -84,6 +106,11 @@ static int hydrus_flag_str(uint8_t f, char* out, size_t cap) {
 
 static const char* hydrus_status(uint8_t version, uint8_t medium, uint8_t status,
                                  char* out, size_t cap) {
+    if(version == 0x70) {
+        const char* f = hydrus13_flag(status);
+        if(f) snprintf(out, cap, "%s", f);
+        return f ? "Status" : NULL;
+    }
     if(!is_hydrus2(version, medium)) return NULL;
     for(size_t i = 0; i < sizeof(k_hydrus_status) / sizeof(k_hydrus_status[0]); i++) {
         if(k_hydrus_status[i].status != (status & ~0x04)) continue;
@@ -142,8 +169,8 @@ static const WmbusMVT k_mvt_hydrus[] = {
 };
 const WmbusDriver wmbus_drv_diehl_hydrus = {
     .title = "Diehl Hydrus water",
-    .mvt = k_mvt_hydrus, .decode = NULL, .notes = hydrus_notes,
-    .status = hydrus_status,
+    .mvt = k_mvt_hydrus,
+    .fn = &(const WmbusDriverFns){.notes = hydrus_notes, .status = hydrus_status},
 };
 
 /* ---- Diehl Sharky (heat / cooling) ---- */
@@ -161,7 +188,7 @@ static const WmbusMVT k_mvt_sharky[] = {
 };
 const WmbusDriver wmbus_drv_diehl_sharky = {
     .title = "Diehl Sharky heat",
-    .mvt = k_mvt_sharky, .decode = NULL,
+    .mvt = k_mvt_sharky,
 };
 
 /* ---- Diehl Aerius gas ---- */
@@ -171,7 +198,7 @@ static const WmbusMVT k_mvt_aerius[] = {
 };
 const WmbusDriver wmbus_drv_diehl_aerius = {
     .title = "Diehl Aerius gas",
-    .mvt = k_mvt_aerius, .decode = NULL,
+    .mvt = k_mvt_aerius,
 };
 
 /* ---- Generic Diehl water (DME 173, dme_07) ---- */
@@ -185,7 +212,8 @@ static const WmbusMVT k_mvt_diehl_water[] = {
 };
 const WmbusDriver wmbus_drv_diehl_water = {
     .title = "Diehl water",
-    .mvt = k_mvt_diehl_water, .decode = NULL,
+    .mvt = k_mvt_diehl_water, /* 0x63 */
+    .fn = &(const WmbusDriverFns){.notes = hydrus_notes, .status = hydrus_status},
 };
 
 /* IZAR (Diehl/Sappel/Hydrometer water meters with PRIOS scrambling) lives

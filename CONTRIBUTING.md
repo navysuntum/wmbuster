@@ -75,13 +75,13 @@ static const WmbusMVT k_mvt[] = {
 
 const WmbusDriver wmbus_drv_sensus_iperl = {
     .title  = "Sensus iPERL water", /* shown on screen and in the SD log */
-    .mvt    = k_mvt,
-    .decode = NULL,              /* NULL → generic OMS DIF/VIF walker */
+    .mvt    = k_mvt,             /* no .fn → generic OMS DIF/VIF walker */
 };
 ```
 
-Leave `decode` as `NULL` when the payload is OMS DIF/VIF-conformant. Write a
-custom decoder only when it is not. Existing examples:
+Leave `.fn` out when the payload is OMS DIF/VIF-conformant. Write a custom
+decoder only when it is not, and set it as
+`.fn = &(const WmbusDriverFns){.decode = my_decode},`. Existing examples:
 
 - Techem compact frames (`techem/_compact.c`): fixed offsets, custom dates.
   (OMS compact frames, CI 0x79 / 0x7B / 0x73, need no decoder: they arrive
@@ -91,10 +91,11 @@ custom decoder only when it is not. Existing examples:
   use `oms_split_emit()` from `engine/oms_split.h`, as in
   `engelmann/hydroclima.c`.
 - Walker rows plus a few of the make's own (e.g. the bits of an error word):
-  keep `decode` NULL and set `.notes`, as for Hydrus in `diehl/diehl.c`. It
-  also runs on decrypted telegrams, which custom decoders do not.
+  set only `.notes` in `.fn`, as for Hydrus in `diehl/diehl.c`. It
+  also runs on decrypted telegrams, which custom decoders do not: a meter
+  with an encrypted payload of its own needs both (`apator/apator_water.c`).
 - Documented meaning of the manufacturer bits 7..5 of the TPL status byte:
-  set `.status`, as for Hydrus. Without it the detail view shows `MFCT xx`.
+  set `.status` in `.fn`, as for Hydrus. Without it the detail view shows `MFCT xx`.
 - Diehl IZAR (`diehl/izar.c`): needs the meter ID and CI byte, so it uses
   `decode_ex`, which receives a `WmbusDecodeCtx`.
 

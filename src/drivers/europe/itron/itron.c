@@ -16,7 +16,7 @@ static const WmbusMVT k_mvt_itron[] = {
 };
 const WmbusDriver wmbus_drv_itron_water = {
     .title = "Itron BM+M water",
-    .mvt = k_mvt_itron, .decode = NULL,
+    .mvt = k_mvt_itron,
 };
 
 static const WmbusMVT k_mvt_itron_heat[] = {
@@ -27,7 +27,7 @@ static const WmbusMVT k_mvt_itron_heat[] = {
 };
 const WmbusDriver wmbus_drv_itron_heat = {
     .title = "Itron heat",
-    .mvt = k_mvt_itron_heat, .decode = NULL,
+    .mvt = k_mvt_itron_heat,
 };
 
 static const WmbusMVT k_mvt_itron_gas[] = {
@@ -36,7 +36,7 @@ static const WmbusMVT k_mvt_itron_gas[] = {
 };
 const WmbusDriver wmbus_drv_itron_gas = {
     .title = "Itron gas",
-    .mvt = k_mvt_itron_gas, .decode = NULL,
+    .mvt = k_mvt_itron_gas,
 };
 
 /* Itron EquaScan eHCA V2 heat cost allocator (itronhca.xmq) */
@@ -46,5 +46,5 @@ static const WmbusMVT k_mvt_itron_hca[] = {
 };
 const WmbusDriver wmbus_drv_itron_hca = {
     .title = "Itron eHCA",
-    .mvt = k_mvt_itron_hca, .decode = NULL,
+    .mvt = k_mvt_itron_hca,
 };

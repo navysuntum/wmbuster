@@ -17,7 +17,7 @@ static const WmbusMVT k_mvt_abb[] = {
 };
 const WmbusDriver wmbus_drv_abb_b23 = {
     .title = "ABB B23 elec",
-    .mvt = k_mvt_abb, .decode = NULL,
+    .mvt = k_mvt_abb,
 };
 
 /* EBZ wMBus electric. */
@@ -27,7 +27,7 @@ static const WmbusMVT k_mvt_ebz[] = {
 };
 const WmbusDriver wmbus_drv_ebzwmbe = {
     .title = "EBZ wMBus elec",
-    .mvt = k_mvt_ebz, .decode = NULL,
+    .mvt = k_mvt_ebz,
 };
 
 /* EMH eHZP / generic NZR-EMH */
@@ -41,7 +41,7 @@ static const WmbusMVT k_mvt_emh[] = {
 };
 const WmbusDriver wmbus_drv_emh_ehzp = {
     .title = "EMH eHZ elec",
-    .mvt = k_mvt_emh, .decode = NULL,
+    .mvt = k_mvt_emh,
 };
 
 /* EasyMeter ESYS-WM */
@@ -53,7 +53,7 @@ static const WmbusMVT k_mvt_esys[] = {
 };
 const WmbusDriver wmbus_drv_esys_wm = {
     .title = "EasyMeter elec",
-    .mvt = k_mvt_esys, .decode = NULL,
+    .mvt = k_mvt_esys,
 };
 
 /* Carlo Gavazzi EM24 */
@@ -65,7 +65,7 @@ static const WmbusMVT k_mvt_em24[] = {
 };
 const WmbusDriver wmbus_drv_em24 = {
     .title = "Carlo Gavazzi EM24",
-    .mvt = k_mvt_em24, .decode = NULL,
+    .mvt = k_mvt_em24,
 };
 
 /* Schneider iEM3000 */
@@ -77,7 +77,7 @@ static const WmbusMVT k_mvt_iem3000[] = {
 };
 const WmbusDriver wmbus_drv_iem3000 = {
     .title = "Schneider iEM3000",
-    .mvt = k_mvt_iem3000, .decode = NULL,
+    .mvt = k_mvt_iem3000,
 };
 
 /* IME Nemo + IME generic */
@@ -89,7 +89,7 @@ static const WmbusMVT k_mvt_ime[] = {
 };
 const WmbusDriver wmbus_drv_ime = {
     .title = "IME elec",
-    .mvt = k_mvt_ime, .decode = NULL,
+    .mvt = k_mvt_ime,
 };
 
 /* Eltako, Gran-Systems, generic */
@@ -100,7 +100,7 @@ static const WmbusMVT k_mvt_eltako[] = {
 };
 const WmbusDriver wmbus_drv_eltako = {
     .title = "Eltako elec",
-    .mvt = k_mvt_eltako, .decode = NULL,
+    .mvt = k_mvt_eltako,
 };
 
 static const WmbusMVT k_mvt_gss[] = {
@@ -110,7 +110,7 @@ static const WmbusMVT k_mvt_gss[] = {
 };
 const WmbusDriver wmbus_drv_gransystems = {
     .title = "Gran-Systems elec",
-    .mvt = k_mvt_gss, .decode = NULL,
+    .mvt = k_mvt_gss,
 };
 
 /* Develco electricity meter (develco.xmq) */
@@ -120,7 +120,7 @@ static const WmbusMVT k_mvt_develco[] = {
 };
 const WmbusDriver wmbus_drv_develco = {
     .title = "Develco electricity",
-    .mvt = k_mvt_develco, .decode = NULL,
+    .mvt = k_mvt_develco,
 };
 
 /* Ebeco EB-Therm 500 floor heating thermostat (ebeco500.xmq) */
@@ -130,7 +130,7 @@ static const WmbusMVT k_mvt_ebeco500[] = {
 };
 const WmbusDriver wmbus_drv_ebeco500 = {
     .title = "Ebeco 500 thermostat",
-    .mvt = k_mvt_ebeco500, .decode = NULL,
+    .mvt = k_mvt_ebeco500,
 };
 
 /* Sanxing electricity meter (sanxing.xmq). Its cleartext starts 60 9B, not
@@ -141,7 +141,7 @@ static const WmbusMVT k_mvt_sanxing[] = {
 };
 const WmbusDriver wmbus_drv_sanxing = {
     .title = "Sanxing electricity",
-    .mvt = k_mvt_sanxing, .decode = NULL,
+    .mvt = k_mvt_sanxing,
 };
 
 /* IOmeter optical reader on an electricity meter (iometer.xmq) */
@@ -151,7 +151,7 @@ static const WmbusMVT k_mvt_iometer[] = {
 };
 const WmbusDriver wmbus_drv_iometer = {
     .title = "IOmeter elec reader",
-    .mvt = k_mvt_iometer, .decode = NULL,
+    .mvt = k_mvt_iometer,
 };
 
 /* XEE Technology XEEny optical reader on an electricity meter
@@ -163,5 +163,5 @@ static const WmbusMVT k_mvt_xeeny[] = {
 };
 const WmbusDriver wmbus_drv_xeeny = {
     .title = "XEEny elec reader",
-    .mvt = k_mvt_xeeny, .decode = NULL,
+    .mvt = k_mvt_xeeny,
 };

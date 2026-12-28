@@ -37,7 +37,7 @@ static const WmbusMVT k_mvt_multical[] = {
 };
 const WmbusDriver wmbus_drv_kamstrup_multical = {
     .title = "Kamstrup MULTICAL",
-    .mvt = k_mvt_multical, .decode = NULL,
+    .mvt = k_mvt_multical,
 };
 
 /* flowIQ — water (incl. cold/warm). */
@@ -50,7 +50,7 @@ static const WmbusMVT k_mvt_flowiq[] = {
 };
 const WmbusDriver wmbus_drv_kamstrup_flowiq = {
     .title = "Kamstrup flowIQ water",
-    .mvt = k_mvt_flowiq, .decode = NULL,
+    .mvt = k_mvt_flowiq,
 };
 
 /* OmniPower (electricity). KAM,33,02 is the Carlo Gavazzi EM24
@@ -61,7 +61,7 @@ static const WmbusMVT k_mvt_omnipower[] = {
 };
 const WmbusDriver wmbus_drv_kamstrup_omnipower = {
     .title = "Kamstrup OmniPower",
-    .mvt = k_mvt_omnipower, .decode = NULL,
+    .mvt = k_mvt_omnipower,
 };
 
 /* Kampress — pressure sensor. */
@@ -71,5 +71,5 @@ static const WmbusMVT k_mvt_kampress[] = {
 };
 const WmbusDriver wmbus_drv_kamstrup_kampress = {
     .title = "Kamstrup pressure",
-    .mvt = k_mvt_kampress, .decode = NULL,
+    .mvt = k_mvt_kampress,
 };

@@ -92,5 +92,6 @@ static const WmbusMVT k_mvt[] = {
 };
 const WmbusDriver wmbus_drv_sontex_rfmtx1 = {
     .title = "Sontex RFM-TX1",
-    .mvt = k_mvt, .decode_ex = decode_rfmtx1,
+    .mvt = k_mvt,
+    .fn = &(const WmbusDriverFns){.decode_ex = decode_rfmtx1},
 };

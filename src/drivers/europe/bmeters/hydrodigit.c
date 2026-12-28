@@ -216,5 +216,6 @@ static const WmbusMVT k_mvt[] = {
 };
 const WmbusDriver wmbus_drv_bmeters_hydrodigit = {
     .title = "BMeters Hydrodigit",
-    .mvt = k_mvt, .decode_ex = decode_hydrodigit,
+    .mvt = k_mvt,
+    .fn = &(const WmbusDriverFns){.decode_ex = decode_hydrodigit},
 };

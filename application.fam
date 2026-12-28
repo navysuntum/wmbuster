@@ -86,6 +86,7 @@ App(
         "src/drivers/europe/sensus/sensus.c",
         "src/drivers/europe/itron/itron.c",
         "src/drivers/europe/apator/apator.c",
+        "src/drivers/europe/apator/apator_water.c",
         "src/drivers/europe/engelmann/engelmann.c",
         "src/drivers/europe/zenner/zenner.c",
         "src/drivers/europe/bmeters/bmeters.c",

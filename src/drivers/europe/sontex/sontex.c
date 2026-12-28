@@ -10,7 +10,7 @@ static const WmbusMVT k_mvt_868[] = {
 };
 const WmbusDriver wmbus_drv_sontex_868 = {
     .title = "Sontex 868 HCA",
-    .mvt = k_mvt_868, .decode = NULL,
+    .mvt = k_mvt_868,
 };
 
 static const WmbusMVT k_mvt_supercal[] = {
@@ -20,7 +20,7 @@ static const WmbusMVT k_mvt_supercal[] = {
 };
 const WmbusDriver wmbus_drv_sontex_supercal = {
     .title = "Sontex Supercal heat",
-    .mvt = k_mvt_supercal, .decode = NULL,
+    .mvt = k_mvt_supercal,
 };
 
 static const WmbusMVT k_mvt_supercom[] = {
@@ -30,7 +30,7 @@ static const WmbusMVT k_mvt_supercom[] = {
 };
 const WmbusDriver wmbus_drv_sontex_supercom = {
     .title = "Sontex Supercom 587",
-    .mvt = k_mvt_supercom, .decode = NULL,
+    .mvt = k_mvt_supercom,
 };
 
 /* Plain OMS records. The compact profile with the monthly history (VIFE
@@ -41,5 +41,5 @@ static const WmbusMVT k_mvt_sontexwater[] = {
 };
 const WmbusDriver wmbus_drv_sontex_water = {
     .title = "Sontex warm water",
-    .mvt = k_mvt_sontexwater, .decode = NULL,
+    .mvt = k_mvt_sontexwater,
 };

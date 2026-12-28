@@ -58,5 +58,6 @@ static const WmbusMVT k_mvt[] = {
 };
 const WmbusDriver wmbus_drv_zenner0b = {
     .title = "Zenner B.One water",
-    .mvt = k_mvt, .decode_ex = decode_zenner0b,
+    .mvt = k_mvt,
+    .fn = &(const WmbusDriverFns){.decode_ex = decode_zenner0b},
 };

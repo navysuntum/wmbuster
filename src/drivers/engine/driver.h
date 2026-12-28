@@ -9,8 +9,8 @@
  *      that matches the (manufacturer, version, medium) triple
  *      from the wM-Bus link layer. Wildcards are allowed.
  *
- *   2. Calls the driver's `decode` function with the plain-text
- *      APDU and a buffer to fill. If `decode` is NULL the engine
+ *   2. Calls the driver's `fn->decode` function with the plain-text
+ *      APDU and a buffer to fill. Without one the engine
  *      uses the generic OMS DIF/VIF walker (see
  *      `protocol/wmbus_app_layer.c`) prefixed with the driver's
  *      `title` so the detail-view subtitle and meter-list short
@@ -31,11 +31,23 @@
 
 #include "../../protocol/wmbus_link.h"
 
+/* Tells newer compilers that a char array has no NUL on purpose. */
+#if defined(__has_attribute)
+#if __has_attribute(nonstring)
+#define WMBUS_NONSTRING __attribute__((nonstring))
+#endif
+#endif
+#ifndef WMBUS_NONSTRING
+#define WMBUS_NONSTRING
+#endif
+
 /* Manufacturer/version/type tuple as carried by the wmbus link
  * header. `version == 0xFF` and `medium == 0xFF` are wildcards.
  * The list is null-terminated by an entry with manuf[0] == 0. */
 typedef struct {
-    char    manuf[4];   /* 3 letters + NUL, e.g. "TCH"            */
+    WMBUS_NONSTRING
+    char    manuf[3];   /* 3 letters without a NUL, e.g. "TCH": a row
+                         * is 5 bytes, and all of them are in RAM   */
     uint8_t version;    /* link-header byte 5 (or 0xFF wildcard)  */
     uint8_t medium;     /* link-header byte 6 (or 0xFF wildcard)  */
 } WmbusMVT;
@@ -102,16 +114,29 @@ typedef size_t (*WmbusDecodeExFn)(const WmbusDecodeCtx* ctx,
 
 /* Rows to add after the walker's, for what only this make means by a
  * record (e.g. the bits of an error word). `rec` are the DIF/VIF records.
+ * After decryption the walker always runs, so a driver with a decoder of its
+ * own sets this too if its telegrams are encrypted (Apator 162).
  * Returns the bytes written, whole rows only. */
 typedef size_t (*WmbusNotesFn)(uint8_t version, uint8_t medium, const uint8_t* rec,
                                size_t len, char* out, size_t cap);
 
 /* What this make means by the manufacturer bits 7..5 of the TPL status byte
- * `status` (the whole byte: other bits may be part of the code). Writes the
+ * `status` (the whole byte: other bits may be part of the code). Also asked
+ * when bit 4 (temporary error) is set without them. Writes the
  * value of the row (at most 19 characters) to `out` and returns its label
  * (at most 11), or NULL when the code is not documented for this meter. */
 typedef const char* (*WmbusStatusFn)(uint8_t version, uint8_t medium, uint8_t status,
                                      char* out, size_t cap);
+
+/* What a driver does on its own, for the few that do anything: most are a
+ * title and an MVT list. Kept out of `WmbusDriver`, which is in RAM once per
+ * driver, so that those pay for one pointer and not for four. */
+typedef struct {
+    WmbusDecodeFn     decode;   /* NULL → generic OMS walker + `title`     */
+    WmbusDecodeExFn   decode_ex;/* preferred when set; receives full ctx   */
+    WmbusNotesFn      notes;    /* optional; with a decoder: decrypted only */
+    WmbusStatusFn     status;   /* optional, any driver                    */
+} WmbusDriverFns;
 
 /* One row per logical meter family. Drivers live in their own .c
  * files under `src/drivers/europe/<manufacturer>/`; they expose a
@@ -120,10 +145,7 @@ typedef const char* (*WmbusStatusFn)(uint8_t version, uint8_t medium, uint8_t st
 typedef struct {
     const char*       title;    /* user-visible (e.g. "Sensus iPERL water") */
     const WmbusMVT*   mvt;      /* null-terminated MVT list                 */
-    WmbusDecodeFn     decode;   /* NULL → generic OMS walker + `title`     */
-    WmbusDecodeExFn   decode_ex;/* preferred when set; receives full ctx   */
-    WmbusNotesFn      notes;    /* optional, walker drivers only           */
-    WmbusStatusFn     status;   /* optional, any driver                    */
+    const WmbusDriverFns* fn;   /* NULL → generic OMS walker + `title`     */
 } WmbusDriver;
 
 /* Find the first registered driver whose MVT list matches the
@@ -169,9 +191,9 @@ size_t wmbus_engine_render_proprietary(const WmbusDecodeCtx* ctx,
 size_t wmbus_engine_notes(uint16_t manuf, uint8_t version, uint8_t medium,
                           const uint8_t* rec, size_t len, char* out, size_t cap);
 
-/* The meaning of bits 7..5 of the TPL status byte for the driver of (M,V,T),
+/* The meaning of bits 7..4 of the TPL status byte for the driver of (M,V,T),
  * as in WmbusStatusFn. NULL when those bits are 0 or the driver does not
- * know the code: show wmbus_tpl_status_str's "MFCT xx" then. */
+ * know the code: show wmbus_tpl_status_str's "MFCT xx" or "TEMP ERR" then. */
 const char* wmbus_engine_status(uint16_t manuf, uint8_t version, uint8_t medium,
                                 uint8_t status, char* out, size_t cap);
 

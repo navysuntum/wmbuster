@@ -123,7 +123,7 @@ name, in this order:
 | `Un` | sub-unit |
 
 `Volume#1`, `EnergyT2`, `FlowTMax#3`. A name too long for the 11-character
-label is shortened (`FlowT`, `dT`, `Flow`, `En`, `Vol`); a row whose marks
+label is shortened (`FlowT`, `dT`, `Flow`, `En`, `Vol`, `AngUI`); a row whose marks
 still do not fit is left out. A current value the meter flags with a record
 error shows as `error`; flagged stored values are left out.
 
@@ -190,7 +190,10 @@ Known limitations:
 Q-Caloric, ista doprimo HCA, ista heat meter, Brunata Futura+), so the meter
 list shows the right name. Q-Caloric sends plain OMS records (wmbusmeters
 `qcaloric.xmq`); its walk-by telegrams are read as described below. ista
-`IST,a9,04/0c` is a heat meter (`istaheat.xmq`). wmbusmeters has no ista or
+`IST,a9,04/0c` is a heat meter (`istaheat.xmq`), `IST,31/33,07` a radio net 3
+water meter in OMS mode (`istawater.xmq`: C1, mode 7, `Volume#2` is the end of
+last month). `IST,29,07` is one too (issue #992), without a row upstream. Meters
+that send ista's own protocol instead are not read. wmbusmeters has no ista or
 Brunata HCA driver to check a layout against.
 
 `qundis/qundis_water_heat.c` covers Q-Water v2, Q-Heat v2 and Q-Smoke, which
@@ -225,6 +228,31 @@ is confirmed for water and heat. Allocators send the same encrypted header
 (`qcaloric.xmq`, test HCA4), but no public key opens one; they are read the
 same way.
 
+### Apator 162, 172 and 08
+
+`apator/apator_water.c`: water meters whose payload is not OMS.
+
+- 162 (`APA,05,06/07`, wmbusmeters `apator162.xmq`): mode 5; inside is one
+  manufacturer block (`0F`) of tagged records with a length fixed by the tag.
+  Shown are the total, the meter's date and time, the days in operation and the
+  month values (`Volume#1` is the end of the last month; empty ones are left
+  out). A meter row holds about 200 characters, so of up to 13 months the detail
+  screen shows about 8; **Log to SD** has them all. The other records are
+  skipped, and an unknown tag ends the reading: rows behind it are left out, and
+  without a total the page says `no decoder`. The last two bytes are a CRC-16/EN-13757
+  of the block from `0F` on, high byte first. wmbusmeters treats them as unknown,
+  but they fit all its telegrams except an altered copy (the second `NewAndOld`)
+  and a doubtful simulation line; when they do not fit, no value is shown
+  (`CRC mismatch`). Hour
+  and minute use the bits of wmbusmeters issue #2221 / PR #2225, which checked
+  them against a clock; upstream's master (3d1e083) still reads others.
+  Decrypted telegrams get the rows from the driver's `notes` callback, those in
+  clear from `decode_ex`.
+- 172 (`APT,04,11`) and 08 (`APT,03,03`, `APT,0F,0F`): CI 0xA0 and a counter of
+  thirds, of a m³ in the 172 and of a litre in the 08. The bytes after it are not
+  documented. The 08 is a water meter although it sends type 03, so the Info page
+  says `Gas` beside the model.
+
 ### Apator E-ITN 40
 
 `apator/apator.c` (`apatoreitn40`, `APA`/`APT` versions 09, 0A, 0D, 0E, type
@@ -254,18 +282,19 @@ Hydrus, Sharky and Aerius send OMS-conformant payloads and are plain
 descriptors in `diehl/diehl.c`. **IZAR** scrambles its payload with a 32-bit
 LFSR keystream (PRIOS); `diehl/izar.c` is a port of wmbusmeters'
 `src/driver_izar.cc` and decodes meters that use the two public default keys.
-HYDRUS 2.0 (`DME,61/76,07`) sends an error word, `04 FD 17`. Under its hex
+HYDRUS 2.0 (`DME,61/63/75/76,07`) sends an error word, `04 FD 17`. Under its hex
 `ErrFlags` row each documented bit gets a row from the mask table of Diehl's
 product specification (FW 1.1.1, p. 37): `Error` for current (`E`) and
 continuous (`A`, kept 3 days) ones, `PastError` for historical (`H`, 15
 months). Bit 23 and bits 28–31 are not in the table. The specification is for
 0x76; 0x61 rests on one telegram whose `H05` matched the display (wmbusmeters
-issue #2204). Such rows come from the `notes` callback of `WmbusDriver`, which
+issue #2204), 0x75 and 0x63 on one meter each whose status byte and error word
+name the same event (issue #1035, PR #2192). Such rows come from the `notes` callback of `WmbusDriverFns`, which
 also runs on decrypted telegrams.
 
 The same specification (p. 25) gives the TPL status byte of these meters as
 one code over the whole byte except bit 2 (low battery): 0x80 is `H05`, 0x93
-`A05`, 0x88 `E12`. The `status` callback of `WmbusDriver` turns a listed code
+`A05`, 0x88 `E12`. The `status` callback of `WmbusDriverFns` turns a listed code
 that uses bits 7..5 into `Status  A05 leakage` (`Past` for `H`), next to
 the rows of the standard bits (`ALARM`, `TEMP ERR`). An unlisted code shows
 `MFCT xx`, as on every other meter, Diehl's included: the table is not known
@@ -273,6 +302,14 @@ to hold for them. For 0x61 it rests on the issue's telegram (status 0x80,
 `H05` on the display) and one in `hydrus.xmq` (status 0xC0, `H13` in the error
 word). The table prints `E99` as 0x20, but its bit columns say
 0x02 and 0x20 is `H04`.
+
+HYDRUS 1.3 (`DME,70`) codes the status byte otherwise (its product
+specification, p. 34): the high nibble is one code, 0x30 `E7`, 0x70 `A4`, 0xB0
+`A1`, 0xD0 `A6`, 0xF0 `A7`; 0x10 stands for `E1` or `E4` and 0x90 for `A3` or
+`A5`, which cannot be told apart. 0x10 has none of bits 7..5, so the `status`
+callback is asked about bit 4 too when it is set without them. Bits 2 (`A9`, low
+battery) and 3 (`C1`) keep their standard rows. The error word of these meters is
+not described and stays raw.
 
 The high-resolution volume (`0E 91 71`) needs nothing special: the VIF and
 its correction factor VIFE give the scale, and the walker applies both (shown
@@ -331,7 +368,8 @@ compact frame. It looks the format up in two places:
 
 - a built-in table of the `compact_frame_formats` in wmbusmeters'
   `drivers/src/<driver>.xmq` (kamwater, kamheat, kampress, em24, omnipower,
-  engelmann_faw, sensostar), keyed by manufacturer and medium (for CI 0x73
+  engelmann_faw, sensostar), and two Kamstrup formats of its open PR #2224
+  (signatures 5714 and 3F04), keyed by manufacturer and medium (for CI 0x73
   those of the long TPL header);
 - a 250-byte ring of formats learned at runtime from full frames, keyed by
   the signature only, as in wmbusmeters. The oldest format is evicted first.

@@ -12,7 +12,7 @@ static const WmbusMVT k_mvt_iwm[] = {
 };
 const WmbusDriver wmbus_drv_bm_iwmtx5 = {
     .title = "BMeters IWM-TX5",
-    .mvt = k_mvt_iwm, .decode = NULL,
+    .mvt = k_mvt_iwm,
 };
 
 static const WmbusMVT k_mvt_hcalm3[] = {
@@ -21,7 +21,7 @@ static const WmbusMVT k_mvt_hcalm3[] = {
 };
 const WmbusDriver wmbus_drv_bm_hydrocalm3 = {
     .title = "BMeters Hydrocal M3",
-    .mvt = k_mvt_hcalm3, .decode = NULL,
+    .mvt = k_mvt_hcalm3,
 };
 
 static const WmbusMVT k_mvt_hcalm4[] = {
@@ -30,7 +30,7 @@ static const WmbusMVT k_mvt_hcalm4[] = {
 };
 const WmbusDriver wmbus_drv_bm_hydrocalm4 = {
     .title = "BMeters Hydrocal M4",
-    .mvt = k_mvt_hcalm4, .decode = NULL,
+    .mvt = k_mvt_hcalm4,
 };
 
 static const WmbusMVT k_mvt_hclima[] = {
@@ -40,7 +40,7 @@ static const WmbusMVT k_mvt_hclima[] = {
 };
 const WmbusDriver wmbus_drv_bm_hydroclima = {
     .title = "BMeters Hydroclima",
-    .mvt = k_mvt_hclima, .decode = NULL,
+    .mvt = k_mvt_hclima,
 };
 
 static const WmbusMVT k_mvt_rfmamb[] = {
@@ -49,5 +49,5 @@ static const WmbusMVT k_mvt_rfmamb[] = {
 };
 const WmbusDriver wmbus_drv_bm_rfmamb = {
     .title = "BMeters RFM-AMB",
-    .mvt = k_mvt_rfmamb, .decode = NULL,
+    .mvt = k_mvt_rfmamb,
 };

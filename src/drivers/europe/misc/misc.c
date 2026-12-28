@@ -14,7 +14,7 @@ static const WmbusMVT k_mvt_aventies[] = {
 };
 const WmbusDriver wmbus_drv_aventies = {
     .title = "Aventies meter",
-    .mvt = k_mvt_aventies, .decode = NULL,
+    .mvt = k_mvt_aventies,
 };
 
 /* Amrest Unismart gas */
@@ -25,7 +25,7 @@ static const WmbusMVT k_mvt_unismart[] = {
 };
 const WmbusDriver wmbus_drv_unismart = {
     .title = "Amrest Unismart gas",
-    .mvt = k_mvt_unismart, .decode = NULL,
+    .mvt = k_mvt_unismart,
 };
 
 /* Innotas / Rossweiner Eurisii HCA */
@@ -38,7 +38,7 @@ static const WmbusMVT k_mvt_eurisii[] = {
 };
 const WmbusDriver wmbus_drv_eurisii = {
     .title = "Innotas Eurisii HCA",
-    .mvt = k_mvt_eurisii, .decode = NULL,
+    .mvt = k_mvt_eurisii,
 };
 
 /* GWF gas + Enercal heat */
@@ -50,7 +50,7 @@ static const WmbusMVT k_mvt_gwf[] = {
 };
 const WmbusDriver wmbus_drv_gwf = {
     .title = "GWF meter",
-    .mvt = k_mvt_gwf, .decode = NULL,
+    .mvt = k_mvt_gwf,
 };
 
 /* ELR (Emerlin868, EV200) */
@@ -62,7 +62,7 @@ static const WmbusMVT k_mvt_elr[] = {
 };
 const WmbusDriver wmbus_drv_elr = {
     .title = "ELR meter",
-    .mvt = k_mvt_elr, .decode = NULL,
+    .mvt = k_mvt_elr,
 };
 
 /* Werhle MOD-WM */
@@ -73,7 +73,7 @@ static const WmbusMVT k_mvt_werhle[] = {
 };
 const WmbusDriver wmbus_drv_werhle = {
     .title = "Werhle MOD-WM",
-    .mvt = k_mvt_werhle, .decode = NULL,
+    .mvt = k_mvt_werhle,
 };
 
 /* Watertech */
@@ -84,7 +84,7 @@ static const WmbusMVT k_mvt_wtt[] = {
 };
 const WmbusDriver wmbus_drv_watertech = {
     .title = "Watertech water",
-    .mvt = k_mvt_wtt, .decode = NULL,
+    .mvt = k_mvt_wtt,
 };
 
 /* WEH 07 water */
@@ -96,7 +96,7 @@ static const WmbusMVT k_mvt_weh[] = {
 };
 const WmbusDriver wmbus_drv_weh = {
     .title = "WEH 07 water",
-    .mvt = k_mvt_weh, .decode = NULL,
+    .mvt = k_mvt_weh,
 };
 
 /* Q400 / Qualcosonic (UAB Axis) */
@@ -110,7 +110,7 @@ static const WmbusMVT k_mvt_axis[] = {
 };
 const WmbusDriver wmbus_drv_axis = {
     .title = "UAB Axis water/heat",
-    .mvt = k_mvt_axis, .decode = NULL,
+    .mvt = k_mvt_axis,
 };
 
 /* VIPA Kaden HCA */
@@ -121,7 +121,7 @@ static const WmbusMVT k_mvt_vip[] = {
 };
 const WmbusDriver wmbus_drv_vipa_kaden = {
     .title = "VIPA Kaden HCA",
-    .mvt = k_mvt_vip, .decode = NULL,
+    .mvt = k_mvt_vip,
 };
 
 /* Relay PadPuls / generic */
@@ -132,7 +132,7 @@ static const WmbusMVT k_mvt_rel[] = {
 };
 const WmbusDriver wmbus_drv_relay = {
     .title = "Relay gateway",
-    .mvt = k_mvt_rel, .decode = NULL,
+    .mvt = k_mvt_rel,
 };
 
 /* Ecomess Picoflux water */
@@ -143,7 +143,7 @@ static const WmbusMVT k_mvt_ecm[] = {
 };
 const WmbusDriver wmbus_drv_picoflux = {
     .title = "Ecomess Picoflux",
-    .mvt = k_mvt_ecm, .decode = NULL,
+    .mvt = k_mvt_ecm,
 };
 
 /* Fiotech */
@@ -154,7 +154,7 @@ static const WmbusMVT k_mvt_fio[] = {
 };
 const WmbusDriver wmbus_drv_fiotech = {
     .title = "Fiotech water",
-    .mvt = k_mvt_fio, .decode = NULL,
+    .mvt = k_mvt_fio,
 };
 
 /* Sappel water (legacy Diehl rebadge) */
@@ -165,7 +165,7 @@ static const WmbusMVT k_mvt_sap[] = {
 };
 const WmbusDriver wmbus_drv_sappel = {
     .title = "Sappel water",
-    .mvt = k_mvt_sap, .decode = NULL,
+    .mvt = k_mvt_sap,
 };
 
 /* Hydrometer fallback */
@@ -176,7 +176,7 @@ static const WmbusMVT k_mvt_hyd[] = {
 };
 const WmbusDriver wmbus_drv_hydrometer = {
     .title = "Hydrometer meter",
-    .mvt = k_mvt_hyd, .decode = NULL,
+    .mvt = k_mvt_hyd,
 };
 
 /* BFW 240-Radio: full decoder lives in misc/bfw240radio.c — this file
@@ -190,7 +190,7 @@ static const WmbusMVT k_mvt_brunatawm[] = {
 };
 const WmbusDriver wmbus_drv_brunatawm = {
     .title = "Brunata water",
-    .mvt = k_mvt_brunatawm, .decode = NULL,
+    .mvt = k_mvt_brunatawm,
 };
 
 /* Relay PadPuls M2 pulse counter (padpulsm2.xmq). Upstream detects it
@@ -204,7 +204,7 @@ static const WmbusMVT k_mvt_padpulsm2[] = {
 };
 const WmbusDriver wmbus_drv_padpulsm2 = {
     .title = "Relay PadPuls M2",
-    .mvt = k_mvt_padpulsm2, .decode = NULL,
+    .mvt = k_mvt_padpulsm2,
 };
 
 /* Kaden / Ecomess type 07 water meter, sold under three codes
@@ -217,7 +217,7 @@ static const WmbusMVT k_mvt_kadenwater[] = {
 };
 const WmbusDriver wmbus_drv_kadenwater = {
     .title = "Kaden water",
-    .mvt = k_mvt_kadenwater, .decode = NULL,
+    .mvt = k_mvt_kadenwater,
 };
 
 /* Kayon add-on radio module for water meters of other brands
@@ -230,7 +230,7 @@ static const WmbusMVT k_mvt_kayonwater[] = {
 };
 const WmbusDriver wmbus_drv_kayonwater = {
     .title = "Kayon water",
-    .mvt = k_mvt_kayonwater, .decode = NULL,
+    .mvt = k_mvt_kayonwater,
 };
 
 /* Orno water: total, and the volume at the billing date sent as tariff 1
@@ -242,7 +242,7 @@ static const WmbusMVT k_mvt_ornwater[] = {
 };
 const WmbusDriver wmbus_drv_ornwater = {
     .title = "Orno water",
-    .mvt = k_mvt_ornwater, .decode = NULL,
+    .mvt = k_mvt_ornwater,
 };
 
 /* Sensus iPERL sold as Actis Link, DES-encrypted (actislink.xmq) */
@@ -252,7 +252,7 @@ static const WmbusMVT k_mvt_actislink[] = {
 };
 const WmbusDriver wmbus_drv_actislink = {
     .title = "Actis Link water",
-    .mvt = k_mvt_actislink, .decode = NULL,
+    .mvt = k_mvt_actislink,
 };
 
 /* Baylan heat meter, energy as a 32-bit real (baylanheat.xmq) */
@@ -262,7 +262,7 @@ static const WmbusMVT k_mvt_baylanheat[] = {
 };
 const WmbusDriver wmbus_drv_baylanheat = {
     .title = "Baylan heat",
-    .mvt = k_mvt_baylanheat, .decode = NULL,
+    .mvt = k_mvt_baylanheat,
 };
 
 /* Janz eRegister water (janzeregister.xmq) */
@@ -272,7 +272,7 @@ static const WmbusMVT k_mvt_janzeregister[] = {
 };
 const WmbusDriver wmbus_drv_janzeregister = {
     .title = "Janz eRegister water",
-    .mvt = k_mvt_janzeregister, .decode = NULL,
+    .mvt = k_mvt_janzeregister,
 };
 
 /* Joy Technology H100 heat cost allocator (joyh100.xmq) */
@@ -284,7 +284,7 @@ static const WmbusMVT k_mvt_joyh100[] = {
 };
 const WmbusDriver wmbus_drv_joyh100 = {
     .title = "Joy H100 HCA",
-    .mvt = k_mvt_joyh100, .decode = NULL,
+    .mvt = k_mvt_joyh100,
 };
 
 /* Brunata-Metrona heat cost allocators (metronahca.xmq,
@@ -296,7 +296,7 @@ static const WmbusMVT k_mvt_metrona_hca[] = {
 };
 const WmbusDriver wmbus_drv_metrona_hca = {
     .title = "Metrona HCA",
-    .mvt = k_mvt_metrona_hca, .decode = NULL,
+    .mvt = k_mvt_metrona_hca,
 };
 
 /* Deltamess Trinnity heat, microClima records (trinnityheat.xmq) */
@@ -306,7 +306,7 @@ static const WmbusMVT k_mvt_trinnityheat[] = {
 };
 const WmbusDriver wmbus_drv_trinnityheat = {
     .title = "Deltamess Trinnity",
-    .mvt = k_mvt_trinnityheat, .decode = NULL,
+    .mvt = k_mvt_trinnityheat,
 };
 
 /* Pipersberg gas meter (pipersberggas.xmq), sent by an Elster (version 0x3A)
@@ -318,5 +318,5 @@ static const WmbusMVT k_mvt_pipersberg[] = {
 };
 const WmbusDriver wmbus_drv_pipersberggas = {
     .title = "Pipersberg gas",
-    .mvt = k_mvt_pipersberg, .decode = NULL,
+    .mvt = k_mvt_pipersberg,
 };

@@ -14,7 +14,7 @@ static const WmbusMVT k_mvt_minomess[] = {
 };
 const WmbusDriver wmbus_drv_zenner_minomess = {
     .title = "Zenner Minomess water",
-    .mvt = k_mvt_minomess, .decode = NULL,
+    .mvt = k_mvt_minomess,
 };
 
 /* Zenner IUWS ultrasonic water (uiws.xmq). ZRI,99,07 before the
@@ -25,7 +25,7 @@ static const WmbusMVT k_mvt_uiws[] = {
 };
 const WmbusDriver wmbus_drv_zenner_uiws = {
     .title = "Zenner IUWS water",
-    .mvt = k_mvt_uiws, .decode = NULL,
+    .mvt = k_mvt_uiws,
 };
 
 static const WmbusMVT k_mvt_c5isf[] = {
@@ -36,7 +36,7 @@ static const WmbusMVT k_mvt_c5isf[] = {
 };
 const WmbusDriver wmbus_drv_zenner_c5isf = {
     .title = "Zenner C5-ISF heat",
-    .mvt = k_mvt_c5isf, .decode = NULL,
+    .mvt = k_mvt_c5isf,
 };
 
 /* CalToSe — Zenner HCA (and the legacy ZRM/ZEN codes). */
@@ -50,5 +50,5 @@ static const WmbusMVT k_mvt_zenhca[] = {
 };
 const WmbusDriver wmbus_drv_zenner_hca = {
     .title = "Zenner HCA",
-    .mvt = k_mvt_zenhca, .decode = NULL,
+    .mvt = k_mvt_zenhca,
 };

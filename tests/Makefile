@@ -34,6 +34,18 @@ APATOR_HCA_SRC = test_apator_hca.c \
 test_apator_hca: $(APATOR_HCA_SRC)
 	$(CC) $(CFLAGS) $(APATOR_HCA_SRC) -o $@
 
+APATOR_WATER_SRC = test_apator_water.c \
+               ../src/app/telegram.c \
+               ../src/app/text_rows.c \
+               ../src/drivers/engine/driver.c \
+               ../src/drivers/engine/oms_split.c \
+               ../src/drivers/engine/registry.c \
+               $(wildcard ../src/drivers/europe/*/*.c) \
+               $(wildcard ../src/protocol/*.c)
+
+test_apator_water: $(APATOR_WATER_SRC)
+	$(CC) $(CFLAGS) $(APATOR_WATER_SRC) -o $@
+
 PORTS_SRC = test_ports.c \
             ../src/drivers/europe/bmeters/hydrodigit.c \
             ../src/drivers/europe/bmeters/hydroclima_v34.c \
@@ -309,10 +321,11 @@ QUNDIS_SRC = test_qundis.c \
 test_qundis: $(QUNDIS_SRC)
 	$(CC) $(CFLAGS) $(QUNDIS_SRC) -o $@
 
-check: test_meter_table test_scan_scroll test_qundis test_telegram test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meters_merge test_meters_swap test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer test_presets test_log_buf
+check: test_meter_table test_scan_scroll test_qundis test_telegram test_crc test_link test_izar test_apator_hca test_apator_water test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meters_merge test_meters_swap test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer test_presets test_log_buf
 	./test_link
 	./test_izar
 	./test_apator_hca
+	./test_apator_water
 	./test_ports
 	./test_crc
 	./test_aes
@@ -348,6 +361,6 @@ check-flipper:
 	../.ufbt/toolchain/current/bin/python3 -B ../scripts/test_flipper.py
 
 clean:
-	rm -f test_meter_table test_scan_scroll test_qundis test_telegram test_crc test_link test_izar test_apator_hca test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meters_merge test_meters_swap test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer test_presets test_log_buf
+	rm -f test_meter_table test_scan_scroll test_qundis test_telegram test_crc test_link test_izar test_apator_hca test_apator_water test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meters_merge test_meters_swap test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer test_presets test_log_buf
 
 .PHONY: check check-flipper clean

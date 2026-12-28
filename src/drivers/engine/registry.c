@@ -28,6 +28,7 @@ extern const WmbusDriver wmbus_drv_techem_fmradio4;
 extern const WmbusDriver wmbus_drv_qundis_hca;
 extern const WmbusDriver wmbus_drv_ista_hca;
 extern const WmbusDriver wmbus_drv_ista_heat;
+extern const WmbusDriver wmbus_drv_ista_water;
 extern const WmbusDriver wmbus_drv_brunata_hca;
 
 /* === OMS-walker drivers (no custom decode, just labels) === */
@@ -187,6 +188,7 @@ const WmbusDriver* const wmbus_engine_registry[] = {
     &wmbus_drv_qundis_hca,
     &wmbus_drv_ista_hca,
     &wmbus_drv_ista_heat,
+    &wmbus_drv_ista_water,
     &wmbus_drv_brunata_hca,
     &wmbus_drv_diehl_izar,
 

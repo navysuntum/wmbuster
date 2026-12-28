@@ -317,8 +317,22 @@ static void test_hydrus(void) {
     check("Hydrus: undocumented bits are not named",
           strstr(text, "ErrFlags  F0800000\n") && !strstr(text, "Error  "), text);
     decode_hydrus("70", "00000800", "71");
-    check("Hydrus: no names for another version",
+    check("Hydrus 1.3: its error word is not described",
           strstr(text, "ErrFlags  00080000\n") && !strstr(text, "H05"), text);
+    /* The error words of wmbusmeters issue #1035 (75) and PR #2192 (63). */
+    decode_hydrus("75", "00007000", "71");
+    check("Hydrus 75: error word",
+          strstr(text, "Diehl Hydrus water\n") &&
+              strstr(text, "PastError  H11 undersized\nPastError  H06 backflow\n"
+                           "PastError  H17 fallback\n"), text);
+    decode_hydrus("63", "0000000D", "71");
+    check("Diehl 63: error word",
+          strstr(text, "Diehl water\n") &&
+              strstr(text, "PastError  H12 no usage\nPastError  H14 freeze risk\n"
+                           "PastError  H13 high temp\n"), text);
+    decode_hydrus("7B", "0000000D", "71");
+    check("Diehl 7B: no names", strstr(text, "ErrFlags  0D000000\n") && !strstr(text, "PastError"),
+          text);
 
     /* Every documented bit: the rows stop at the buffer, never cut. */
     decode_hydrus("76", "FFFFFFFF", "71");
@@ -369,9 +383,9 @@ static void test_hydrus_status(void) {
         /* Bit 2, low battery, goes with any code. */
         for(size_t i = 0; i < sizeof(S) / sizeof(S[0]); i++)
             if(S[i].sts == (sts & 0xFB)) label = S[i].label, value = S[i].value;
-        for(int k = 0; k < 2; k++) {
-            const char* got = wmbus_engine_status(dme, k ? 0x61 : 0x76, 0x07, (uint8_t)sts,
-                                                  v, sizeof(v));
+        static const uint8_t vers[] = {0x76, 0x61, 0x75, 0x63};
+        for(size_t k = 0; k < sizeof(vers); k++) {
+            const char* got = wmbus_engine_status(dme, vers[k], 0x07, (uint8_t)sts, v, sizeof(v));
             if(label ? (got && !strcmp(got, label) && !strcmp(v, value)) : !got) continue;
             ok = false;
             snprintf(msg, sizeof(msg), "status %02X: %s %s", sts, got ? got : "-", got ? v : "");
@@ -379,10 +393,28 @@ static void test_hydrus_status(void) {
     }
     check("Hydrus status: all 256 bytes", ok, msg);
 
+    /* HYDRUS 1.3 (DME,70): the high nibble, specification p. 34. */
+    static const char* const N[16] = {
+        [0x1] = "E1/E4 temp/sonic", [0x3] = "E7 air in pipe",  [0x7] = "A4 sensor fault",
+        [0x9] = "A3/A5 idle/leak",  [0xB] = "A1 backflow",     [0xD] = "A6 below 3 C",
+        [0xF] = "A7 air in pipe"};
+    ok = true;
+    for(unsigned sts = 0; sts <= 0xFF; sts++) {
+        static const uint8_t media[] = {0x06, 0x07, 0x16};
+        for(size_t k = 0; k < sizeof(media); k++) {
+            const char* got = wmbus_engine_status(dme, 0x70, media[k], (uint8_t)sts, v, sizeof(v));
+            const char* want = N[sts >> 4];
+            if(want ? (got && !strcmp(got, "Status") && !strcmp(v, want)) : !got) continue;
+            ok = false;
+            snprintf(msg, sizeof(msg), "status %02X: %s %s", sts, got ? got : "-", got ? v : "");
+        }
+    }
+    check("Hydrus 1.3 status: all 256 bytes", ok, msg);
+
     /* Other meters, Diehl's too, keep "MFCT xx". */
     static const struct { const char* m; uint8_t ver, med; } O[] = {
-        {"DME", 0x70, 0x07}, {"DME", 0x75, 0x07}, {"DME", 0x7B, 0x07}, {"DME", 0x63, 0x07},
-        {"DME", 0x41, 0x04}, {"DME", 0x30, 0x03}, {"DME", 0x76, 0x04}, {"HYD", 0x24, 0x07},
+        {"DME", 0x75, 0x04}, {"DME", 0x7B, 0x07}, {"DME", 0x63, 0x06},
+        {"HYD", 0x70, 0x07}, {"DME", 0x41, 0x04}, {"DME", 0x30, 0x03}, {"DME", 0x76, 0x04}, {"HYD", 0x24, 0x07},
         {"HYD", 0x8B, 0x07}, {"HYD", 0x76, 0x07}, {"SAP", 0x00, 0x07}, {"TCH", 0x95, 0x37},
         {"TCH", 0x94, 0x08}, {"KAM", 0x76, 0x07}, {"QDS", 0x1A, 0x07},
     };
@@ -487,6 +519,25 @@ static void test_status_behind_adapter(void) {
     check("adapter, decrypted: notes, status and model of the meter",
           t.dec_ok && strstr(text, "PastError  H05 leakage\n") && !strcmp(s, "Past=H05 leakage;") &&
               !strcmp(model_of(&t), "Diehl Hydrus water"), text);
+
+    /* HYDRUS 1.3: the code beside the standard bits, or in place of bit 4. */
+    static const struct { uint8_t sts; const char* want; } H13[] = {
+        {0x00, "Status=OK;"},
+        {0x10, "Status=E1/E4 temp/sonic;"},
+        {0x1C, "Status=POWER LOW;Status=PERM ERR;Status=E1/E4 temp/sonic;"},
+        {0x30, "Status=TEMP ERR;Status=E7 air in pipe;"},
+        {0x20, "Status=MFCT 20;"},
+    };
+    for(size_t i = 0; i < sizeof(H13) / sizeof(H13[0]); i++) {
+        char hex[64];
+        snprintf(hex, sizeof(hex), "0F44" "A51178563412" "7007" "7A01%02X0000" "0413E803", H13[i].sts);
+        t = decode(hex, NULL);
+        s = shown_status(&t);
+        check("Hydrus 1.3: status rows", !strcmp(s, H13[i].want), s);
+    }
+    t = decode("0F44" HYDRUS_LINK "76077A01100000" "0413E803", NULL);
+    s = shown_status(&t);
+    check("Hydrus 2.0: bit 4 alone stays standard", !strcmp(s, "Status=TEMP ERR;"), s);
 
     /* A sender with a driver keeps it, in clear and locked. */
     t = decode(BEHIND(FM_RADIO4, "80", "0000", OPEN_REC), NULL);
@@ -687,6 +738,58 @@ static void test_qundis_walkby(void) {
     }
 }
 
+/* Compact frames whose format wmbusmeters PR #2224 adds, with the synthetic
+ * telegrams of that PR (its ELL session number says encrypted, here 0: in
+ * clear). No full frame was heard before. */
+static void test_compact_builtin(void) {
+    memset(&compact, 0, sizeof(compact));
+    WmbusTelegram tg = decode("3B442D2C7856341240048D208D1620D2007223" "7914578970"
+                              "39300000CD81010098FF0000CAA800008F19E110C8010000543CE02E000018730100"
+                              "413C", NULL);
+    check("compact 5714: MULTICAL 303 in GJ",
+          tg.ci == 0x79 && strstr(text, "Energy  123450000 kJ\n") &&
+              strstr(text, "Volume  987.65 m^3\n") && strstr(text, "FlowTemp  65.43 C\n") &&
+              strstr(text, "RetTemp  43.21 C\n") && strstr(text, "Date#1  2026-12-01\n") &&
+              strstr(text, "Energy#1  120000000 kJ\n") && strstr(text, "Volume#1  950 m^3\n"),
+          text);
+    tg = decode("22442D2C785634121D168D208D1620D200FE05" "79043F6A61"
+                "000040E20100C0D4010013", NULL);
+    check("compact 3F04: flowIQ 2200",
+          tg.ci == 0x79 && strstr(text, "123.456 m") && strstr(text, "120.000 m") &&
+              !strstr(text, "wait full frame"), text);
+    check("neither was learned", compact.used == 0, NULL);
+}
+
+/* wmbusmeters issue #2231: a warm Waterstar M. Synthetic, in clear. */
+static void test_waterstarm_warm(void) {
+    decode("1444C5147856341270067A01000000" "0413E8030000", NULL);
+    check("EFE,70,06 is a Waterstar M", !strcmp(text, "DWZ Waterstar M\nVolume  1 m^3\n"), text);
+    const char* model = wmbus_engine_model_name(lf.M, lf.version, lf.medium);
+    check("EFE,70,06 has a model name", model && !strcmp(model, "DWZ Waterstar M"), model);
+}
+
+/* The records of the two wmbusmeters istawater.xmq telegrams, sent in clear
+ * under a made-up ID (upstream logs them decrypted, with a mode 7 header). */
+static void test_ista_water(void) {
+    decode("244474267856341231077A01000000" "0C136960320082016C1E398C011362603200"
+           "2F2F2F2F2F2F", NULL);
+    check("ista water",
+          !strcmp(text, "ista water\nVolume  326.069 m^3\nDate#2  2024-09-30\n"
+                        "Volume#2  326.062 m^3\n"), text);
+    decode("284474267856341233077A01000000" "0C139166000082016C5F318C011321540000"
+           "C20F6C4932EA0F3A0000", NULL);
+    check("ista water, version 33",
+          strstr(text, "ista water\nVolume  6.691 m^3\nDate#2  2026-01-31\n"
+                       "Volume#2  5.421 m^3\n") == text, text);
+    static const struct { uint8_t v, t; const char* want; } M[] = {
+        {0x29, 0x07, "ista water"}, {0x31, 0x07, "ista water"}, {0x33, 0x07, "ista water"},
+        {0xA9, 0x04, "ista heat meter"}, {0x31, 0x08, "ista doprimo HCA"}, {0x30, 0x07, NULL}};
+    for(size_t i = 0; i < sizeof(M) / sizeof(M[0]); i++) {
+        const char* m = wmbus_engine_model_name(0x2674, M[i].v, M[i].t);
+        check("ista model names", M[i].want ? m && !strcmp(m, M[i].want) : !m, m);
+    }
+}
+
 static void test_rows(void) {
     decode(QUALCO, NULL);
     check("cooling energy is not crowded out", strstr(text, "EnergyRev  220"), text);
@@ -731,6 +834,9 @@ int main(void) {
     test_hydrus_status();
     test_status_behind_adapter();
     test_qundis_walkby();
+    test_compact_builtin();
+    test_waterstarm_warm();
+    test_ista_water();
     test_rows();
     if(failures) printf("%d failure(s)\n", failures);
     else printf("all telegram tests passed\n");

@@ -8,6 +8,21 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 ## [Unreleased]
 
 ### Added
+- Apator 162, 172 and 08 water meters show their total. They showed an empty
+  page or a hex dump. The 162 also shows its date and time, days in operation
+  and the last months, as many as fit (about 8); **Log to SD** has all it sends,
+  up to 13. The 08 was called a gas meter.
+- Compact telegrams of Kamstrup MULTICAL 303 meters that count in GJ and of
+  flowIQ 2200 (version 0x1D) show their readings at once. They showed
+  `wait full frame` until a full telegram came.
+- Diehl HYDRUS 1.3 (version 0x70): the **Status** rows name its error codes, such
+  as `E7 air in pipe`. Versions 0x63 and 0x75 use the names of the HYDRUS 2.0,
+  for the error word too.
+- ista radio net 3 water meters that send OMS telegrams (`IST,29/31/33,07`) are
+  named.
+- Phase angles of electricity meters (`AngleUU` between voltages, `AngleUI`
+  between voltage and current) are shown, in degrees.
+- The warm water version of the Waterstar M (`EFE,70,06`) is named.
 - Qundis walk-by telegrams of heat meters that count in 100 Wh show their
   readings and monthly consumption.
 
