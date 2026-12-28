@@ -11,6 +11,10 @@ import subprocess
 import sys
 
 HOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "claude-guard-bash.sh")
+# The home folder holds the repository, also when this is a copy in a temporary
+# folder: `find ~ -delete` is refused because it gets to the repository.
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+ENV = {**os.environ, "HOME": os.path.dirname(REPO)}
 
 ALLOWED = r"""
 git status
@@ -395,7 +399,7 @@ REFUSED_BLOCKS = [
 
 def refuses(command):
     call = json.dumps({"tool_name": "Bash", "tool_input": {"command": command}})
-    ran = subprocess.run(["sh", HOOK], input=call, capture_output=True, text=True)
+    ran = subprocess.run(["sh", HOOK], input=call, capture_output=True, text=True, env=ENV)
     return ran.returncode == 2, ran.stderr
 
 

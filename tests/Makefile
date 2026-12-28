@@ -233,7 +233,7 @@ REGISTRY_SRC = test_registry.c \
                ../src/protocol/wmbus_medium.c \
                ../src/protocol/wmbus_app_layer.c
 
-test_registry: $(REGISTRY_SRC) registry_vectors.h
+test_registry: $(REGISTRY_SRC)
 	$(CC) $(CFLAGS) $(REGISTRY_SRC) -o $@
 
 APP_LAYER_SRC = test_app_layer.c \
@@ -248,12 +248,12 @@ SLICER_SRC = test_slicer.c \
              ../src/protocol/wmbus_manchester.c \
              ../src/protocol/wmbus_crc.c
 
-test_slicer: $(SLICER_SRC) ../src/radio/wmbus_slicer.h
+test_slicer: $(SLICER_SRC)
 	$(CC) $(CFLAGS) $(SLICER_SRC) -o $@
 
 PRESETS_SRC = test_presets.c
 
-test_presets: $(PRESETS_SRC) ../src/radio/wmbus_presets.h
+test_presets: $(PRESETS_SRC)
 	$(CC) $(CFLAGS) $(PRESETS_SRC) -lm -o $@
 
 LOG_BUF_SRC = test_log_buf.c \
@@ -285,11 +285,11 @@ METER_TABLE_SRC = test_meter_table.c \
 SCAN_SCROLL_SRC = test_scan_scroll.c \
                   ../src/ui/scan_scroll.c
 
-test_scan_scroll: $(SCAN_SCROLL_SRC) ../src/ui/scan_scroll.h
+test_scan_scroll: $(SCAN_SCROLL_SRC)
 	$(CC) $(CFLAGS) $(SCAN_SCROLL_SRC) -o $@
 
 # meter_table.c is included by the test, which counts its allocations.
-test_meter_table: $(METER_TABLE_SRC) ../src/app/meter_table.c ../src/app/meter_table.h
+test_meter_table: $(METER_TABLE_SRC) ../src/app/meter_table.c
 	$(CC) $(CFLAGS) $(METER_TABLE_SRC) -o $@
 
 METERS_SWAP_SRC = test_meters_swap.c \
@@ -304,7 +304,7 @@ METERS_SWAP_SRC = test_meters_swap.c \
                   ../src/protocol/wmbus_medium.c
 
 # fake/ holds the storage API of the firmware, on a card that can fail.
-test_meters_swap: $(METERS_SWAP_SRC) fake/storage/storage.h fake/toolbox/crc32_calc.h
+test_meters_swap: $(METERS_SWAP_SRC)
 	$(CC) $(CFLAGS) -Ifake $(METERS_SWAP_SRC) -o $@
 
 QUNDIS_SRC = test_qundis.c \
@@ -321,37 +321,16 @@ QUNDIS_SRC = test_qundis.c \
 test_qundis: $(QUNDIS_SRC)
 	$(CC) $(CFLAGS) $(QUNDIS_SRC) -o $@
 
-check: test_meter_table test_scan_scroll test_qundis test_telegram test_crc test_link test_izar test_apator_hca test_apator_water test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meters_merge test_meters_swap test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer test_presets test_log_buf
-	./test_link
-	./test_izar
-	./test_apator_hca
-	./test_apator_water
-	./test_ports
-	./test_crc
-	./test_aes
-	./test_kamstrup
-	./test_techem
-	./test_rssi_hist
-	./test_settings
-	./test_favourites
-	./test_meters_store
-	./test_meters_merge
-	./test_meters_swap
-	./test_meter_kinds
-	./test_value_short
-	./test_meter_interval
-	./test_tpl_crypto
-	./test_compact
-	./test_key_line
-	./test_registry
-	./test_app_layer
-	./test_slicer
-	./test_presets
-	./test_telegram
-	./test_log_buf
-	./test_meter_table
-	./test_scan_scroll
-	./test_qundis
+# Every test_*.c here is a test binary with a rule above.
+TESTS   := $(sort $(patsubst %.c,%,$(wildcard test_*.c)))
+HEADERS := $(sort $(shell find ../src . -name '*.h'))
+
+# A changed header rebuilds every test. The recipes name their sources instead
+# of $^, so headers stay off the compiler command line.
+$(TESTS): $(HEADERS)
+
+check: $(TESTS)
+	@set -e; for t in $(TESTS); do echo "./$$t"; "./$$t"; done
 	@if [ -f ../scripts/hooks/test_guard_bash.py ] && command -v python3 >/dev/null && command -v jq >/dev/null; then \
 		python3 -B ../scripts/hooks/test_guard_bash.py; \
 	else echo "guard: skipped (needs scripts/, python3 and jq)"; fi
@@ -361,6 +340,6 @@ check-flipper:
 	../.ufbt/toolchain/current/bin/python3 -B ../scripts/test_flipper.py
 
 clean:
-	rm -f test_meter_table test_scan_scroll test_qundis test_telegram test_crc test_link test_izar test_apator_hca test_apator_water test_ports test_aes test_kamstrup test_techem test_rssi_hist test_settings test_favourites test_meters_store test_meters_merge test_meters_swap test_meter_kinds test_value_short test_meter_interval test_tpl_crypto test_compact test_key_line test_registry test_app_layer test_slicer test_presets test_log_buf
+	rm -f $(TESTS)
 
 .PHONY: check check-flipper clean
