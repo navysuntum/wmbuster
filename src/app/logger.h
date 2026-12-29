@@ -9,7 +9,8 @@
  * SD log: telegrams are collected in a RAM buffer (log_buf.h) and appended
  * in chunks to this session's file in WMBUS_APP_LOG_DIR
  * (session_YYYY-MM-DD_HH-MM-SS.log from the RTC, session_noclock_<tick>.log
- * when the clock is invalid). The buffer exists only while the log is on.
+ * when the clock is invalid); at 1 MB it goes on in a new part, ..._p2.log
+ * and so on (log_buf.h). The buffer exists only while the log is on.
  *
  * When the heap is too short for the buffer, telegrams are not logged until
  * there is room; too short to open the file, they wait in the buffer, and

@@ -70,6 +70,23 @@ static bool locked(const char* mode) {
     return !strncmp(text, head, strlen(head));
 }
 
+/* ADD Grup as the meter sends it: ELL 8C, then mode 5. Synthetic frame,
+ * made-up ID and key; alarm word 01 00 80 (leakage, valve open). */
+static void test_addgrup_ell(void) {
+    static char key[] = "101112131415161718191A1B1C1D1E1F";
+    static const char frame[] =
+        "414498047856341200078C20017A0100300562039C6C8F7887BFC8F028AB14C8D97E01EFA71BC746"
+        "68DA5944B978DC83E631FD2396018EE43935D93CBA48F0C958B6";
+    WmbusTelegram tg = decode(frame, key);
+    check("ADD Grup ELL + mode 5: walker and alarm rows",
+          tg.dec_ok && strstr(text, "1.234 m^3") && strstr(text, "Valve  open 100%\n") &&
+              strstr(text, "Alarm  leakage\n") && strstr(text, "Batt left  101 months\n"),
+          text);
+    tg = decode(frame, NULL);
+    check("ADD Grup ELL + mode 5 without a key is locked",
+          locked("mode 5") && !strstr(text, "Alarm"), text);
+}
+
 /* A TPL with its own encryption inside an ELL. */
 static void test_ell(void) {
     /* CI 8C, then mode 5. */
@@ -1021,6 +1038,7 @@ static void test_other_pack(void) {
 
 int main(void) {
     test_ell();
+    test_addgrup_ell();
     test_ell_kinds();
     test_inner_address();
     test_restore_inner();

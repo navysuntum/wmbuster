@@ -8,6 +8,7 @@
 #include "../src/drivers/engine/oms_split.h"
 #include "../src/protocol/wmbus_app_layer.h"
 #include "../src/protocol/wmbus_link.h"
+#include "../src/protocol/wmbus_manuf.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -27,6 +28,8 @@ extern const WmbusDriver wmbus_drv_qundis_hca;
 extern const WmbusDriver wmbus_drv_sontex_water;
 extern const WmbusDriver wmbus_drv_kayonwater;
 extern const WmbusDriver wmbus_drv_ornwater;
+extern const WmbusDriver wmbus_drv_addgrup_wmp;
+extern const WmbusDriver wmbus_drv_lansenpu;
 
 const WmbusDriver* const wmbus_engine_registry[] = {
     &wmbus_drv_bmeters_hydrodigit,
@@ -43,6 +46,8 @@ const WmbusDriver* const wmbus_engine_registry[] = {
     &wmbus_drv_sontex_water,
     &wmbus_drv_kayonwater,
     &wmbus_drv_ornwater,
+    &wmbus_drv_addgrup_wmp,
+    &wmbus_drv_lansenpu,
 };
 const size_t wmbus_engine_registry_len =
     sizeof(wmbus_engine_registry) / sizeof(wmbus_engine_registry[0]);
@@ -336,6 +341,32 @@ int main(void) {
             want, "Backflow");
     }
 
+    /* Hydroclima version 0x33, plain form: synthetic frames (made-up ID) with
+     * the display readings of wmbusmeters issue #434 (C 670.0, U 1067.9,
+     * tC 20.8, tU 21.1; the display cuts the temperatures). */
+    {
+        static const char* const want[] = {"Now  670.0 u\n", "Previous  1067.9 u\n",
+                                           "AvgAmb  20.86 C\n",
+                                           "PrevAmb  21.13 C\n", NULL};
+        fails += run_engine("hydroclimav33 plain",
+            "2D44B009785634123308780F010100000000102DB72941082C1A260800000000"
+            "0000000000000000000000000008", want, NULL);
+    }
+    /* One byte short, without the 0x0800 word, and obfuscated (status
+     * 0x0200): no values. */
+    {
+        static const char* const want[] = {"Data  no readings\n", NULL};
+        fails += run_engine("hydroclimav33 truncated",
+            "2C44B009785634123308780F010100000000102DB72941082C1A260800000000"
+            "00000000000000000000000000", want, "Now");
+        fails += run_engine("hydroclimav33 no 0800",
+            "2D44B009785634123308780F010100000000102DB72941082C1A260800000000"
+            "0000000000000000000000000000", want, "Now");
+        fails += run_engine("hydroclimav33 obfuscated",
+            "2D44B009785634123308780F011300023ED9102DB72941082C1A260800000000"
+            "0000000000000000000000000008", want, "Now");
+    }
+
     /* Hydroclima version 0x34, hydroclimav34.xmq telegrams (frame types
      * 0x13 and 0x12) with the display readings given there. */
     {
@@ -593,6 +624,100 @@ int main(void) {
             "1B444E3E7856341201077A2A0000000A1321438A101334122F2F2F2F",
             want, NULL);
     }
+    /* ADD Grup ADX,00,07: synthetic, laid out as in the vendor's wM-Bus
+     * profile (short TPL header, alarm word 03 FD 17; the meter wraps it
+     * in an ELL 8C, which the app opens before any driver). */
+    {
+        static const char* const want[] = {
+            "ADD Grup water\n",
+            "1.234 m^3",
+            "25 C",
+            "Valve  open 100%\n",
+            "Alarm  none\n",
+            "Batt left  101 months\n",
+            NULL,
+        };
+        fails += run_engine("adx no alarms",
+            "384498047856341200077A01000020046D1B1101370413D204000004933BDC05000004933C0E01000003FD1701000002FDFD026500025B1900",
+            want, NULL);
+    }
+    {
+        static const char* const want[] = {
+            "Valve  open 10%\n",
+            "Alarm  leakage\n",
+            "Alarm  burst\n",
+            "Alarm  backflow\n",
+            "Alarm  dry\n",
+            "Alarm  low temp\n",
+            "Alarm  meter case opened\n",
+            "Alarm  magnetic field\n",
+            "Alarm  low battery\n",
+            "Alarm  hardware fault\n",
+            "Alarm  clock invalid\n",
+            "Alarm  firmware changed\n",
+            "Alarm  valve comm error\n",
+            "Alarm  valve case opened\n",
+            "Alarm  valve magnet\n",
+            NULL,
+        };
+        fails += run_engine("adx all alarms",
+            "384498047856341200077A01000020046D1B1101370413D204000004933BDC05000004933C0E01000003FD17E2E7F402FDFD026500025B1900",
+            want, "Alarm  none");
+    }
+    {
+        static const char* const want[] = {
+            "Valve  open 50%\n",
+            "Alarm  leakage\n",
+            NULL,
+        };
+        fails += run_engine("adx leakage",
+            "384498047856341200077A01000020046D1B1101370413D204000004933BDC05000004933C0E01000003FD1703008002FDFD026500025B1900",
+            want, "Alarm  burst");
+    }
+    {
+        static const char* const want[] = {
+            "Valve  open 50%\n",
+            "Alarm  none\n",
+            NULL,
+        };
+        fails += run_engine("adx reserved valve bit",
+            "384498047856341200077A01000020046D1B1101370413D204000004933BDC05000004933C0E01000003FD1707000002FDFD026500025B1900",
+            want, NULL);
+    }
+    {
+        static const char* const want[] = {
+            "Valve  closed\n",
+            NULL,
+        };
+        fails += run_engine("adx reserved bit",
+            "384498047856341200077A01000020046D1B1101370413D204000004933BDC05000004933C0E01000003FD1700080002FDFD026500025B1900",
+            want, "Alarm");
+    }
+    /* Lansen LAN-WMBUS-O-P: synthetic, the record layout and example
+     * values of Lansen's "WMBUS data format" v1.2; status 04 = low battery. */
+    {
+        static const char* const want[] = {
+            "Lansen pulse\n",
+            "67305985",
+            "16909060",
+            "09:33",
+            NULL,
+        };
+        fails += run_engine("lansen O-P",
+            "3B443330785634120A3772214365873330280707040000046D2129692A04FD3A0102030402FD971D000044FD3A04030201446D2129692A02FD0F2500",
+            want, NULL);
+    }
+    /* 28,xx is the counted meter in the long header, whatever its medium. */
+    {
+        uint16_t las;
+        wmbus_manuf_encode("LAS", &las);
+        const char* n = wmbus_engine_model_name(las, 0x28, 0x07);
+        if(!n || strcmp(n, "Lansen pulse")) {
+            fprintf(stderr, "lansen O-P: LAS,28,07 not named\n");
+            fails++;
+        }
+    }
+
     if(fails == 0) printf("\nAll port tests passed.\n");
     else           fprintf(stderr, "\n%d test(s) failed.\n", fails);
     return fails ? 1 : 0;

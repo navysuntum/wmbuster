@@ -87,6 +87,7 @@ for _name, _drivers in {
         "sensors/sensors",
         "sensus/sensus",
         "sontex/sontex",
+        "addgrup/wmp",
     ],
     "techem": [
         "techem/_compact",

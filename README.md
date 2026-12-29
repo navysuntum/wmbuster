@@ -113,7 +113,8 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   meters stay quiet and the backlight stays on. OK or Back closes it.
 - **SD logging** — raw telegrams with their link header to
   `/ext/apps_data/wmbuster/log/` for offline analysis with `rtl_433` or
-  `wmbusmeters`. The log has no decoded readings. While it can't be written,
+  `wmbusmeters`. Each launch has its own file, continued in `_p2`, `_p3`, …
+  parts of about 1 MB. The log has no decoded readings. While it can't be written,
   Scan (between the footer buttons) and **Log to SD** in Config say why:
   *SD error* (card missing, full or write-protected) or *No RAM*. The text goes
   once a write works again.

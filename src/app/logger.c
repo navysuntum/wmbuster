@@ -13,7 +13,7 @@ static FuriMutex* s_lock;
 static bool       s_on;
 static LogBuf*    s_buf; /* NULL = log off, or no memory for it yet */
 static Storage*   s_storage;
-static char       s_path[80]; /* empty until the first telegram */
+static LogFile    s_file; /* path empty until the first telegram */
 static bool       s_dirs_ok;
 
 /* A copy for the screens, which must not wait for `lock`: the worker holds it
@@ -25,6 +25,24 @@ static void unlock(void) {
     furi_mutex_release(s_lock);
 }
 
+static bool card_open(void* file, const char* path) {
+    return storage_file_open(file, path, FSAM_WRITE, FSOM_OPEN_APPEND);
+}
+
+static uint32_t card_size(void* file) {
+    return (uint32_t)storage_file_size(file);
+}
+
+static size_t card_put(void* file, const char* data, size_t len) {
+    return storage_file_write(file, data, len);
+}
+
+static bool card_close(void* file) {
+    return storage_file_close(file);
+}
+
+static const LogCard s_card = {card_open, card_size, card_put, card_close};
+
 /* The file is closed after each chunk: a crash loses only the buffer. */
 static size_t write_chunk(void* ctx, const char* data, size_t len) {
     (void)ctx;
@@ -34,12 +52,8 @@ static size_t write_chunk(void* ctx, const char* data, size_t len) {
         s_dirs_ok = storage_simply_mkdir(s_storage, WMBUS_APP_DATA_DIR) &&
                     storage_simply_mkdir(s_storage, WMBUS_APP_LOG_DIR);
     }
-    size_t n = 0;
     File* f = storage_file_alloc(s_storage);
-    if(storage_file_open(f, s_path, FSAM_WRITE, FSOM_OPEN_APPEND))
-        n = storage_file_write(f, data, len);
-    /* A failed close may have lost the data: better twice than never. */
-    if(!storage_file_close(f)) n = 0;
+    size_t n = log_file_write(&s_file, &s_card, f, data, len);
     storage_file_free(f);
     if(n < len) {
         s_dirs_ok = false; /* maybe another card next time */
@@ -52,6 +66,7 @@ static void make_buf(void) {
     if(!wmbus_heap_has(sizeof(LogBuf))) return;
     s_buf = malloc(sizeof(LogBuf));
     log_buf_init(s_buf, write_chunk, NULL);
+    s_buf->file = &s_file;
 }
 
 void wmbus_log_set(Storage* storage, bool on) {
@@ -94,22 +109,25 @@ void wmbus_log_free(void) {
     s_lock = NULL;
 }
 
-/* One file per power-on session, named by the RTC date and time. */
+/* One file per power-on session, named by the RTC date and time; long
+ * sessions go on in parts (log_buf.h). */
 static void make_path(const DateTime* dt, bool clock_ok) {
+    char* path = s_file.path;
+    const size_t cap = sizeof(s_file.path);
     if(clock_ok) {
-        snprintf(s_path, sizeof(s_path),
-                 "%s/session_%04u-%02u-%02u_%02u-%02u-%02u.log",
+        snprintf(path, cap, "%s/session_%04u-%02u-%02u_%02u-%02u-%02u.log",
                  WMBUS_APP_LOG_DIR, dt->year, dt->month, dt->day,
                  dt->hour, dt->minute, dt->second);
-        /* Same second as an earlier session: add _001, _002, ... */
-        size_t base = strlen(s_path) - 4; /* before ".log" */
-        for(unsigned k = 1; k < 1000 && storage_common_exists(s_storage, s_path); k++) {
-            snprintf(s_path + base, sizeof(s_path) - base, "_%03u.log", k);
-        }
     } else {
-        snprintf(s_path, sizeof(s_path), "%s/session_noclock_%lu.log",
+        snprintf(path, cap, "%s/session_noclock_%lu.log",
                  WMBUS_APP_LOG_DIR, (unsigned long)furi_get_tick());
     }
+    /* Same name as an earlier session: add _001, _002, ... */
+    size_t base = strlen(path) - 4; /* before ".log" */
+    for(unsigned k = 1; k < 1000 && storage_common_exists(s_storage, path); k++) {
+        snprintf(path + base, cap - base, "_%03u.log", k);
+    }
+    log_file_start(&s_file, LOG_PART_SIZE);
 }
 
 static void put_str(const char* s, uint32_t now) {
@@ -123,7 +141,7 @@ static void put_telegram(
     DateTime dt;
     furi_hal_rtc_get_datetime(&dt);
     bool clock_ok = datetime_validate_datetime(&dt);
-    if(!s_path[0]) make_path(&dt, clock_ok);
+    if(!s_file.path[0]) make_path(&dt, clock_ok);
 
     char stamp[48] = "";
     if(clock_ok) {

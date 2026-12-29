@@ -1,5 +1,5 @@
-/* BMeters Hydroclima heat cost allocator, version 0x34 — port of wmbusmeters
- * `drivers/src/hydroclimav34.xmq`.
+/* BMeters Hydroclima heat cost allocator, versions 0x34 and 0x33. 0x34 is a
+ * port of wmbusmeters `drivers/src/hydroclimav34.xmq`.
  *
  * Unlike the versions engelmann/hydroclima.c reads, the whole payload after
  * CI 0x78 is a manufacturer block:
@@ -13,7 +13,15 @@
  *     sent = ((((plain + A) ^ K[seed & 15]) + 0x02D3) ^ 0x7ADE) + D
  *
  * A comes from the address bytes; D differs per meter and follows from the
- * 0x0800 word. A short frame has no such word, so it gives no values. */
+ * 0x0800 word. A short frame has no such word, so it gives no values.
+ *
+ * Version 0x33 sends the same words in the clear when the status at [3] is 0.
+ * Not in wmbusmeters; from its issue #434 (a telegram with the display readings
+ * next to it) and the fork heinzek/wmbusmeters 3f1075a. Most 0x33 telegrams
+ * published so far are obfuscated (status 0x0200, no 0x0800 word): the formula
+ * above does not fit them and no display readings are known, so no values.
+ * One file and one driver for both: the bmeters pack is the largest one, with
+ * next to no room left under PACK_HEAP (src/app/driver_packs.c). */
 
 #include "../../engine/driver.h"
 
@@ -43,13 +51,15 @@ static size_t decode_v34(const WmbusDecodeCtx* ctx, char* o, size_t cap) {
     const uint8_t* id = ctx->a_raw;
     size_t len = ctx->apdu_len;
 
+    bool plain = ctx->version == 0x33;
     size_t k_at = 0; /* offset of the 0x0800 word */
     if(id && len >= 3 && m[0] == 0x0F) {
-        if(m[2] == 0x13 && len >= 35) k_at = 33;
-        if(m[2] == 0x12 && len >= 33) k_at = 31;
+        if((plain || m[2] == 0x13) && len >= 35) k_at = 33;
+        else if(!plain && m[2] == 0x12 && len >= 33) k_at = 31;
     }
+    if(plain && k_at && (le16(m + 3) != 0 || le16(m + k_at) != 0x0800)) k_at = 0;
     if(!k_at) {
-        /* Short or unknown frame: say so, show no numbers. */
+        /* Short, unknown or unreadable frame: say so, show no numbers. */
         return (size_t)snprintf(o, cap, "%sData  no readings\n", k_title);
     }
 
@@ -57,10 +67,12 @@ static size_t decode_v34(const WmbusDecodeCtx* ctx, char* o, size_t cap) {
     uint16_t k = k_key[m[1] & 0x0F];
     uint16_t d = (uint16_t)(le16(m + k_at) - obfuscate(0x0800, a, k));
 
-    uint16_t u  = reveal(le16(m + 9), a, k, d);
-    uint16_t tu = reveal(le16(m + 11), a, k, d);
-    uint16_t c  = reveal(le16(m + 13), a, k, d);
-    uint16_t tc = reveal(le16(m + 15), a, k, d);
+    uint16_t w[4]; /* U, tU, C, tC */
+    for(size_t i = 0; i < 4; i++) {
+        w[i] = le16(m + 9 + 2 * i);
+        if(!plain) w[i] = reveal(w[i], a, k, d);
+    }
+    uint16_t u = w[0], tu = w[1], c = w[2], tc = w[3];
 
     /* C / tC: this billing period, U / tU: the previous one. */
     return (size_t)snprintf(
@@ -71,6 +83,7 @@ static size_t decode_v34(const WmbusDecodeCtx* ctx, char* o, size_t cap) {
 }
 
 static const WmbusMVT k_mvt[] = {
+    {"BMP", 0x33, 0x08},
     {"BMP", 0x34, 0x08},
     { {0}, 0, 0 }
 };

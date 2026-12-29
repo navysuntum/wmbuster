@@ -47,7 +47,9 @@ version byte and medium byte.
 - **From your meter:** enable **Scan → Config → Log to SD** (it starts Off on
   every launch), wait for a frame, and
   open `/ext/apps_data/wmbuster/log/session_YYYY-MM-DD_HH-MM-SS.log`
-  (`session_noclock_<tick>.log` when the Flipper clock is not set). Every telegram is a
+  (`session_noclock_<tick>.log` when the Flipper clock is not set). A file that
+  has reached 1 MB is followed by `..._p2.log`, `..._p3.log` and so on: the newest
+  telegrams are in the highest number. Every telegram is a
   `RAW` line (hex) and a `JSON` line with `manuf`, `ver` and `med`. The last ones
   reach the card within about 10 seconds, or when you switch the log off or leave
   the app. What the app makes of a telegram is on the meter's Data page.

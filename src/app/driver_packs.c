@@ -7,8 +7,8 @@
 #include <stdio.h>
 
 /* What loading the largest pack takes at its peak, relocation tables and file
- * buffer included, for about 75 ms. Measured: bmeters 22944 bytes, misc 21688,
- * the others up to 20040; once loaded they hold 13.8 to 18.1 KB. */
+ * buffer included, for about 75 ms. Measured: bmeters 22944 bytes, misc 22664,
+ * the others up to 20040; once loaded they hold 13.8 to 18.5 KB. */
 #define PACK_HEAP  23040
 /* Its largest single block: the code, 11.3 KB in bmeters. */
 #define PACK_BLOCK (12 * 1024)

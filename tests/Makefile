@@ -47,6 +47,7 @@ test_apator_water: $(APATOR_WATER_SRC)
 	$(CC) $(CFLAGS) $(APATOR_WATER_SRC) -o $@
 
 PORTS_SRC = test_ports.c \
+            ../src/drivers/europe/addgrup/wmp.c \
             ../src/drivers/europe/bmeters/hydrodigit.c \
             ../src/drivers/europe/bmeters/hydroclima_v34.c \
             ../src/drivers/europe/engelmann/hydroclima.c \

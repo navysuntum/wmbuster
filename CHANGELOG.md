@@ -12,6 +12,18 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   card (missing, full or write-protected), `No RAM` for too little memory. The
   text stands between the footer buttons of Scan and in place of `On` in Config,
   and goes once a write works again. Until now the log just had gaps.
+- BMeters Hydroclima heat cost allocator version 0x33: current and previous
+  consumption and average temperatures, from unobfuscated telegrams only.
+  Obfuscated ones, the more common in public captures, show `no readings`.
+- ADD Grup water meters (`ADX`): valve state, alarms and remaining battery life
+  beside the readings.
+- The Lansen LAN-WMBUS-O-P outdoor pulse counter is named `Lansen pulse`; its
+  readings were shown before too.
+
+### Changed
+- The SD log goes on in a new file when the current one reaches 1 MB:
+  `session_<date>.log`, then `session_<date>_p2.log`, `_p3.log` and so on. The
+  two lines of a telegram are always in the same file.
 
 ## [2.0.0] — 2026-12-29
 

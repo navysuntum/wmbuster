@@ -25,10 +25,11 @@ src/drivers/
     ├── kamstrup/       MULTICAL, MULTICAL 21 / flowIQ, OmniPower, Kampress
     ├── sensus/         iPERL, PolluCom F, Spanner-Pollux
     ├── itron/          BM+M, Cyble, heat, gas, eHCA
+    ├── addgrup/        ADD Grup water (ADX)
     ├── apator/         amiplus, 162/172, 08, ELF, OP-041A, Ultrimis, Aquastream, NA-1, HCA, E-ITN 40
     ├── engelmann/      Sensostar, Waterstar, HCA-E2, Hydroclima (BMeters-branded, BMP), DWZ Waterstar M
     ├── zenner/         Minomess, IUWS, C5-ISF, CalToSe HCA, B.One
-    ├── bmeters/        HYDRODIGIT, IWM-TX5, Hydrocal, Hydroclima (incl. version 0x34), RFM-AMB
+    ├── bmeters/        HYDRODIGIT, IWM-TX5, Hydrocal, Hydroclima (incl. versions 0x33 and 0x34), RFM-AMB
     ├── elster/         gas / water / heat
     ├── sontex/         868 HCA, Supercal, Supercom 587, warm water 0x48, RFM-TX1
     ├── aquametro/      Topas ESKR, CALEC heat, Integra Topas ESKR 2
@@ -284,6 +285,14 @@ is confirmed for water and heat. Allocators send the same encrypted header
 (`qcaloric.xmq`, test HCA4), but no public key opens one; they are read the
 same way.
 
+### ADD Grup water
+
+`addgrup/wmp.c` (`ADX,00,07`, not in wmbusmeters) follows two wM-Bus profiles of
+the vendor, published as tender attachments (links in the file). The walker shows
+the standard records; the driver adds the valve state, the alarms and the battery
+life. The profiles don't say what a meter without the valve accessory sends: if
+it is 0, the page shows `Valve  closed`.
+
 ### Apator 162, 172 and 08
 
 `apator/apator_water.c`: water meters whose payload is not OMS.
@@ -390,6 +399,13 @@ jukkapirinen/wmbusmeters (commit 248777e): another contents byte, battery in
 percent, dates as DD MM YY. Upstream still reads 0x17 with the first layout,
 so its expected battery voltage for those telegrams is not shown. The fork
 also reports 0x1E with the 0x17 layout; no real 0x1E telegram is public.
+
+### BMeters Hydroclima version 0x33
+
+`bmeters/hydroclima_v34.c` also reads the plain form of the manufacturer block,
+confirmed by one public telegram with display readings (wmbusmeters issue
+#434). Most public 0x33 telegrams are obfuscated; the version 0x34 formula does
+not fit them, so they show "no readings".
 
 ### BMeters Hydroclima version 0x34
 

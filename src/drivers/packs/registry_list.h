@@ -161,6 +161,7 @@ DRV(MISC, wmbus_drv_pikvolt)
 DRV(MISC, wmbus_drv_hagersmoke)
 
 /* Long-tail vendors */
+DRV(MISC, wmbus_drv_addgrup_wmp)
 DRV(MISC, wmbus_drv_aventies)
 DRV(MISC, wmbus_drv_unismart)
 DRV(MISC, wmbus_drv_eurisii)
