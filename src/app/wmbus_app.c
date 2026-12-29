@@ -493,6 +493,13 @@ static bool on_back_event(void* ctx) {
 
 /* ------------- App lifecycle ------------- */
 
+static bool key_lookup(void* ctx, uint16_t m, uint32_t id, uint8_t key[16]);
+
+/* What keys a telegram is opened with: none while auto-decrypt is off. */
+static WmbusKeyLookup telegram_keys(const WmbusApp* app) {
+    return app->settings.auto_decrypt ? key_lookup : NULL;
+}
+
 WmbusApp* wmbus_app_alloc(void) {
     WmbusApp* app = malloc(sizeof(WmbusApp));
     memset(app, 0, sizeof(*app));
@@ -532,6 +539,8 @@ WmbusApp* wmbus_app_alloc(void) {
      * views taken out. The worker and the Scan and Detail screens come
      * later: wmbus_app_pending_heap sets their share aside. */
     wmbus_meters_load(app);
+    for(size_t i = 0; i < app->meters.count; i++)
+        wmbus_telegram_restore_inner(app->meters.rows[i], telegram_keys(app), app);
     return app;
 }
 
@@ -623,8 +632,7 @@ static bool key_lookup(void* ctx, uint16_t m, uint32_t id, uint8_t key[16]) {
 }
 
 void wmbus_app_open_telegram(WmbusApp* app, WmbusLinkFrame* link, WmbusTelegram* tg) {
-    wmbus_telegram_open(link, app->settings.auto_decrypt ? key_lookup : NULL, app, &app->compact,
-                        tg);
+    wmbus_telegram_open(link, telegram_keys(app), app, &app->compact, tg);
 }
 
 void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t rssi) {

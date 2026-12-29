@@ -321,6 +321,15 @@ static void unknown_layouts(void) {
     decode_apdu(0xC1, 0x78, big, sizeof(big), out, sizeof(out));
     check("oversized", !has(out, "Volume") && has(out, "DateTime"), out);
 
+    /* Many other records: the 12 months stay among the 27 rows of the page. */
+    uint8_t many[APDU_LEN + 3 * 18];
+    memcpy(many, good, sizeof(good));
+    for(size_t i = 0; i < 18; i++) memcpy(many + sizeof(good) + 3 * i, "\x01\x5B\x14", 3);
+    decode_apdu(0xC1, 0x78, many, sizeof(many), out, sizeof(out));
+    size_t rows = 0;
+    for(const char* p = strchr(out, '\n') + 1; *p; p++) rows += *p == '\n';
+    check("months stay on the page", rows <= 27 && has(out, "\n2025-04  0.10 m^3\n"), out);
+
     /* A short buffer gets whole rows only. */
     for(size_t cap = 1; cap < 200; cap++) {
         decode_apdu(0xC1, 0x78, good, sizeof(good), out, cap);

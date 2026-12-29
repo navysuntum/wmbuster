@@ -269,6 +269,26 @@ int main(void) {
                                "Last   0 kWh\n", NULL },
         NULL);
 
+    /* Synthetic: prev = curr = 1009 raw. Cutting each part to centi-GJ
+     * gives 1.00 + 1.00; the raw sum 2018 is 2.01 GJ. The parts stay cut. */
+    fails += run("vario TotGJ from raw sum",
+        "374468500000000017" "43" "A2" "129F25F10300A8F103"
+        "0000008200800A2AF862115175552877A36F26C9AB1CB24400000004000000000004908002",
+        (const char* const[]){ "Total  560 kWh\n", "TotGJ  2.01\n", "PerGJ  1.00\n",
+                               "LastGJ 1.00\n", NULL },
+        NULL);
+    /* Synthetic: prev = 1000, curr = 2000 raw, nothing to lose. */
+    fails += run("vario TotGJ whole parts",
+        "374468500000000017" "43" "A2" "129F25" "E803" "00A8" "D007" "00",
+        (const char* const[]){ "TotGJ  3.00\n", "PerGJ  2.00\n", "LastGJ 1.00\n", NULL },
+        NULL);
+    /* Synthetic: both parts at the u16 maximum, 131070 raw in total. */
+    fails += run("vario TotGJ u16 maximum",
+        "374468500000000017" "43" "A2" "129F25" "FFFF" "00A8" "FFFF" "00",
+        (const char* const[]){ "Total  36408 kWh\n", "TotGJ  131.07\n", "PerGJ  65.53\n",
+                               "LastGJ 65.53\n", NULL },
+        NULL);
+
     /* vario451mid.xmq: TCH,17,04 is ELL + AFL + DIF/VIF, not CI=A2. The
      * A2 decoder used to read it as 7983 kWh (upstream: 18377 kWh); it
      * must come out as a hex dump until AFL frames are supported. */

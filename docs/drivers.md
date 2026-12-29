@@ -127,7 +127,9 @@ radio module or adapter sends for it. `src/app/telegram.c` handles it:
   stay the sender's. The two may be in different packs: the page loads the
   sender's first, then the other one (`MeterDecodeInnerPack`).
 - A key is looked up under the link header first, then under the inner one.
-- The type shown for a radio module (0x37) is that of the inner meter.
+- The type shown for a radio module (0x37) is that of the inner meter. It is not
+  in `meters.csv`: on loading it is read from the saved telegram
+  (`wmbus_telegram_restore_inner`).
 
 ## Walker rows
 
@@ -136,9 +138,10 @@ Current readings come first, then current values per tariff, sub-unit or
 phase, then dates and backward flow, texts and housekeeping (on time,
 fabrication number, …), and last the stored, maximum and minimum values. The
 CSV export takes the first row that is not a flag or a version string
-(`wmbus_text_summary`). The walker writes at most 12 rows (`RENDER_MAX_LINES`)
-and leaves out the rest; the Data page has room for 27 rows and the status, so
-only a driver that writes its own rows can fill it.
+(`wmbus_text_summary`). The walker writes at most 27 rows (`WMBUS_APP_ROWS`), what
+the Data page holds beside the status, and leaves out the rest. When the driver
+adds rows of its own after them (`oms_split_emit`, `notes`, Qundis walk-by), it
+writes 12 (`WMBUS_APP_ROWS_BEFORE_OWN`), so that those stay on the page.
 
 The screen words two things shorter than the walker (`ui/row_layout.c`): the
 label `DateTime` is `Time`, with its marks (`Time#1`), and a date with a time has
@@ -148,10 +151,16 @@ A number that is exactly 0 is mostly a filler and gets no row, except a power,
 voltage, current, frequency, phase angle or RF level, and the current total
 (`Energy`, `Volume`, `Mass`, `HCA`): a new or reset meter reads 0, and a stored
 value must not stand first instead. The zero total is left out when the same
-quantity has another current value, and when all 12 rows are taken and the meter
+quantity has another current value, and when all rows are taken and the meter
 has another current total. When it is the only current total it always gets a
-row, and the last row of the 12 goes. Stored, tariff, sub-unit and
-backward-flow zeros stay hidden.
+row, and the last row goes. Stored, tariff, sub-unit and backward-flow zeros
+stay hidden.
+
+A binary integer of 2 bytes or more that holds the most negative number
+(`00 00 00 80`) means "no value" (EN 13757-3 Annex A, type B) and gets no row;
+wmbusmeters knows it only in compact profiles and prints the number elsewhere. All
+ones is -1, a possible reading, and a single byte 0x80 may be an unsigned 128:
+both are shown, as in wmbusmeters.
 
 A record that is not the current value carries marks after its name, in this
 order:

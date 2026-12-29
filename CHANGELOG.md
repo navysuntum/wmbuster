@@ -19,8 +19,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   from 1000 on (`1k`). The total is gone from the header.
 - A meter's page decodes the last telegram that was kept, so a key takes effect
   at once and not with the next packet, and more rows fit: up to 27 instead of
-  about 10 where the meter's driver writes them itself, up to 12 where they come
-  from the generic decoder.
+  about 10. The BMeters RFM-AMB, for example, shows all its humidity values, and
+  meters that keep monthly readings show more months.
 - The Data and Encrypted pages no longer cut dates with a time and long labels:
   `ExtTempMin` and `ExtTempMax` both read `ExtTemp.`. A label takes the room its
   value leaves, in the thin font if needed, and a value that still does not fit,
@@ -64,6 +64,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - Techem FHKV heat cost allocators (type 0x80) are called `HCA` on Scan and
   `Heat cost allocator` on the Info page and in **Export CSV**. They were called
   electricity meters.
+- A stored value that a meter marks as not available is no longer shown as a
+  reading such as `-2147483648000 Wh`.
+- Techem Vario heat meters: the total in GJ (`TotGJ`) could be 0.01 too low.
+- A meter behind a radio module keeps its type on Scan (`Wat`, `HotW`) when the
+  app is opened again. The make of the module stood there until the meter was
+  heard.
 
 ## [1.15.2] — 2026-12-27
 

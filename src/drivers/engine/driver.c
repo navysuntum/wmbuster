@@ -157,8 +157,13 @@ size_t wmbus_engine_decode_ctx(const WmbusDecodeCtx* ctx,
         return fn->decode(ctx->manuf, ctx->version, ctx->medium,
                           ctx->apdu, ctx->apdu_len, out, cap);
     }
-    /* No custom decode → render with title + OMS walker. */
-    size_t pos = wmbus_engine_render_oms(d->title, ctx->apdu, ctx->apdu_len, out, cap);
+    /* No custom decode → render with title + OMS walker. A driver that has
+     * rows to add (they are written here to see, then over) gets them after
+     * fewer of the walker's, so that they stay on the page. */
+    bool own = wmbus_engine_notes(ctx->manuf, ctx->version, ctx->medium, ctx->apdu,
+                                  ctx->apdu_len, out, cap);
+    size_t pos = wmbus_engine_render_oms_rows(d->title, ctx->apdu, ctx->apdu_len, out, cap,
+                                              own ? WMBUS_APP_ROWS_BEFORE_OWN : WMBUS_APP_ROWS);
     if(pos < cap)
         pos += wmbus_engine_notes(ctx->manuf, ctx->version, ctx->medium, ctx->apdu,
                                   ctx->apdu_len, out + pos, cap - pos);
@@ -188,11 +193,18 @@ size_t wmbus_engine_render_oms(
     const char* title,
     const uint8_t* apdu, size_t apdu_len,
     char* out, size_t cap) {
+    return wmbus_engine_render_oms_rows(title, apdu, apdu_len, out, cap, WMBUS_APP_ROWS);
+}
+
+size_t wmbus_engine_render_oms_rows(
+    const char* title,
+    const uint8_t* apdu, size_t apdu_len,
+    char* out, size_t cap, uint8_t max_rows) {
     if(!out || cap == 0) return 0;
     size_t pos = (size_t)snprintf(out, cap, "%s\n", title ? title : "OMS payload");
     if(pos >= cap) return pos;
 
-    size_t walker = wmbus_app_render(apdu, apdu_len, out + pos, cap - pos);
+    size_t walker = wmbus_app_render_rows(apdu, apdu_len, out + pos, cap - pos, max_rows);
     pos += walker;
     if(walker > 0) return pos;
 
@@ -229,7 +241,7 @@ size_t wmbus_engine_render_oms(
 const WmbusDriverApi wmbus_engine_api = {
     .ctx_init = wmbus_engine_ctx_init,
     .decode_ctx = wmbus_engine_decode_ctx,
-    .render = wmbus_app_render,
+    .render = wmbus_app_render_rows,
     .notes = wmbus_engine_notes,
     .status = wmbus_engine_status,
     .model_name = wmbus_engine_model_name,

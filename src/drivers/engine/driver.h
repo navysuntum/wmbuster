@@ -214,18 +214,24 @@ size_t wmbus_engine_render_oms(
     const char* title,
     const uint8_t* apdu, size_t apdu_len,
     char* out, size_t cap);
+/* The same with at most `max_rows` rows of the walker: for a driver that adds
+ * rows of its own (WMBUS_APP_ROWS_BEFORE_OWN). */
+size_t wmbus_engine_render_oms_rows(
+    const char* title,
+    const uint8_t* apdu, size_t apdu_len,
+    char* out, size_t cap, uint8_t max_rows);
 
 /* What the app sees of a loaded driver pack: the functions above, which are
  * in the pack and not in the app. The entry point of the .fal. Raise the
  * version with any change of the struct or of what the functions take. */
 #define WMBUS_DRIVER_API_APPID   "wmbuster_drivers"
-#define WMBUS_DRIVER_API_VERSION 1
+#define WMBUS_DRIVER_API_VERSION 2
 typedef struct {
     void (*ctx_init)(WmbusDecodeCtx* ctx, const WmbusLinkFrame* link, uint8_t ci,
                      const uint8_t* data, size_t len);
     size_t (*decode_ctx)(const WmbusDecodeCtx* ctx, char* out, size_t cap);
-    /* wmbus_app_render: the OMS walker alone. */
-    size_t (*render)(const uint8_t* rec, size_t len, char* out, size_t cap);
+    /* wmbus_app_render_rows: the OMS walker alone. */
+    size_t (*render)(const uint8_t* rec, size_t len, char* out, size_t cap, uint8_t max_rows);
     size_t (*notes)(uint16_t manuf, uint8_t version, uint8_t medium, const uint8_t* rec,
                     size_t len, char* out, size_t cap);
     const char* (*status)(uint16_t manuf, uint8_t version, uint8_t medium, uint8_t status,

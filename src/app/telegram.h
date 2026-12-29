@@ -11,6 +11,7 @@
 #include "../drivers/engine/driver.h"
 #include "../protocol/wmbus_compact.h"
 #include "../protocol/wmbus_link.h"
+#include "meter.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -58,6 +59,12 @@ typedef struct {
  * them or into the frame. */
 void wmbus_telegram_open(WmbusLinkFrame* link, WmbusKeyLookup lookup, void* lookup_ctx,
                          WmbusCompactCache* compact, WmbusTelegram* out);
+
+/* meters.csv keeps no `inner_medium`: take it for a loaded row from the saved
+ * telegram that set it on reception, the one in clear if the meter has sent
+ * any. An ELL is opened as there, so `lookup` may be NULL; nothing else is
+ * decrypted or learned. Uses the buffers of wmbus_telegram_open. */
+void wmbus_telegram_restore_inner(WmbusMeter* m, WmbusKeyLookup lookup, void* lookup_ctx);
 
 /* The name of the meter by its driver, NULL when `drivers` has none for it. The
  * string is in the driver pack. */

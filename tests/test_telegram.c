@@ -3,6 +3,7 @@
  * and keys are the public ones of wmbusmeters' drivers/src/<driver>.xmq. */
 
 #include "telegram_decode.h"
+#include "../src/app/meters_store.h"
 #include "../src/app/text_rows.h"
 #include "../src/drivers/engine/driver.h"
 #include "../src/protocol/wmbus_aes.h"
@@ -252,6 +253,111 @@ static void test_inner_address(void) {
     check("inner address survives a compact frame in an ELL", t.dec_ok && !strcmp(text, want), text);
 }
 
+/* The row of a radio module after a restart: saved to meters.csv, loaded, then
+ * `inner_medium` restored. `clear` / `enc` are the kept telegrams in hex, ""
+ * for none; the counts say which kinds were heard. */
+static uint8_t restored_inner(const char* clear, const char* enc, uint32_t count,
+                              uint32_t enc_count, char* key) {
+    static WmbusMeterCopy saved, loaded;
+    static char line[WMBUS_METER_LINE_MAX];
+    const char* hex[MeterKind_Count] = {clear, enc};
+    wmbus_meter_copy_init(&saved);
+    WmbusMeter* m = &saved.m;
+    m->manuf = 0x4CAE; /* for a row without a telegram */
+    m->medium = 0x37;
+    for(int k = 0; k < MeterKind_Count; k++) {
+        uint8_t fr[290];
+        size_t n = hex2bin(hex[k], fr, sizeof(fr));
+        wmbus_meter_frame_put(&m->frames[k], fr, n);
+        if(n >= 10 && wmbus_link_parse(fr, n, &lf)) {
+            m->manuf = lf.M;
+            m->id = lf.id;
+            m->version = lf.version;
+            m->medium = lf.medium;
+        }
+    }
+    m->telegram_count = count;
+    m->enc_count = enc_count;
+    m->inner_medium = 0x07; /* not in the file */
+    size_t n = wmbus_meter_format(m, line, sizeof(line));
+    if(!n || !wmbus_meter_parse(line, n, WMBUS_METERS_VERSION, &loaded) || loaded.m.inner_medium)
+        return 0xFF;
+    wmbus_telegram_restore_inner(&loaded.m, key ? lookup : NULL, key);
+    return loaded.m.inner_medium;
+}
+
+/* What reception takes from the same telegram. */
+static uint8_t received_inner(const char* hex, char* key) {
+    WmbusTelegram t = decode(hex, key);
+    return t.has_inner ? t.inner.medium : 0;
+}
+
+/* Synthetic, the sender of IPERL72 with an ELL-CTR (key k_bad) around a long
+ * TPL header for a water meter (type 07). */
+static const char* ell_ctr_frame(void) {
+    static const uint8_t head[] = {0x44, 0xAE, 0x4C, 0x06, 0x21, 0x05, 0x00, 0x38, 0x37};
+    static const uint8_t inner[] = {0x72, 0x16, 0x71, 0x11, 0x19, 0xAE, 0x4C, 0x0B, 0x07, 0x6C,
+                                    0x00, 0x00, 0x00, 0x04, 0x13, 0xE8, 0x03, 0x00, 0x00};
+    static char hex[100];
+    uint8_t fr[48], pl[32], iv[16], kb[16];
+    const uint8_t sn[4] = {0x11, 0x22, 0x33, 0x24};
+    size_t n = 1, k = 2 + sizeof(inner);
+    memcpy(fr + n, head, sizeof(head)); n += sizeof(head);
+    fr[n++] = 0x8D;
+    fr[n++] = 0x20;
+    fr[n++] = 0x2A;
+    memcpy(fr + n, sn, 4); n += 4;
+    uint16_t crc = wmbus_crc(inner, sizeof(inner));
+    pl[0] = (uint8_t)crc;
+    pl[1] = (uint8_t)(crc >> 8);
+    memcpy(pl + 2, inner, sizeof(inner));
+    hex2bin(k_bad, kb, 16);
+    wmbus_ell_build_iv(0x4CAE, head + 3, 0x20, sn, iv);
+    wmbus_aes_ctr_xor(kb, iv, pl, k, fr + n);
+    n += k;
+    fr[0] = (uint8_t)(n - 1);
+    for(size_t i = 0; i < n; i++) snprintf(hex + 2 * i, 3, "%02X", fr[i]);
+    return hex;
+}
+
+/* Synthetic FM radio 4 telegram (test_inner_address): mode 5, for a warm water
+ * meter (type 06). */
+#define FMR4_ENC \
+    "264468501111111152377222222222A85CFE062A00100500112233445566778899AABBCCDDEEFF"
+/* IPERL72 behind an ELL without encryption. */
+#define IPERL_ELL "2344AE4C0621050038378C202A7216711119AE4C0B076C0000000413B1F30200023B0000"
+
+static void test_restore_inner(void) {
+    check("restored: in clear", restored_inner(IPERL72, "", 1, 0, NULL) == 0x07, NULL);
+    check("restored: encrypted, no key", restored_inner("", FMR4_ENC, 1, 1, NULL) == 0x06 &&
+                                             received_inner(FMR4_ENC, NULL) == 0x06, NULL);
+    check("restored: the one in clear decides",
+          restored_inner(IPERL72, FMR4_ENC, 2, 1, NULL) == 0x07, NULL);
+    /* No memory for it: the encrypted one did not set the type. */
+    check("restored: clear one not kept", restored_inner("", FMR4_ENC, 2, 1, NULL) == 0, NULL);
+    check("restored: no telegram", restored_inner("", "", 1, 0, NULL) == 0, NULL);
+    check("restored: cut inside the TPL address",
+          restored_inner("1044AE4C06210500383772167111", "", 1, 0, NULL) == 0, NULL);
+    check("restored: link header only",
+          restored_inner("0944AE4C062105003837", "", 1, 0, NULL) == 0, NULL);
+    check("restored: short header",
+          restored_inner("1044AE4C0621050038377A6C000000010101", "", 1, 0, NULL) == 0, NULL);
+    check("restored: behind an ELL", restored_inner(IPERL_ELL, "", 1, 0, NULL) == 0x07, NULL);
+
+    const char* ctr = ell_ctr_frame();
+    check("restored: ELL CTR with the key",
+          restored_inner("", ctr, 1, 1, k_bad) == 0x07 && received_inner(ctr, k_bad) == 0x07, NULL);
+    check("restored: ELL CTR without a key",
+          restored_inner("", ctr, 1, 1, NULL) == 0 && received_inner(ctr, NULL) == 0, NULL);
+    check("restored: ELL CTR with a wrong key",
+          restored_inner("", ctr, 1, 1, k_ebeco) == 0, NULL);
+
+    /* Not a radio module (type 07): its TPL header is not looked at. */
+    check("restored: other senders stay",
+          restored_inner("2044AE4C0621050038077216711119AE4C0B066C0000000413B1F30200023B0000", "",
+                         1, 0, NULL) == 0, NULL);
+}
+
 /* wmbusmeters pipersberggas.xmq: an Elster and an Itron radio module send for
  * a PIP gas meter. Upstream's telegrams are logged already decrypted, with
  * the mode 7 header kept, so without a key they are locked. */
@@ -357,6 +463,75 @@ static void test_hydrus(void) {
     check("Hydrus: flags named after decryption",
           tg.dec_ok && !strcmp(text, "Decrypted OK\nVolume  1 m^3\nErrFlags  00080000\n"
                                      "PastError  H05 leakage\n"), text);
+}
+
+static int lines(const char* s) {
+    int n = 0;
+    for(; *s; s++) n += *s == '\n';
+    return n;
+}
+
+/* The walker may fill the Data page: what is added around its rows must not
+ * be pushed off it. Synthetic frames. */
+static void decode_long(char* hex, char* out, size_t cap, bool decrypted) {
+    static uint8_t fr[290]; /* the records stay in it */
+    size_t n = hex2bin(hex, fr, sizeof(fr));
+    fr[0] = (uint8_t)(n - 1); /* L */
+    WmbusTelegram tg;
+    out[0] = 0;
+    if(!wmbus_link_parse(fr, n, &lf)) return;
+    telegram_decode(&lf, NULL, NULL, &compact, out, cap, &tg);
+    if(decrypted) {
+        tg.oms_only = true;
+        wmbus_telegram_text(&lf, &tg, &wmbus_engine_api, out, cap);
+    }
+}
+
+/* A driver with rows of its own gets 12 of the walker's: a zero total must not
+ * take one from a stored value when there is another current total. Synthetic
+ * HYDRUS frame, in clear and as a decrypted telegram. */
+static void test_own_rows_zero_total(void) {
+    char hex[] = "7444A5110200009076077A010000000C13341200000C06000000004C1301100000"
+                 "8C011302100000CC0113031000008C021304100000CC0213051000008C0313061000"
+                 "00CC0313071000008C041308100000CC0413091000008C051310100000CC05131110"
+                 "00008C06131210000004FD1701000000";
+    static char full[768];
+    for(int dec = 0; dec < 2; dec++) {
+        decode_long(hex, full, sizeof(full), dec);
+        check("Hydrus: a zero total takes none of the twelve rows",
+              strstr(full, "Volume#10  1.01 m^3\n") && !strstr(full, "Energy  0 Wh\n") &&
+                  lines(full) == 1 + 12 + 1, full);
+    }
+}
+
+static void test_long_text(void) {
+    static char full[768]; /* WMBUS_TEXT_MAX */
+    /* A HYDRUS error word (H05 leakage) and 30 stored volumes, in clear and as
+     * a decrypted telegram: the error row stays among the first rows. */
+    char hex[600] = "0044A511785634127607"
+                    "7A2A000000"
+                    "04FD1700000800";
+    for(int st = 1; st <= 30; st++)
+        snprintf(hex + strlen(hex), sizeof(hex) - strlen(hex), "%s%02X13%02X", (st & 1) ? "C1" : "81", st >> 1, st);
+    decode_long(hex, full, sizeof(full), false);
+    check("Hydrus: the error row after the walker's rows",
+          lines(full) == 1 + 12 + 1 && strstr(full, "PastError  H05 leakage\n"), full);
+    decode_long(hex, full, sizeof(full), true);
+    check("Hydrus, decrypted: the error row after the walker's rows",
+          lines(full) == 1 + 12 + 1 && strstr(full, "PastError  H05 leakage\n"), full);
+
+    /* 24 date rows of 33 characters do not fit the text: the row naming the
+     * inner meter stays, and whole rows are left out instead. */
+    strcpy(hex, "0044A511785634127607"
+                "72214365879315010E2A000000"
+                "011307"); /* makes the room left shorter than a Meter row */
+    for(int st = 1; st <= 24; st++)
+        snprintf(hex + strlen(hex), sizeof(hex) - strlen(hex), "%s%02X6D3B3B17FF2100", (st & 1) ? "C6" : "86", st >> 1);
+    decode_long(hex, full, sizeof(full), false);
+    size_t n = strlen(full);
+    check("full text keeps the Meter row, whole rows only",
+          strstr(full, "\nMeter  ") && n > 700 && full[n - 1] == '\n' &&
+              !strncmp(full + n - 9, "23:59:59\n", 9), full);
 }
 
 /* The TPL status byte of a HYDRUS 2.0: every code of the specification's
@@ -846,11 +1021,14 @@ int main(void) {
     test_ell();
     test_ell_kinds();
     test_inner_address();
+    test_restore_inner();
     test_other_pack();
     test_pipersberg();
     test_sanxing();
     test_hydrus();
     test_hydrus_status();
+    test_long_text();
+    test_own_rows_zero_total();
     test_status_behind_adapter();
     test_qundis_walkby();
     test_compact_builtin();

@@ -200,7 +200,8 @@ size_t qundis_walkby_decode(const WmbusDecodeCtx* ctx, const char* title,
             n += before;
             memcpy(rec + n, b + BLOCK_LEN, after);
             n += after;
-            size_t pos = wmbus_engine_render_oms(title, rec, n, out, cap);
+            size_t pos = wmbus_engine_render_oms_rows(title, rec, n, out, cap,
+                                                      WMBUS_APP_ROWS_BEFORE_OWN);
             return pos < cap ? logger_rows(b, out, cap, pos) : pos;
         }
     }

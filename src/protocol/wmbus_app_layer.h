@@ -69,7 +69,17 @@ size_t wmbus_app_parse(
     WmbusRecordCb cb,
     void* ctx);
 
-/* Convenience: render an entire APDU into a multi-line string buffer. */
+/* The rows of the Data page less those kept for the status byte
+ * (DETAIL_MAX_ROWS - WMBUS_TPL_STATUS_PARTS). */
+#define WMBUS_APP_ROWS 27
+/* For a driver that writes rows of its own after these: they stay on the page. */
+#define WMBUS_APP_ROWS_BEFORE_OWN 12
+
+/* Convenience: render an entire APDU into a multi-line string buffer, at most
+ * WMBUS_APP_ROWS rows, whole ones only. */
 size_t wmbus_app_render(
     const uint8_t* apdu, size_t len,
     char* out, size_t out_size);
+size_t wmbus_app_render_rows(
+    const uint8_t* apdu, size_t len,
+    char* out, size_t out_size, uint8_t max_rows);

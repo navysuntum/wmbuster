@@ -40,6 +40,17 @@ static int64_t read_int_le(const uint8_t* p, int n) {
     return (int64_t)v;
 }
 
+/* The most negative binary integer of 2 bytes or more is no number but "no
+ * value" (EN 13757-3 Annex A type B; wmbusmeters dvparser.cc
+ * isCompactSignedBinaryIllegalValue, which applies it to compact profiles).
+ * Not all ones, a real -1, and not one byte: 0x80 may be an unsigned 128. */
+static bool int_is_no_value(const uint8_t* p, int n) {
+    if(n < 2 || p[n - 1] != 0x80) return false;
+    for(int i = 0; i < n - 1; i++)
+        if(p[i]) return false;
+    return true;
+}
+
 /* Packed BCD, little-endian. Returns false when a nibble is not a digit
  * (A-E, or F anywhere but the leading sign nibble): the meter reports
  * "no value" that way, wmbusmeters #2192. */
@@ -638,7 +649,7 @@ size_t wmbus_app_parse(const uint8_t* a, size_t len, WmbusRecordCb cb, void* ctx
             uint8_t n = (uint8_t)((dlen > max_n) ? max_n : dlen);
             for(int k = 0; k < n; k++) r.s[k] = d[n - 1 - k]; /* LSB-first reversed */
             r.s[n] = 0; r.s_len = n;
-        } else {
+        } else if(!int_is_no_value(d, dlen)) {
             r.kind = WmbusValueInt;
             r.i = read_int_le(d, dlen);
         }
@@ -660,6 +671,7 @@ typedef struct {
     size_t cap;
     size_t pos;
     uint8_t emitted;
+    uint8_t max_rows;
     uint8_t pass; /* RenderPass */
     /* Sets of quantities, see total_bit(). */
     uint8_t total; /* a current total that is not 0, or an error */
@@ -679,9 +691,6 @@ typedef enum {
     RenderPassCount,
 } RenderPass;
 
-/* The detail canvas holds 16 rows; current values take some of these, and
- * a year of stored ones must still reach back a while. */
-#define RENDER_MAX_LINES 12
 /* The detail canvas's label column. */
 #define LABEL_LEN 11
 
@@ -828,7 +837,7 @@ static RenderPass record_pass(const WmbusRecord* r) {
 
 static void render_cb(const WmbusRecord* r, void* c) {
     RenderCtx* x = (RenderCtx*)c;
-    if(x->pos >= x->cap || x->emitted >= RENDER_MAX_LINES) return;
+    if(x->pos >= x->cap || x->emitted >= x->max_rows) return;
     if(record_pass(r) != x->pass) return;
 
     uint8_t zero = record_is_zero(r) && x->zero_rows ? (total_bit(r) & x->zero) : 0;
@@ -887,7 +896,7 @@ static void render_cb(const WmbusRecord* r, void* c) {
     if(n < 0 || (size_t)n >= x->cap - x->pos) {
         /* No row rather than a number cut in the middle. */
         x->out[x->pos] = 0;
-        x->emitted = RENDER_MAX_LINES;
+        x->emitted = x->max_rows;
         return;
     }
     x->pos += (size_t)n;
@@ -902,8 +911,9 @@ static void render_passes(const uint8_t* a, size_t len, RenderCtx* c) {
     for(c->pass = 0; c->pass < RenderPassCount; c->pass++) wmbus_app_parse(a, len, render_cb, c);
 }
 
-size_t wmbus_app_render(const uint8_t* a, size_t len, char* out, size_t out_size) {
-    RenderCtx c = { .out = out, .cap = out_size };
+size_t wmbus_app_render_rows(const uint8_t* a, size_t len, char* out, size_t out_size,
+                             uint8_t max_rows) {
+    RenderCtx c = { .out = out, .cap = out_size, .max_rows = max_rows };
     if(out_size) out[0] = 0;
     render_passes(a, len, &c);
 
@@ -916,11 +926,15 @@ size_t wmbus_app_render(const uint8_t* a, size_t len, char* out, size_t out_size
      * a rule, is then left out. */
     wmbus_app_parse(a, len, note_total, &c);
     c.zero &= (uint8_t)~c.total;
-    c.zero_rows = RENDER_MAX_LINES - c.emitted;
+    c.zero_rows = c.max_rows - c.emitted;
     if(!c.zero_rows && !c.total) c.zero_rows = 1;
     if(c.zero && c.zero_rows) {
         c.pos = c.emitted = 0;
         render_passes(a, len, &c);
     }
     return c.pos;
+}
+
+size_t wmbus_app_render(const uint8_t* a, size_t len, char* out, size_t out_size) {
+    return wmbus_app_render_rows(a, len, out, out_size, WMBUS_APP_ROWS);
 }

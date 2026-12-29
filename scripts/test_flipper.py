@@ -53,9 +53,23 @@ class Canvas:
                 self.rows[base + gy] = self.rows[base + gy] & ~bit if inverted else self.rows[base + gy] | bit
             cursor += advance
 
+    def glyphs(self, x, base, text, font):
+        for ch in text:
+            advance, dots = font.glyphs[ch]
+            for gx, gy in dots:
+                self.rows[base + gy] |= 1 << (screen.W - 1 - x - gx)
+            x += advance
+
     def bar(self, x, y, w, h):
         for row in range(y, y + h):
             self.rows[row] |= ((1 << w) - 1) << (screen.W - x - w)
+
+    def clear(self, x, y, w, h):
+        for row in range(y, y + h):
+            self.rows[row] &= ~(((1 << w) - 1) << (screen.W - x - w))
+
+    def frame(self):
+        return screen.Frame(self.data())
 
     def data(self):
         out = bytearray(screen.W * screen.H // 8)
@@ -64,6 +78,74 @@ class Canvas:
                 if row >> (screen.W - 1 - x) & 1:
                     out[y // 8 * screen.W + x] |= 1 << y % 8
         return bytes(out)
+
+
+# ---------- the detail pages, as src/ui/detail_canvas.c draws them ----------
+
+def big_font():
+    """FontBigNumbers, which the tool itself never reads."""
+    name = "u8g2_font_profont22_tn"
+    return screen.Font(screen.elf_symbols(screen.FIRMWARE, [name])[name])
+
+
+def str_width(text, font):
+    """canvas_string_width: the last glyph counts as far as its ink goes."""
+    advance, dots = font.glyphs[text[-1]]
+    last = max(gx for gx, _ in dots) + 1 if dots else advance
+    return sum(font.glyphs[c][0] for c in text[:-1]) + last
+
+
+def title_bar(c, ident, pinned, right="", name="secondary"):
+    """draw_title."""
+    c.bar(0, 0, 128, 11)
+    if right:
+        c.text(126 - str_width(right, screen.font("secondary")), 9, right, inverted=True)
+    if pinned:
+        c.clear(2, 2, 3, 3)
+        c.clear(3, 5, 1, 3)
+    c.text(7 if pinned else 2, 9, ident, name, inverted=True)
+
+
+def finder(ident="ABC 90000001", pinned=False, hist=(-71, -68), since=10, interval=90, packets=12):
+    """draw_finder; the last of `hist` is the latest dBm. since < interval."""
+    c, small = Canvas(), screen.font("secondary")
+    title_bar(c, ident, pinned, f"{packets} pkt")
+    x = 2
+    if hist[-1] < 0:
+        c.bar(x, 30 - 8, 8, 3)
+        x += 10
+    digits, big = str(abs(hist[-1])), big_font()
+    c.glyphs(x, 30, digits, big)
+    c.text(x + str_width(digits, big) + 2, 30, "dBm")
+    if len(hist) >= 2:
+        d = hist[-1] - hist[-2]
+        delta = f"{d:+d}" if d else "="
+        c.text(126 - str_width(delta, screen.font("primary")), 21, delta, "primary")
+    if interval:
+        left = interval - since
+        text = f"next {left // 60}:{left % 60:02d}"
+        c.text(126 - str_width(text, small), 30, text)
+    n = min(len(hist), 31)
+    if n < 2:
+        for x in range(2, 126, 2):
+            c.bar(x, 62, 1, 1)
+    else:
+        v = hist[-n:]
+        lo, span = min(v), max(v) - min(v)
+        if span < 12:
+            lo, span = lo - (12 - span) // 2, 12
+        for i, value in enumerate(v):
+            y = min(((value - lo) * 29 * 2 + span) // (2 * span), 29)
+            c.bar(126 - n * 4 + 1 + i * 4, 62 - y, 3, y + 1)
+    return c
+
+
+def footer(c, left=None, center=None, right=None):
+    """The buttons, roughly: white on black at the bottom."""
+    for x, label in ((0, left), (44, center), (88, right)):
+        if label:
+            c.bar(x, 52, 40, 12)
+            c.text(x + 8, 62, label, inverted=True)
 
 
 class Fake:
@@ -83,6 +165,7 @@ class Fake:
         self.crash, self.popup_until, self.worker, self.popup = None, 0, False, "Exported"
         self.booted, self.stops_reception = time.time(), False
         self.reading = "123.456 m3"  # on the Data page
+        self.pinned = False  # the meter of the Finder
         self.rpc_ending = False  # the session is closed, its CLI command still waits for a byte
         # {(event, n): call}: takes the place of the nth event, see happens().
         self.at, self.seen = {}, collections.Counter()
@@ -146,6 +229,11 @@ class Fake:
                 c.bar(x - 8, 52, 40, 12)
                 c.text(x, 62, name, inverted=True)
             c.text(2, 20, self.reading)
+        elif self.place == "finder":
+            c = finder(pinned=self.pinned)
+        elif self.place == "signal":
+            title_bar(c, "ABC 90000001", self.pinned, "-68 dBm")
+            footer(c, "Data", "Find")
         elif self.place == "keys":
             c.text(2, 12, "ABC 90000001")
         elif self.place == "popup":
@@ -215,6 +303,9 @@ class Fake:
                 self.place = {"Scan": "scan", "Keys": "keys", "Export CSV": "popup",
                               "Clear meters": "dialog"}.get(row, "nowhere")
                 self.worker = self.worker or row == "Scan"
+        elif self.place == "finder":
+            if key in ("ok", "back"):
+                self.place = "signal"
         elif self.place == "dialog" and key == "right":
             del self.files[link.DATA + "/meters.csv"]
             self.show_popup("Cleared")
@@ -826,6 +917,64 @@ def test_install(fake):
     no(fake, "no snapshot", "install", __file__)
     ok(fake, "snapshot")
     no(fake, "is not a .fap", "install", __file__)
+
+
+# A make ending in I reads as l in the small font; "?" is what the check allows.
+TITLES = ("ABC 90000001", "XYZ 9000ABCD", "ZRI 9FEDCBA0", "??? 900000EF")
+
+
+def test_finder_is_named(_):
+    for ident in TITLES:
+        for pinned in (False, True):
+            for kind in ({}, {"hist": (-104,), "interval": 0}, {"hist": (-50, -50), "packets": 4000}):
+                frame = finder(ident, pinned, **kind).frame()
+                got = screen.app_screen(frame)
+                assert got == "detail:finder", (ident, pinned, kind, got, frame.lines())
+
+
+def test_detail_pages_keep_their_names(_):
+    pages = (("info", "ENC", ("Scan", "Unpin", "Data")), ("data", "12 pkt", ("Info", "Raw", "RSSI")),
+             ("data", "12 pkt", ("Info", "Key", "Encr")), ("encr", "encrypted", ("Data", "Key", "RSSI")),
+             ("rssi", "-68 dBm", ("Data", "Find", None)), ("rssi", "-68 dBm", ("Encr", "Find", None)))
+    for ident in TITLES:
+        for pinned in (False, True):
+            for name, right, buttons in pages:
+                c = Canvas()
+                title_bar(c, ident, pinned, right, "primary" if name == "info" else "secondary")
+                footer(c, *buttons)
+                got = screen.app_screen(c.frame())
+                assert got == "detail:" + name, (ident, pinned, name, got)
+
+
+def test_not_the_finder(_):
+    """Only the title bar of the app, with its pin mark or none, is the Finder."""
+    def bar_with(x=2, y=0, mark=()):
+        c = Canvas()
+        c.bar(0, y, 128, 11)
+        for box in mark:
+            c.clear(*box)
+        c.text(x, y + 9, "ABC 90000001", inverted=True)
+        return c
+
+    head, stem = (2, 2, 3, 3), (3, 5, 1, 3)
+    others = {"a row lower down": bar_with(y=20),
+              "an ID beside its place": bar_with(x=12),
+              "no mark, the ID where the mark puts it": bar_with(x=7),
+              "a head without a stem": bar_with(x=7, mark=[head]),
+              "another mark": bar_with(x=7, mark=[(2, 2, 3, 6)]),
+              "a mark and a speck": bar_with(x=7, mark=[head, stem, (0, 9, 1, 1)])}
+    for what, c in others.items():
+        got = screen.app_screen(c.frame())
+        assert got is None, (what, got, c.frame().lines())
+
+
+def test_keys_on_the_finder(fake):
+    ok(fake, "snapshot")
+    ok(fake, "launch")
+    for fake.pinned in (False, True):
+        fake.place = "finder"
+        ok(fake, "key", "detail:finder:ok")
+        assert fake.keys[-1] == ("finder", "ok") and fake.place == "signal", fake.keys[-3:]
 
 
 def test_text_is_found_and_read(_):

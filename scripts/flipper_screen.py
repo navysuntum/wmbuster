@@ -6,6 +6,7 @@ drawing it with the firmware's own fonts, taken from firmware.elf in the SDK
 a changed layout still matches.
 """
 
+import copy
 import os
 import re
 import struct
@@ -16,6 +17,9 @@ FIRMWARE = os.path.join(ROOT, ".ufbt", "current", "firmware.elf")
 FONTS = {"primary": "u8g2_font_helvB08_tr", "secondary": "u8g2_font_haxrcorp4089_tr"}
 W, H = 128, 64
 ALL = (1 << W) - 1
+# The left 7 columns of a detail page's title bar (draw_title in
+# src/ui/detail_canvas.c) under the pin mark: a 3x3 head on a 1-px stem.
+PIN_MARK = (0x7F,) * 2 + (0b1100011,) * 3 + (0b1110111,) * 3 + (0x7F,) * 3
 
 
 # ---------- fonts ----------
@@ -134,6 +138,17 @@ class Frame:
     def has_cursor(self):
         """Whether a list row is selected: a black bar across the screen."""
         return sum(bin(r).count("1") > 90 for r in self.rows) >= 8
+
+    def title(self):
+        """The text where a detail page's title bar has the meter's ID, or "".
+        The pin mark, which would read as a letter, moves it to the right."""
+        x, frame = 2, self
+        if tuple(row >> (W - 7) for row in self.rows[:len(PIN_MARK)]) == PIN_MARK:
+            x, frame = 7, copy.copy(self)
+            frame.rows = [row | 0x7F << (W - 7) if y < len(PIN_MARK) else row
+                          for y, row in enumerate(self.rows)]
+        return next((text for start, base, text in frame._read("secondary", True)
+                     if (start, base) == (x, 9)), "")
 
     def selected(self, *texts):
         """The first of the texts that stands white on black, or None."""
@@ -267,9 +282,10 @@ def app_screen(frame):
         return "detail:encr"
     if frame.selected("Find") or (left in ("Encr", "Data") and not right):
         return "detail:rssi"
+    # The title bar of a detail page, but no footer. A make's last I reads as l.
+    if re.match(r"[A-Z?][A-Z?l]{2} [0-9A-FIl]{8}", frame.title()):
+        return "detail:finder"
     meter = r"[A-Z?]{3} [0-9A-FIl]{8}"
-    if any(re.match(meter, t) for t in frame.lines(inverted=True)):
-        return "detail:finder"  # the title bar of a detail page, but no footer
     text = frame.lines(inverted=False)
     if any(re.match("Key " + meter, t) for t in text):
         return "key-entry"

@@ -54,6 +54,10 @@ static void add_meter_row(const WmbusLinkFrame* link, const WmbusTelegram* tg, b
         if(nl) nl = strchr(nl + 1, '\n');
         if(nl) at = (size_t)(nl + 1 - text);
     }
+    /* A long text gives up its last rows for this one. */
+    while(len + n >= cap && len > at)
+        do len--; while(len > at && text[len - 1] != '\n');
+    text[len] = 0;
     if(at == 0 || text[at - 1] != '\n' || len + n >= cap) return;
     memmove(text + at + n, text + at, len - at + 1);
     memcpy(text + at, row, n);
@@ -67,6 +71,23 @@ static bool find_key(const WmbusLinkFrame* link, const WmbusTelegram* tg, WmbusK
            (tg->has_inner && lookup(ctx, tg->inner.M, tg->inner.id, key));
 }
 
+/* Extended Link Layer (CI 0x8C..0x8F, e.g. Kamstrup MULTICAL 21): strip the
+ * header, decrypt AES-CTR when the SN says so, check the payload CRC, and go on
+ * with the TPL inside. False when the ELL stays closed. `key` and *key_found
+ * are set for an encrypted one with a key on file. */
+static bool open_ell(WmbusLinkFrame* link, WmbusKeyLookup lookup, void* ctx, uint8_t key[16],
+                     bool* key_found) {
+    bool ctr = link->enc_mode == WMBUS_ENC_ELL_CTR;
+    if(ctr && lookup) *key_found = lookup(ctx, link->M, link->id, key);
+    if(ctr && !*key_found) return false;
+    const uint8_t* inner = NULL;
+    size_t inner_len = 0;
+    if(!wmbus_ell_unwrap(link, *key_found ? key : NULL, s_a, sizeof(s_a), &inner, &inner_len))
+        return false;
+    wmbus_link_enter_ell(link, inner, inner_len);
+    return true;
+}
+
 void wmbus_telegram_open(WmbusLinkFrame* link, WmbusKeyLookup lookup, void* lookup_ctx,
                          WmbusCompactCache* compact, WmbusTelegram* out) {
     memset(out, 0, sizeof(*out));
@@ -74,23 +95,13 @@ void wmbus_telegram_open(WmbusLinkFrame* link, WmbusKeyLookup lookup, void* look
     uint8_t key[16];
     bool was_ell = link->is_ell, ell_ok = !was_ell;
 
-    /* Extended Link Layer (CI 0x8C..0x8F, e.g. Kamstrup MULTICAL 21):
-     * strip the header, decrypt AES-CTR when the SN says so, check the
-     * payload CRC. What is inside is a TPL of its own, which may be
-     * encrypted too (e.g. Ebeco 500: CI 0x8C, then mode 5). */
+    /* What is inside an ELL is a TPL of its own, which may be encrypted
+     * too (e.g. Ebeco 500: CI 0x8C, then mode 5). */
     if(was_ell) {
         bool ctr = link->enc_mode == WMBUS_ENC_ELL_CTR;
         out->encrypted = ctr;
-        if(ctr && lookup) out->key_found = lookup(lookup_ctx, link->M, link->id, key);
-        const uint8_t* inner = NULL;
-        size_t inner_len = 0;
-        if((!ctr || out->key_found) &&
-           wmbus_ell_unwrap(link, out->key_found ? key : NULL, s_a, sizeof(s_a), &inner,
-                            &inner_len)) {
-            ell_ok = true;
-            out->dec_ok = ctr;
-            wmbus_link_enter_ell(link, inner, inner_len);
-        }
+        ell_ok = open_ell(link, lookup, lookup_ctx, key, &out->key_found);
+        out->dec_ok = ctr && ell_ok;
     }
 
     /* Read now: the ELL payload `link` points into is overwritten when a
@@ -186,6 +197,21 @@ void wmbus_telegram_open(WmbusLinkFrame* link, WmbusKeyLookup lookup, void* look
     out->state = WmbusTelegramOpen;
 }
 
+void wmbus_telegram_restore_inner(WmbusMeter* m, WmbusKeyLookup lookup, void* lookup_ctx) {
+    if(m->medium != 0x37) return;
+    const MeterFrame* f = &m->frames[meter_has_clear(m) ? MeterKindClear : MeterKindEncrypted];
+    WmbusLinkFrame link;
+    if(!wmbus_link_parse(f->data, f->len, &link)) return;
+    if(link.is_ell) {
+        uint8_t key[16];
+        bool key_found = false;
+        open_ell(&link, lookup, lookup_ctx, key, &key_found);
+        memset(key, 0, sizeof(key));
+    }
+    WmbusTplAddr inner;
+    if(wmbus_link_tpl_addr(&link, &inner)) m->inner_medium = inner.medium;
+}
+
 const char* wmbus_telegram_model(const WmbusTelegram* tg, const WmbusDriverApi* drivers) {
     return drivers->model_name(tg->drv.manuf, tg->drv.version, tg->drv.medium);
 }
@@ -230,7 +256,14 @@ void wmbus_telegram_text(const WmbusLinkFrame* link, const WmbusTelegram* tg,
             /* A decrypted payload is OMS-standard by definition; manufacturer
              * drivers only apply to telegrams without TPL encryption. */
             size_t pos = (size_t)snprintf(text, cap, "Decrypted OK\n");
-            if(pos < cap) pos += drivers->render(tg->rec, tg->rec_len, text + pos, cap - pos);
+            if(pos < cap) {
+                /* Rows of the driver's own: fewer of the walker's before them,
+                 * as in the engine. */
+                bool own = drivers->notes(tg->drv.manuf, tg->drv.version, tg->drv.medium,
+                                          tg->rec, tg->rec_len, text + pos, cap - pos);
+                pos += drivers->render(tg->rec, tg->rec_len, text + pos, cap - pos,
+                                       own ? WMBUS_APP_ROWS_BEFORE_OWN : WMBUS_APP_ROWS);
+            }
             if(pos < cap)
                 drivers->notes(tg->drv.manuf, tg->drv.version, tg->drv.medium, tg->rec,
                                tg->rec_len, text + pos, cap - pos);

@@ -2,6 +2,7 @@
  * Records are taken from public wmbusmeters reference telegrams. */
 
 #include "../src/protocol/wmbus_app_layer.h"
+#include "../src/drivers/engine/oms_split.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,6 +17,10 @@ static void check(const char* name, int ok) {
 
 static void render(const uint8_t* apdu, size_t len, char* out, size_t cap) {
     wmbus_app_render(apdu, len, out, cap);
+}
+
+static void keep_kind(const WmbusRecord* r, void* c) {
+    *(WmbusValueKind*)c = r->kind;
 }
 
 static void test_datetime(void) {
@@ -171,7 +176,7 @@ static void test_vif_gateway(void) {
 }
 
 static void is(const char* name, const uint8_t* apdu, size_t len, const char* want) {
-    char out[512];
+    char out[768]; /* WMBUS_TEXT_MAX */
     render(apdu, len, out, sizeof(out));
     check(name, strcmp(out, want) == 0);
     if(strcmp(out, want) != 0) printf("got:\n%swant:\n%s", out, want);
@@ -312,19 +317,108 @@ static void test_zero_total(void) {
        0x01, 0x93, 0x15, 0x00, 0x01, 0x13, 0x00);
 }
 
-/* The rows are limited to 12: a zero takes a free one. */
+/* 26 rows after the total: stored volumes, storage 1 to 26. */
+#define YEAR26                                                                    \
+    YEAR11, W(12, 12), V(13, 13), W(14, 14), V(15, 15), W(16, 16), V(17, 17),     \
+        W(18, 18), V(19, 19), W(20, 20), V(21, 21), W(22, 22), V(23, 23),         \
+        W(24, 24), V(25, 25), W(26, 26)
+#define YEAR25_ROWS                                                               \
+    YEAR11_ROWS                                                                   \
+    "Volume#12  0.012 m^3\nVolume#13  0.013 m^3\nVolume#14  0.014 m^3\n"          \
+    "Volume#15  0.015 m^3\nVolume#16  0.016 m^3\nVolume#17  0.017 m^3\n"          \
+    "Volume#18  0.018 m^3\nVolume#19  0.019 m^3\nVolume#20  0.02 m^3\n"           \
+    "Volume#21  0.021 m^3\nVolume#22  0.022 m^3\nVolume#23  0.023 m^3\n"          \
+    "Volume#24  0.024 m^3\nVolume#25  0.025 m^3\n"
+#define YEAR26_ROWS YEAR25_ROWS "Volume#26  0.026 m^3\n"
+
+/* The rows are limited to 27: a zero takes a free one. */
 static void test_zero_total_limit(void) {
-    IS("zero total takes the free row", "Volume  0 m^3\n" YEAR11_ROWS,
-       YEAR11, 0x01, 0x13, 0x00);
-    IS("zero beside another total pushes nothing out", "Energy  7 Wh\n" YEAR11_ROWS,
-       0x01, 0x13, 0x00, 0x01, 0x03, 0x07, YEAR11);
+    IS("zero total takes the free row", "Volume  0 m^3\n" YEAR26_ROWS,
+       YEAR26, 0x01, 0x13, 0x00);
+    IS("zero beside another total pushes nothing out", "Energy  7 Wh\n" YEAR26_ROWS,
+       0x01, 0x13, 0x00, 0x01, 0x03, 0x07, YEAR26);
     IS("the only total leads, the oldest stored row goes",
-       "Volume  0 m^3\nFlowTemp  0.007 C\n"
-       "Volume#1  0.001 m^3\nVolume#2  0.002 m^3\nVolume#3  0.003 m^3\n"
-       "Volume#4  0.004 m^3\nVolume#5  0.005 m^3\nVolume#6  0.006 m^3\n"
-       "Volume#7  0.007 m^3\nVolume#8  0.008 m^3\nVolume#9  0.009 m^3\n"
-       "Volume#10  0.01 m^3\n",
-       0x01, 0x13, 0x00, 0x01, 0x03, 0x00, 0x01, 0x58, 0x07, YEAR11);
+       "Volume  0 m^3\nFlowTemp  0.007 C\n" YEAR25_ROWS,
+       0x01, 0x13, 0x00, 0x01, 0x03, 0x00, 0x01, 0x58, 0x07, YEAR26);
+}
+
+/* `n` stored volumes (storage 1..n) as records. */
+static size_t stored_volumes(uint8_t* a, int n) {
+    size_t len = 0;
+    for(int st = 1; st <= n; st++) {
+        a[len++] = (st & 1) ? 0xC1 : 0x81;
+        a[len++] = (uint8_t)(st >> 1);
+        a[len++] = 0x13;
+        a[len++] = (uint8_t)st;
+    }
+    return len;
+}
+
+static int lines(const char* s) {
+    int n = 0;
+    for(; *s; s++) n += *s == '\n';
+    return n;
+}
+
+static void test_row_limit(void) {
+    uint8_t a[160];
+    char out[768];
+    size_t len = stored_volumes(a, 30);
+
+    /* The Data page: 32 rows, 5 of them kept for the status byte. */
+    render(a, len, out, sizeof(out));
+    check("27 rows", lines(out) == 27);
+    check("the 27th is there", strstr(out, "Volume#27  0.027 m^3\n") != NULL);
+    check("the 28th is not", strstr(out, "Volume#28 ") == NULL);
+
+    /* Short of room, the text ends with a whole row. */
+    render(a, len, out, 100);
+    check("only whole rows", !strcmp(out, "Volume#1  0.001 m^3\nVolume#2  0.002 m^3\n"
+                                          "Volume#3  0.003 m^3\nVolume#4  0.004 m^3\n"));
+
+    /* A driver that writes rows of its own after the walker's keeps them on
+     * the page: the walker stops at 12 rows for it. */
+    a[len++] = 0x0F;
+    a[len++] = 0x01;
+    const uint8_t* m = NULL;
+    size_t mlen = 0, off = 0;
+    oms_split_emit("T", a, len, out, sizeof(out), &m, &mlen, &off);
+    check("12 rows before a driver's own", lines(out) == 1 + 12 && mlen == 1);
+}
+
+/* EN 13757-3 Annex A type B: the most negative number says "no value". */
+static void test_no_data_int(void) {
+    IS("16-bit 8000 gives no row", "", 0x02, 0x13, 0x00, 0x80);
+    IS("24-bit 800000 gives no row", "", 0x03, 0x13, 0x00, 0x00, 0x80);
+    IS("32-bit 80000000 gives no row", "", 0x04, 0x13, 0x00, 0x00, 0x00, 0x80);
+    IS("48-bit minimum gives no row", "", 0x06, 0x13, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80);
+    IS("64-bit minimum gives no row", "",
+       0x07, 0x13, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80);
+    IS("walk goes on after it", "Volume  0.007 m^3\n",
+       0x04, 0x03, 0x00, 0x00, 0x00, 0x80, 0x01, 0x13, 0x07);
+    IS("record error stays an error", "Volume  error\n", 0x02, 0x93, 0x15, 0x00, 0x80);
+
+    /* Real readings next to it. */
+    IS("16-bit minimum + 1", "Volume  -32.767 m^3\n", 0x02, 0x13, 0x01, 0x80);
+    IS("24-bit minimum + 1", "Volume  -8388.607 m^3\n", 0x03, 0x13, 0x01, 0x00, 0x80);
+    IS("32-bit minimum + 1", "Volume  -2147483.647 m^3\n", 0x04, 0x13, 0x01, 0x00, 0x00, 0x80);
+    IS("48-bit minimum + 1", "Volume  -140737488355.327 m^3\n",
+       0x06, 0x13, 0x01, 0x00, 0x00, 0x00, 0x00, 0x80);
+    IS("64-bit minimum + 1", "Volume  -9223372036854775.807 m^3\n",
+       0x07, 0x13, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x80);
+    IS("byte 80 low, not top", "Volume  0.128 m^3\n", 0x02, 0x13, 0x80, 0x00);
+    IS("16-bit all-FF is -1", "Volume  -0.001 m^3\n", 0x02, 0x13, 0xFF, 0xFF);
+    IS("32-bit all-FF is -1", "Volume  -0.001 m^3\n", 0x04, 0x13, 0xFF, 0xFF, 0xFF, 0xFF);
+    IS("1-byte 80 stays a number", "Volume  -0.128 m^3\n", 0x01, 0x13, 0x80);
+    IS("80000000 in a hex field", "ErrFlags  80000000\n",
+       0x04, 0xFD, 0x17, 0x00, 0x00, 0x00, 0x80);
+    /* Type F 00 00 00 80 is no date (day 0), as before; a type G 8000 neither. */
+    IS("80000000 in a date field", "Date  2000-01-01\n",
+       0x04, 0x6D, 0x00, 0x00, 0x00, 0x80, 0x02, 0x6C, 0x01, 0x01);
+    static const uint8_t date[] = { 0x04, 0x6D, 0x00, 0x00, 0x00, 0x80 };
+    WmbusValueKind kind = WmbusValueNone;
+    wmbus_app_parse(date, sizeof(date), keep_kind, &kind);
+    check("a date field stays a date", kind == WmbusValueDate);
 }
 
 static void test_vife(void) {
@@ -465,6 +559,8 @@ int main(void) {
     test_history_labels();
     test_zero_total();
     test_zero_total_limit();
+    test_row_limit();
+    test_no_data_int();
     test_vife();
     test_extension_tables();
     test_bounds();

@@ -39,7 +39,8 @@ typedef struct {
     int8_t   rssi;
     RssiHist rssi_hist;     /* last RSSI_HIST_LEN rssi values, for the sparkline */
     /* Type of the meter a radio module (type 0x37) sends for, from the long
-     * TPL header; 0 = none. Not saved to meters.csv. */
+     * TPL header; 0 = none. Not saved to meters.csv: taken from the saved
+     * telegram on loading (wmbus_telegram_restore_inner). */
     uint8_t  inner_medium;
     uint32_t last_seen_tick;
     /* Per kind, as the two are sent seconds apart. */

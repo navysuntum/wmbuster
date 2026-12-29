@@ -236,7 +236,8 @@ test_packs: $(PACKS_SRC)
 	$(CC) $(CFLAGS) $(PACKS_SRC) -o $@
 
 APP_LAYER_SRC = test_app_layer.c \
-                ../src/protocol/wmbus_app_layer.c
+                ../src/protocol/wmbus_app_layer.c \
+                ../src/drivers/engine/oms_split.c
 
 test_app_layer: $(APP_LAYER_SRC)
 	$(CC) $(CFLAGS) $(APP_LAYER_SRC) -o $@
@@ -264,6 +265,8 @@ test_log_buf: $(LOG_BUF_SRC)
 TELEGRAM_SRC = test_telegram.c \
                ../src/app/telegram.c \
                ../src/app/text_rows.c \
+               ../src/app/meter_data.c \
+               ../src/app/meters_store.c \
                ../src/ui/status_rows.c \
                ../src/drivers/engine/driver.c \
                ../src/drivers/engine/oms_split.c \

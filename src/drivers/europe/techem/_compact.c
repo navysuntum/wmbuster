@@ -169,20 +169,23 @@ size_t techem_decode_vario(const uint8_t* a, size_t l,
     uint16_t curr_raw = (uint16_t)(a[7] | (a[8] << 8));
     uint32_t prev_kwh = (uint32_t)prev_raw * 5 / 18;
     uint32_t curr_kwh = (uint32_t)curr_raw * 5 / 18;
-    /* One division: summing the rounded parts is up to 1 kWh low. */
-    uint32_t total_kwh = ((uint32_t)prev_raw + curr_raw) * 5 / 18;
+    /* Totals divide the raw sum once: summing the cut parts is up to
+     * 1 kWh (TotGJ: 0.01 GJ) low. */
+    uint32_t total_raw = (uint32_t)prev_raw + curr_raw;
+    uint32_t total_kwh = total_raw * 5 / 18;
 
     /* GJ to two decimals: raw / 1000 GJ → raw / 10 in centi-GJ. */
     uint32_t prev_gj_x100 = (uint32_t)prev_raw / 10;
     uint32_t curr_gj_x100 = (uint32_t)curr_raw / 10;
+    uint32_t total_gj_x100 = total_raw / 10;
 
     size_t pos = 0;
     pos += append(o, cap, pos, "Techem Vario heat\n");
     pos += append(o, cap, pos, "Total  %lu kWh\n",
                   (unsigned long)total_kwh);
     pos += append(o, cap, pos, "TotGJ  %lu.%02lu\n",
-                  (unsigned long)((prev_gj_x100 + curr_gj_x100) / 100),
-                  (unsigned long)((prev_gj_x100 + curr_gj_x100) % 100));
+                  (unsigned long)(total_gj_x100 / 100),
+                  (unsigned long)(total_gj_x100 % 100));
     pos += append(o, cap, pos, "Period %lu kWh\n", (unsigned long)curr_kwh);
     pos += append(o, cap, pos, "PerGJ  %lu.%02lu\n",
                   (unsigned long)(curr_gj_x100 / 100),
