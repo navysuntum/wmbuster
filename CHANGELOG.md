@@ -53,6 +53,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   open with it. They showed only date, time and error flags.
 - BMeters Hydrodigit (versions 0x13 and 0x15): a fraud date in October,
   November or December is shown. The row was missing.
+- A meter whose current total is 0, such as a new one or a heat cost allocator at
+  the start of the season, shows that 0 on the Data page and in **Export CSV**. The
+  row was missing, and a stored value or a temperature came first.
+- Techem FHKV heat cost allocators (type 0x80) are called `HCA` on Scan and
+  `Heat cost allocator` on the Info page and in **Export CSV**. They were called
+  electricity meters.
 
 ## [1.15.2] — 2026-12-27
 

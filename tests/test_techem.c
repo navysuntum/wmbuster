@@ -332,6 +332,13 @@ int main(void) {
         printf("%s medium 0x%02X = %s\n", bad ? "FAIL" : "ok  ", heat_codes[i], label);
         fails += bad;
     }
+    /* 0x80 is the FHKV heat cost allocator (TCH,69,80 and TCH,94,80). */
+    {
+        const char* label = wmbus_medium_str(0x80);
+        int bad = strcmp(label, "Heat cost allocator") != 0;
+        printf("%s medium 0x80 = %s\n", bad ? "FAIL" : "ok  ", label);
+        fails += bad;
+    }
 
     printf("%s: %d failure(s)\n", fails ? "FAIL" : "PASS", fails);
     return fails ? 1 : 0;

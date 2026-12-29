@@ -138,8 +138,19 @@ fabrication number, …), and last the stored, maximum and minimum values. The
 CSV export takes the first row that is not a flag or a version string
 (`wmbus_text_summary`). The walker writes at most 12 rows (`RENDER_MAX_LINES`)
 and leaves out the rest; the Data page has room for 27 rows and the status, so
-only a driver that writes its own rows can fill it. A record that is not the
-current value carries marks after its name, in this order:
+only a driver that writes its own rows can fill it.
+
+A number that is exactly 0 is mostly a filler and gets no row, except a power,
+voltage, current, frequency, phase angle or RF level, and the current total
+(`Energy`, `Volume`, `Mass`, `HCA`): a new or reset meter reads 0, and a stored
+value must not stand first instead. The zero total is left out when the same
+quantity has another current value, and when all 12 rows are taken and the meter
+has another current total. When it is the only current total it always gets a
+row, and the last row of the 12 goes. Stored, tariff, sub-unit and
+backward-flow zeros stay hidden.
+
+A record that is not the current value carries marks after its name, in this
+order:
 
 | Mark | Meaning |
 |---|---|
@@ -179,7 +190,7 @@ them.
 
 Techem's private medium codes: 0x62 is warm water and 0x72 cold water (the
 upstream `media` of mkradio3/4, mkradio3a and fmradio4); 0x43 and 0xC3 are heat
-(compact5, vario451). `tests/test_techem.c` routes
+(compact5, vario451); 0x80 is a heat cost allocator (fhkvdataiii). `tests/test_techem.c` routes
 the upstream reference telegrams through `wmbus_link_parse` and the registry,
 so a transposed `(M,V,T)` row fails there.
 

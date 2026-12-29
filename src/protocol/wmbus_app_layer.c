@@ -661,6 +661,10 @@ typedef struct {
     size_t pos;
     uint8_t emitted;
     uint8_t pass; /* RenderPass */
+    /* Sets of quantities, see total_bit(). */
+    uint8_t total; /* a current total that is not 0, or an error */
+    uint8_t zero;  /* a current total of 0, its row not written yet */
+    uint8_t zero_rows; /* so many of them may still be written */
 } RenderCtx;
 
 /* Rows come out in passes over the records, each in telegram order: the
@@ -718,17 +722,22 @@ static void format_scaled_int(int64_t i, int e, const char* unit,
     }
 }
 
+static bool record_is_zero(const WmbusRecord* r) {
+    return (r->kind == WmbusValueInt || r->kind == WmbusValueBcd) && r->i == 0;
+}
+
 static bool record_is_useful(const WmbusRecord* r) {
     if(!r->quantity) return false;
     if(strcmp(r->quantity, "Unknown") == 0) return false;
     if(strcmp(r->quantity, "Manufacturer") == 0) return false;
-    /* Skip integer/BCD records that are exactly zero — usually filler.
+    /* Skip integer/BCD records that are exactly zero — usually filler (a
+     * current total of 0 is not: see wmbus_app_render).
      * Exception: certain *parameter* records (model/firmware/error/
      * counters) are emitted as strings, which keeps them visible
      * regardless of value. Voltage / Current zero readings are kept
      * too because they are meaningful on smart-meter disconnect, and an
      * angle of 0 is that of a plain resistive load. */
-    if((r->kind == WmbusValueInt || r->kind == WmbusValueBcd) && r->i == 0) {
+    if(record_is_zero(r)) {
         if(strcmp(r->quantity, "Voltage")  == 0) return true;
         if(strcmp(r->quantity, "Current")  == 0) return true;
         if(strcmp(r->quantity, "Power")    == 0) return true;
@@ -787,6 +796,21 @@ static bool record_label(const WmbusRecord* r, char* out, size_t cap) {
     return true;
 }
 
+/* The bit of a record that is the meter's current total, else 0. */
+static uint8_t total_bit(const WmbusRecord* r) {
+    static const char* const k_total[] = {"Energy", "Volume", "Mass", "HCA"};
+    if(!r->quantity || !record_is_current(r)) return 0;
+    for(size_t i = 0; i < sizeof(k_total) / sizeof(k_total[0]); i++)
+        if(strcmp(r->quantity, k_total[i]) == 0) return (uint8_t)(1u << i);
+    return 0;
+}
+
+static void note_total(const WmbusRecord* r, void* c) {
+    RenderCtx* x = (RenderCtx*)c;
+    if(record_is_zero(r)) x->zero |= total_bit(r);
+    else if(r->kind != WmbusValueNone || (r->flags & WMBUS_REC_ERROR)) x->total |= total_bit(r);
+}
+
 static RenderPass record_pass(const WmbusRecord* r) {
     if(r->storage_no || r->func) return RenderHistory;
     /* A register of its own (e.g. cooling energy), but not the reading. */
@@ -807,6 +831,7 @@ static void render_cb(const WmbusRecord* r, void* c) {
     if(x->pos >= x->cap || x->emitted >= RENDER_MAX_LINES) return;
     if(record_pass(r) != x->pass) return;
 
+    uint8_t zero = record_is_zero(r) && x->zero_rows ? (total_bit(r) & x->zero) : 0;
     char val[56]; /* sign + 2 x int64 + "." + unit */
     if(r->flags & WMBUS_REC_ERROR) {
         /* Say so for a current value, or a stored one would stand first
@@ -814,7 +839,7 @@ static void render_cb(const WmbusRecord* r, void* c) {
         if(!record_is_current(r) || strcmp(r->quantity, "Unknown") == 0) return;
         snprintf(val, sizeof(val), "error");
     } else {
-        if(!record_is_useful(r)) return;
+        if(!zero && !record_is_useful(r)) return;
         switch(r->kind) {
         case WmbusValueInt:
         case WmbusValueBcd:
@@ -867,11 +892,35 @@ static void render_cb(const WmbusRecord* r, void* c) {
     }
     x->pos += (size_t)n;
     x->emitted++;
+    if(zero) {
+        x->zero &= (uint8_t)~zero;
+        x->zero_rows--;
+    }
+}
+
+static void render_passes(const uint8_t* a, size_t len, RenderCtx* c) {
+    for(c->pass = 0; c->pass < RenderPassCount; c->pass++) wmbus_app_parse(a, len, render_cb, c);
 }
 
 size_t wmbus_app_render(const uint8_t* a, size_t len, char* out, size_t out_size) {
-    RenderCtx c = { out, out_size, 0, 0, 0 };
+    RenderCtx c = { .out = out, .cap = out_size };
     if(out_size) out[0] = 0;
-    for(; c.pass < RenderPassCount; c.pass++) wmbus_app_parse(a, len, render_cb, &c);
+    render_passes(a, len, &c);
+
+    /* record_is_useful() hides zeros as fillers. But a current total of 0 is
+     * the reading (a new meter, the start of a heating season), and without
+     * it a stored value would stand first. It is written if no other current
+     * value of its quantity is there, into a free row, so that it pushes
+     * nothing out. Only when the meter has no other current total does one
+     * zero get its row in any case: the last row, the oldest stored value as
+     * a rule, is then left out. */
+    wmbus_app_parse(a, len, note_total, &c);
+    c.zero &= (uint8_t)~c.total;
+    c.zero_rows = RENDER_MAX_LINES - c.emitted;
+    if(!c.zero_rows && !c.total) c.zero_rows = 1;
+    if(c.zero && c.zero_rows) {
+        c.pos = c.emitted = 0;
+        render_passes(a, len, &c);
+    }
     return c.pos;
 }

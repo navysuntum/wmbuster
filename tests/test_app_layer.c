@@ -171,7 +171,7 @@ static void test_vif_gateway(void) {
 }
 
 static void is(const char* name, const uint8_t* apdu, size_t len, const char* want) {
-    char out[256];
+    char out[512];
     render(apdu, len, out, sizeof(out));
     check(name, strcmp(out, want) == 0);
     if(strcmp(out, want) != 0) printf("got:\n%swant:\n%s", out, want);
@@ -274,6 +274,57 @@ static void test_history_labels(void) {
        0x81, 0x80, 0x80, 0x01, 0x13, 0x01);
     IS("marks that do not fit drop the row", "",
        0xD1, 0x8F, 0x7F, 0x13, 0x01);
+}
+
+/* Eleven rows after the total: a year of stored volumes, storage 1 to 11. */
+#define V(st, v) 0x80 | 0x41, (st) >> 1, 0x13, v /* odd storage numbers */
+#define W(st, v) 0x81, (st) >> 1, 0x13, v        /* even ones */
+#define YEAR11 V(1, 1), W(2, 2), V(3, 3), W(4, 4), V(5, 5), W(6, 6), V(7, 7), W(8, 8), \
+               V(9, 9), W(10, 10), V(11, 11)
+#define YEAR11_ROWS                                                               \
+    "Volume#1  0.001 m^3\nVolume#2  0.002 m^3\nVolume#3  0.003 m^3\n"             \
+    "Volume#4  0.004 m^3\nVolume#5  0.005 m^3\nVolume#6  0.006 m^3\n"             \
+    "Volume#7  0.007 m^3\nVolume#8  0.008 m^3\nVolume#9  0.009 m^3\n"             \
+    "Volume#10  0.01 m^3\nVolume#11  0.011 m^3\n"
+
+static void test_zero_total(void) {
+    /* Synthetic. A new meter, or one just reset: its total is 0, and the
+     * stored value must not stand in its place. */
+    IS("current volume 0 leads the stored one", "Volume  0 m^3\nVolume#1  5 m^3\n",
+       0x04, 0x13, 0x00, 0x00, 0x00, 0x00, 0x44, 0x13, 0x88, 0x13, 0x00, 0x00);
+    IS("current volume 0 after the stored one", "Volume  0 m^3\nVolume#1  5 m^3\n",
+       0x44, 0x13, 0x88, 0x13, 0x00, 0x00, 0x04, 0x13, 0x00, 0x00, 0x00, 0x00);
+    IS("HCA 0, BCD", "HCA  0 u\nExtTemp  19.6 C\nHCA#1  3 u\n",
+       0x0B, 0x6E, 0x00, 0x00, 0x00, 0x02, 0x65, 0xA8, 0x07, 0x4B, 0x6E, 0x03, 0x00, 0x00);
+    IS("energy 0 beside a volume", "Energy  0 Wh\nVolume  0.007 m^3\n",
+       0x01, 0x03, 0x00, 0x01, 0x13, 0x07);
+    IS("mass 0", "Mass  0 kg\n", 0x01, 0x1B, 0x00);
+
+    /* Still fillers: stored, per tariff, per sub-unit, maximum, backward and
+     * qualified zeros, and a flow of 0. */
+    IS("other zeros stay hidden", "Volume  0.007 m^3\n",
+       0x01, 0x13, 0x07, 0x41, 0x13, 0x00, 0x81, 0x10, 0x13, 0x00, 0x81, 0x40, 0x13, 0x00,
+       0x11, 0x13, 0x00, 0x01, 0x93, 0x3C, 0x00, 0x01, 0x93, 0x7E, 0x00, 0x01, 0x3B, 0x00);
+    IS("a zero beside the same quantity is a filler", "Volume  0.007 m^3\n",
+       0x01, 0x13, 0x00, 0x01, 0x13, 0x07, 0x01, 0x13, 0x00);
+    IS("two zeros give one row", "Volume  0 m^3\n", 0x01, 0x13, 0x00, 0x01, 0x16, 0x00);
+    IS("a zero beside an error of the same quantity", "Volume  error\n",
+       0x01, 0x93, 0x15, 0x00, 0x01, 0x13, 0x00);
+}
+
+/* The rows are limited to 12: a zero takes a free one. */
+static void test_zero_total_limit(void) {
+    IS("zero total takes the free row", "Volume  0 m^3\n" YEAR11_ROWS,
+       YEAR11, 0x01, 0x13, 0x00);
+    IS("zero beside another total pushes nothing out", "Energy  7 Wh\n" YEAR11_ROWS,
+       0x01, 0x13, 0x00, 0x01, 0x03, 0x07, YEAR11);
+    IS("the only total leads, the oldest stored row goes",
+       "Volume  0 m^3\nFlowTemp  0.007 C\n"
+       "Volume#1  0.001 m^3\nVolume#2  0.002 m^3\nVolume#3  0.003 m^3\n"
+       "Volume#4  0.004 m^3\nVolume#5  0.005 m^3\nVolume#6  0.006 m^3\n"
+       "Volume#7  0.007 m^3\nVolume#8  0.008 m^3\nVolume#9  0.009 m^3\n"
+       "Volume#10  0.01 m^3\n",
+       0x01, 0x13, 0x00, 0x01, 0x03, 0x00, 0x01, 0x58, 0x07, YEAR11);
 }
 
 static void test_vife(void) {
@@ -412,6 +463,8 @@ int main(void) {
     test_time_types();
     test_versions();
     test_history_labels();
+    test_zero_total();
+    test_zero_total_limit();
     test_vife();
     test_extension_tables();
     test_bounds();
