@@ -7,6 +7,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [2.1.0] — 2026-12-30
+
 ### Added
 - **Water history.** With **Scan → Config → History** on, a pinned water meter has
   a page with bars of its daily consumption for the last 30 days. The app keeps
@@ -728,7 +730,8 @@ reading can be empty. Keys, pins and settings stay as they are.
 - SD logging of raw + parsed telegrams for offline analysis.
 - Custom canvas views for the meter list and per-meter detail page.
 
-[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v2.0.0...HEAD
+[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/navysuntum/wmbuster/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/navysuntum/wmbuster/compare/v1.15.2...v2.0.0
 [1.15.2]: https://github.com/navysuntum/wmbuster/compare/v1.15.1...v1.15.2
 [1.15.1]: https://github.com/navysuntum/wmbuster/compare/v1.15.0...v1.15.1
