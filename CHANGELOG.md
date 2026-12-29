@@ -7,6 +7,13 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [2.0.0] — 2026-12-29
+
+A new major version because some files changed in a way that older versions and
+your own scripts may not follow: the saved meter list (`meters.csv`) can't be read
+by 1.15.2, the SD log has no `TXT` lines any more, and in **Export CSV** the
+reading can be empty. Keys, pins and settings stay as they are.
+
 ### Changed
 - **The drivers are loaded only while a meter's page is open.** They are packs
   inside the `.fap`, which the firmware unpacks to the SD card on the first start.
@@ -699,7 +706,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - SD logging of raw + parsed telegrams for offline analysis.
 - Custom canvas views for the meter list and per-meter detail page.
 
-[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v1.15.2...HEAD
+[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/navysuntum/wmbuster/compare/v1.15.2...v2.0.0
 [1.15.2]: https://github.com/navysuntum/wmbuster/compare/v1.15.1...v1.15.2
 [1.15.1]: https://github.com/navysuntum/wmbuster/compare/v1.15.0...v1.15.1
 [1.15.0]: https://github.com/navysuntum/wmbuster/compare/v1.14.0...v1.15.0
