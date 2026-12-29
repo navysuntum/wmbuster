@@ -26,6 +26,11 @@ void wmbus_log_set(Storage* storage, bool on);
  * if there was no memory for it before. Never waits for the worker. */
 void wmbus_log_tick(void);
 
+/* Why the log is not written, in at most 8 letters for Scan and Config; NULL
+ * when it is off or no write has failed since the last one that worked. The
+ * same text is always the same pointer. Never waits. */
+const char* wmbus_log_problem(void);
+
 /* On exit, after the worker is gone: switches off and frees everything. */
 void wmbus_log_free(void);
 

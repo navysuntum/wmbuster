@@ -7,6 +7,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Added
+- Scan and Config show when **Log to SD** can't be written: `SD error` for the
+  card (missing, full or write-protected), `No RAM` for too little memory. The
+  text stands between the footer buttons of Scan and in place of `On` in Config,
+  and goes once a write works again. Until now the log just had gaps.
+
 ## [2.0.0] — 2026-12-29
 
 A new major version because some files changed in a way that older versions and

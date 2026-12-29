@@ -5,7 +5,7 @@
  *
  *   y = 0..10   header bar:   "868.95 T+C INT          [antenna] 15"
  *   y = 12..51  list area:    4 rows × 10 px
- *   y = 52..63  footer:       [< Config]  [Brand >] / [Type >]
+ *   y = 52..63  footer:       [< Config]  note  [Brand >] / [Type >]
  *
  * The header counts the meters in the list, after the antenna mark. A row
  * counts its packets, the encrypted ones and those in clear apart.
@@ -54,6 +54,7 @@ typedef struct {
     char    band[20];
     bool    show_brand;       /* name column: manufacturer, not type      */
     const char* empty_text;   /* shown when there are no rows           */
+    const char* note;         /* between the footer buttons, or NULL    */
 } ScanModel;
 
 /* What the view holds: the model itself is lent by the caller, NULL while the
@@ -134,6 +135,8 @@ static void draw_footer(Canvas* c, const ScanModel* m) {
     canvas_set_font(c, FontSecondary);
     elements_button_left(c, "Config");
     if(m->row_count) elements_button_right(c, m->show_brand ? "Type" : "Brand");
+    /* 47 px are free beside "Brand". */
+    if(m->note) canvas_draw_str(c, 64 - (int)canvas_string_width(c, m->note) / 2, 61, m->note);
 }
 
 #define SCAN_TEXT_X     14
@@ -401,4 +404,8 @@ void scan_canvas_set_meta(ScanCanvas* sc, const char* band, bool show_brand,
             m->empty_text = empty_text;
         },
         true);
+}
+
+void scan_canvas_set_note(ScanCanvas* sc, const char* note) {
+    with_model(sc, { m->note = note; }, true);
 }

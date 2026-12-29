@@ -82,6 +82,20 @@ static const char k_module[] =
     "00ff2c420205001f31321305007b008e0066005a0066005e00850044006100960073006d002f046d"
     "1d0c0732";
 
+/* qheatv2.xmq 68267443: one month so far. */
+static const char k_heat_new[] =
+    "5844934443742668483778077943742668934448040DFF5F3500822A0000610107C006FFFF140000"
+    "00FFFF000000003C32000000000080008000800080008000800080008000800080008000002F02FD"
+    "170000046D1B0F3533";
+
+/* qwaterv2.xmq 61193115: before its first month end, and after it. */
+static const char k_water_new[] =
+    "49449344153119611D06780DFF5F3500826E0000F00007C113FFFF66000000FFFF00000000FFFF00"
+    "0000000080008000800080008000800080008000800080008000802F046D33125F31";
+static const char k_water_month1[] =
+    "49449344153119611D06780DFF5F350082EC0000F10007C113FFFF69000000FFFF000000005F3168"
+    "0000000080008000800080008000800080008000800080008006002F046D1C0A4132";
+
 static int fails;
 
 static void check(const char* name, bool ok, const char* out) {
@@ -259,6 +273,54 @@ static void reference_telegrams(void) {
           has(out, "DateErr  2021-11-24\n") && has(out, "2024-05  0 u\n"), out);
 }
 
+/* A meter with fewer than 12 monthly rows did not send the others: the page has
+ * a row for every place of the block that is not 8000. Those are the oldest
+ * places, and the months behind them add up to the whole reading, so the meter
+ * counts from zero there and has no earlier months. */
+static void months_not_sent(void) {
+    static const struct {
+        const char *name, *hex;
+        int rows;
+        int32_t step; /* of a month, in units of the reading */
+    } T[] = {
+        {"months sent: water", k_water, 12, 10},
+        {"months sent: water module", k_module, 12, 10},
+        {"months sent: water, 1 empty", k_water_nodata, 11, 10},
+        {"months sent: water, 11 empty", k_water_month1, 1, 10},
+        {"months sent: water, all empty", k_water_new, 0, 10},
+        {"months sent: heat", k_heat_kwh, 12, 1},
+        {"months sent: heat, 6 empty", k_heat_kj, 6, 1},
+        {"months sent: heat, 11 empty", k_heat_new, 1, 1},
+        {"months sent: hca", k_hca, 12, 1},
+    };
+    for(size_t i = 0; i < sizeof(T) / sizeof(T[0]); i++) {
+        char out[1024];
+        decode_frame(T[i].hex, out, sizeof(out));
+        int rows = 0;
+        for(const char* p = out; (p = strstr(p, "\n20")) != NULL; p++) rows++;
+
+        const char* at = strstr(T[i].hex, "0DFF5F35");
+        if(!at) at = strstr(T[i].hex, "0dff5f35");
+        uint8_t b[53] = {0};
+        unsigned v;
+        for(size_t k = 0; at && k < sizeof(b) && sscanf(at + 8 + 2 * k, "%2x", &v) == 1; k++)
+            b[k] = (uint8_t)v;
+        int sent = 0;
+        int32_t sum = 0, end = 0;
+        bool oldest = true;
+        for(int m = 0; m < 12; m++) {
+            int16_t month = (int16_t)(b[28 + 2 * m] | b[29 + 2 * m] << 8);
+            if(month != INT16_MIN) sent++, sum += month;
+            else if(sent) oldest = false;
+        }
+        for(int k = 27; k >= 24; k--) end = end * 100 + (b[k] >> 4) * 10 + (b[k] & 15);
+        check(T[i].name, at && rows == T[i].rows && rows == sent, out);
+        int32_t off = end - sum * T[i].step;
+        check("months not sent: before the meter counted",
+              sent == 12 || (oldest && off >= 0 && off <= T[i].step * 2), out);
+    }
+}
+
 static const Block k_block = {
     .type = 0xC1, .vif = 0x13,
     .set = DATE(25, 12, 31), .end = DATE(26, 3, 31),
@@ -388,6 +450,7 @@ static void logger_checks(void) {
 
 int main(void) {
     reference_telegrams();
+    months_not_sent();
     unknown_layouts();
     logger_checks();
     if(fails) {

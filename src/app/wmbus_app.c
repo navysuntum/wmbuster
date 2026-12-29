@@ -56,9 +56,15 @@ void wmbus_view_key_entry_exit(void*);
  * have waited long enough, on every screen. */
 extern void wmbus_view_meters_refresh(WmbusApp* app);
 extern void wmbus_view_detail_refresh(WmbusApp* app);
+extern void wmbus_view_meters_log_changed(WmbusApp* app);
+extern void wmbus_view_settings_log_changed(WmbusApp* app);
 static void on_tick_event(void* ctx) {
     WmbusApp* app = ctx;
     wmbus_log_tick();
+    if(wmbus_log_problem() != app->shown_log_problem) {
+        if(app->on_meters_view) wmbus_view_meters_log_changed(app);
+        else if(app->rare_view == WmbusViewSettings) wmbus_view_settings_log_changed(app);
+    }
     if(!app->on_meters_view && !app->on_detail_view) return;
     /* The detail screen refreshes on every tick: the finder countdown and
      * the Info page's "late" move on without a packet. */

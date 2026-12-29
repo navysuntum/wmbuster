@@ -119,6 +119,7 @@ struct WmbusApp {
     volatile bool      finder_active;
     uint32_t           telegram_seq;   /* goes up with what Scan shows; worker only */
     uint32_t           last_shown_seq; /* what UI last drew */
+    const char*        shown_log_problem; /* wmbus_log_problem on Scan or Config */
 
     /* The last save failed: tried again on exit. */
     bool               settings_unsaved;

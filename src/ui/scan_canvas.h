@@ -72,3 +72,6 @@ void scan_canvas_fill_rows(ScanCanvas* sc, ScanCanvasFillCb fill, void* ctx);
  * centred when there are none. */
 void scan_canvas_set_meta(ScanCanvas* sc, const char* band, bool show_brand,
                           const char* empty_text);
+
+/* A few letters between the footer buttons, a string constant; NULL = none. */
+void scan_canvas_set_note(ScanCanvas* sc, const char* note);

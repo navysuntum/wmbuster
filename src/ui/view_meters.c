@@ -3,6 +3,7 @@
  * cursor/scroll state; we re-render row contents in place. */
 
 #include "../app/wmbus_app_i.h"
+#include "../app/logger.h"
 #include "../app/meter_order.h"
 #include "../protocol/wmbus_manuf.h"
 #include "../protocol/wmbus_medium.h"
@@ -136,6 +137,12 @@ static void rebuild(WmbusApp* app) {
                                                                     "Listening...");
 }
 
+/* Between the footer buttons while the SD log is not written. */
+void wmbus_view_meters_log_changed(WmbusApp* app) {
+    app->shown_log_problem = wmbus_log_problem();
+    scan_canvas_set_note(app->scan_canvas, app->shown_log_problem);
+}
+
 /* ---- Footer buttons ---- */
 
 static void on_button(void* ctx, ScanButton button) {
@@ -161,6 +168,7 @@ void wmbus_view_meters_enter(void* ctx) {
     }
     scan_canvas_set_tap_callback(app->scan_canvas, on_pick, app);
     scan_canvas_set_button_callback(app->scan_canvas, on_button, app);
+    wmbus_view_meters_log_changed(app);
     rebuild(app);
     view_dispatcher_switch_to_view(app->view_dispatcher, WmbusViewScan);
     wmbus_rare_view_close(app); /* back from Config */

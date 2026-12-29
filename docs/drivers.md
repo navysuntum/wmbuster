@@ -257,13 +257,15 @@ with the LSE manufacturer code; Q-Heat v2 with LSE is routed to `qheat5`
 
 Q-Water, Q-Heat and Q-Caloric also send walk-by telegrams with their readings
 in one manufacturer block (`0DFF5F`). `qundis/qundis_walkby.c` turns it into
-the rows of a standard telegram and adds the 12 monthly values as `YYYY-MM`
-rows, newest first; `meter.text` holds only the first few, the SD log all of
-them. Water months are in 10 l steps, and an allocator's first month after its
-set date is sent minus the value at that date (wmbusmeters PR #2212). Heat
-months are in the unit of the readings, shown in kWh or kJ (100 Wh: issue
-#1434). Shown only for the layout, VIF and length seen in public telegrams; the
-history is also dropped when it does not add up to the two dated readings.
+the rows of a standard telegram and adds the monthly values as `YYYY-MM` rows,
+newest first; all 12 fit on the page. Many meters show fewer: the block always
+has 12 places, and a new meter sends `8000` (no data) in those from before it
+began to count, which are left out. Water months are in 10 l steps, and an
+allocator's first month after its set date is sent minus the value at that date
+(wmbusmeters PR #2212). Heat months are in the unit of the readings, shown in
+kWh or kJ (100 Wh: issue #1434). Shown only for the layout, VIF and length seen
+in public telegrams; the history is also dropped when it does not add up to the
+two dated readings.
 Header byte 3 may be `10` instead of `00` in heat blocks (issues #1033, #2222;
 meaning unknown), water needs `00`. Not read: heat in MJ, and the header's other
 bytes. The error flags (`ErrFlags`) stay raw: wmbusmeters names their bits, but
@@ -290,9 +292,8 @@ same way.
   manufacturer block (`0F`) of tagged records with a length fixed by the tag.
   Shown are the total, the meter's date and time, the days in operation and the
   month values (`Volume#1` is the end of the last month; empty ones are left
-  out). A meter row holds about 200 characters, so of up to 13 months the detail
-  screen shows about 8; **Log to SD** has them all. The other records are
-  skipped, and an unknown tag ends the reading: rows behind it are left out, and
+  out). All of them, up to 13, fit on the page. The other records are skipped,
+  and an unknown tag ends the reading: rows behind it are left out, and
   without a total the page says `no decoder`. The last two bytes are a CRC-16/EN-13757
   of the block from `0F` on, high byte first. wmbusmeters treats them as unknown,
   but they fit all its telegrams except an altered copy (the second `NewAndOld`)
@@ -319,8 +320,8 @@ CI 0xA0 payload of 27 words. Not OMS.
 - Only the seal values 0 (`OK`) and 0xFFFF (`BROKEN`) are named. The sensor,
   battery and tamper bits upstream lists are unverified there; any other value
   is shown raw as `Status 0x....`.
-- A meter row holds about 200 characters, so with large values the oldest
-  history rows are left out of the detail screen; **Log to SD** has them all.
+- The history is 15 months in five rows (`M1-3` to `M13-15`), which always fit
+  on the page.
 
 ### Sanxing
 

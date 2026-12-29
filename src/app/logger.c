@@ -16,11 +16,20 @@ static Storage*   s_storage;
 static char       s_path[80]; /* empty until the first telegram */
 static bool       s_dirs_ok;
 
+/* A copy for the screens, which must not wait for `lock`: the worker holds it
+ * while it writes to the card. */
+static volatile LogProblem s_problem;
+
+static void unlock(void) {
+    s_problem = log_buf_problem(s_on, s_buf);
+    furi_mutex_release(s_lock);
+}
+
 /* The file is closed after each chunk: a crash loses only the buffer. */
 static size_t write_chunk(void* ctx, const char* data, size_t len) {
     (void)ctx;
     /* Stays in the buffer and is tried again, as after a card error. */
-    if(!wmbus_heap_has(WMBUS_OPEN_FILE_HEAP)) return 0;
+    if(!wmbus_heap_has(WMBUS_OPEN_FILE_HEAP)) return LOG_BUF_NO_MEMORY;
     if(!s_dirs_ok) {
         s_dirs_ok = storage_simply_mkdir(s_storage, WMBUS_APP_DATA_DIR) &&
                     storage_simply_mkdir(s_storage, WMBUS_APP_LOG_DIR);
@@ -60,14 +69,22 @@ void wmbus_log_set(Storage* storage, bool on) {
         free(s_buf);
         s_buf = NULL;
     }
-    furi_mutex_release(s_lock);
+    unlock();
 }
 
 void wmbus_log_tick(void) {
     if(!s_lock || furi_mutex_acquire(s_lock, 0) != FuriStatusOk) return;
     if(s_on && !s_buf) make_buf();
     if(s_buf) log_buf_tick(s_buf, furi_get_tick());
-    furi_mutex_release(s_lock);
+    unlock();
+}
+
+const char* wmbus_log_problem(void) {
+    switch(s_problem) {
+        case LogProblemCard:   return "SD error";
+        case LogProblemMemory: return "No RAM";
+        default:               return NULL;
+    }
 }
 
 void wmbus_log_free(void) {
@@ -148,5 +165,5 @@ void wmbus_log_telegram(
     if(!s_lock) return;
     furi_mutex_acquire(s_lock, FuriWaitForever);
     if(s_buf) put_telegram(frame, len, rssi, link);
-    furi_mutex_release(s_lock);
+    unlock();
 }

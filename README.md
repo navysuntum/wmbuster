@@ -113,7 +113,10 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   meters stay quiet and the backlight stays on. OK or Back closes it.
 - **SD logging** — raw telegrams with their link header to
   `/ext/apps_data/wmbuster/log/` for offline analysis with `rtl_433` or
-  `wmbusmeters`. The log has no decoded readings.
+  `wmbusmeters`. The log has no decoded readings. While it can't be written,
+  Scan (between the footer buttons) and **Log to SD** in Config say why:
+  *SD error* (card missing, full or write-protected) or *No RAM*. The text goes
+  once a write works again.
 - **Favourite meters** — press OK on a meter's Info page to pin it. Pinned
   meters sit at the top of the list with a pin mark, are never dropped
   when the 32-meter table fills (or memory runs short), and **Scan → Config → Filter → Mine** hides
@@ -314,8 +317,9 @@ If memory does run short, you see one of these:
 - **Not enough memory** after typing a key: the key works until you leave the
   app, but is not in `keys.csv`. If it says *Key not saved*, there was no room
   for the key at all: type it again after closing the other app.
-- **The SD log has gaps.** Telegrams heard while memory is short are left out;
-  logging goes on by itself once there is room.
+- **The SD log has gaps.** Scan and Config show *No RAM* while the log can't be
+  written for lack of memory. Telegrams that do not fit into its 512-byte buffer
+  meanwhile are left out; logging goes on by itself once there is room.
 - **Driver: no memory** on a meter's page: its driver did not fit, so the bytes
   of the telegram are shown instead. The app tries again with the next packet.
   **Not kept: no memory** means that there was no room for the telegram itself.

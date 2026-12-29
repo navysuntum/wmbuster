@@ -16,6 +16,12 @@ void log_buf_begin(LogBuf* b) {
 bool log_buf_flush(LogBuf* b, uint32_t now) {
     if(b->len) {
         size_t n = b->write(b->ctx, b->data, b->len);
+        /* Not cleared where `failed` is: a buffer emptied by drop_record says
+         * nothing about the card. */
+        b->problem = n == LOG_BUF_NO_MEMORY ? LogProblemMemory :
+                     n < b->len             ? LogProblemCard :
+                                              LogProblemNone;
+        if(n == LOG_BUF_NO_MEMORY) n = 0;
         if(n > b->len) n = b->len;
         b->len = (uint16_t)(b->len - n);
         b->start -= (int32_t)n;
@@ -53,4 +59,9 @@ void log_buf_put(LogBuf* b, const char* data, size_t len, uint32_t now) {
 void log_buf_tick(LogBuf* b, uint32_t now) {
     if((b->len || b->failed) && (uint32_t)(now - b->since) >= LOG_BUF_FLUSH_MS)
         log_buf_flush(b, now);
+}
+
+LogProblem log_buf_problem(bool on, const LogBuf* b) {
+    if(!on) return LogProblemNone;
+    return b ? b->problem : LogProblemMemory;
 }

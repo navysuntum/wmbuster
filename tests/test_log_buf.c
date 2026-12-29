@@ -19,11 +19,13 @@ typedef struct {
     size_t len;
     size_t room;
     int    writes;
+    bool   no_memory; /* too little heap to open the file */
 } Card;
 
 static size_t card_write(void* ctx, const char* data, size_t len) {
     Card* c = ctx;
     c->writes++;
+    if(c->no_memory) return LOG_BUF_NO_MEMORY;
     size_t n = len < c->room ? len : c->room;
     memcpy(c->data + c->len, data, n);
     c->len += n;
@@ -151,11 +153,66 @@ static void test_errors(void) {
     check("flush on stop reports the loss", !log_buf_flush(&s_buf, 0) && s_card.writes == 1);
 }
 
+/* What the screens show about the log. */
+static void test_problem(void) {
+    check("off: no problem", log_buf_problem(false, NULL) == LogProblemNone);
+    check("on, no memory for the buffer", log_buf_problem(true, NULL) == LogProblemMemory);
+
+    reset(0);
+    check("on: no problem before the first write",
+          log_buf_problem(true, &s_buf) == LogProblemNone);
+    record(0, 300, 0);
+    check("no problem while records only wait", log_buf_problem(true, &s_buf) == LogProblemNone);
+    log_buf_tick(&s_buf, LOG_BUF_FLUSH_MS);
+    check("a refused write is a card problem", log_buf_problem(true, &s_buf) == LogProblemCard);
+    s_card.room = 100;
+    log_buf_tick(&s_buf, 2 * LOG_BUF_FLUSH_MS);
+    check("a card that takes only a part still is one",
+          s_card.len == 100 && log_buf_problem(true, &s_buf) == LogProblemCard);
+    s_card.room = 8192;
+    log_buf_tick(&s_buf, 3 * LOG_BUF_FLUSH_MS);
+    check("gone once a write works", card_is(0, 300) &&
+          log_buf_problem(true, &s_buf) == LogProblemNone);
+
+    /* Too little memory to open the file, then the card, then neither. */
+    reset(8192);
+    s_card.no_memory = true;
+    record(0, 300, 0);
+    log_buf_tick(&s_buf, LOG_BUF_FLUSH_MS);
+    check("no memory for the file: nothing lost, its own problem",
+          s_buf.len == 300 && s_card.len == 0 &&
+              log_buf_problem(true, &s_buf) == LogProblemMemory);
+    s_card.no_memory = false;
+    s_card.room = 0;
+    log_buf_tick(&s_buf, 2 * LOG_BUF_FLUSH_MS);
+    check("the last failure counts", log_buf_problem(true, &s_buf) == LogProblemCard);
+    s_card.room = 8192;
+    log_buf_tick(&s_buf, 3 * LOG_BUF_FLUSH_MS);
+    check("the records are written after both",
+          card_is(0, 300) && log_buf_problem(true, &s_buf) == LogProblemNone);
+
+    /* A record longer than the buffer is dropped whole, which leaves nothing to
+     * try the card with: that is no proof that it works. */
+    reset(0);
+    for(uint32_t t = 0; t < 5; t++) {
+        record(0, 700, t * LOG_BUF_FLUSH_MS);
+        check("long records: marked", log_buf_problem(true, &s_buf) == LogProblemCard);
+        log_buf_tick(&s_buf, (t + 1) * LOG_BUF_FLUSH_MS);
+        check("long records: the mark does not blink",
+              log_buf_problem(true, &s_buf) == LogProblemCard);
+    }
+    s_card.room = 8192;
+    record(0, 700, 6 * LOG_BUF_FLUSH_MS);
+    check("long records: gone with the first write",
+          log_buf_problem(true, &s_buf) == LogProblemNone);
+}
+
 int main(void) {
     for(size_t i = 0; i < sizeof(s_src); i++) s_src[i] = (char)('0' + (i * 7 + i / 75) % 75);
     test_chunks();
     test_timer();
     test_errors();
+    test_problem();
     if(failures) {
         printf("%d test(s) failed\n", failures);
         return 1;

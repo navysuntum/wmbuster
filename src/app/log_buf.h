@@ -17,7 +17,16 @@
 #define LOG_BUF_SIZE     512
 #define LOG_BUF_FLUSH_MS 10000
 
-/* Store `len` bytes; returns how many were stored, fewer on an error. */
+/* Why the log is not written. */
+typedef enum {
+    LogProblemNone = 0,
+    LogProblemCard,   /* missing, full, write-protected, ... */
+    LogProblemMemory, /* no heap for the buffer or for opening the file */
+} LogProblem;
+
+/* Store `len` bytes; returns how many were stored, fewer on an error of the
+ * card, LOG_BUF_NO_MEMORY when there was no heap to try. */
+#define LOG_BUF_NO_MEMORY SIZE_MAX
 typedef size_t (*LogBufWrite)(void* ctx, const char* data, size_t len);
 
 typedef struct {
@@ -27,6 +36,7 @@ typedef struct {
     int32_t     start;   /* of the current record; negative: partly written */
     uint16_t    len;
     bool        failed;  /* the last write failed */
+    LogProblem  problem; /* of the last write; stays until one works */
     bool        skip;    /* the rest of the current record is dropped */
     char        data[LOG_BUF_SIZE];
 } LogBuf;
@@ -42,3 +52,6 @@ void log_buf_tick(LogBuf* b, uint32_t now);
 
 /* Write everything now. False when bytes are left unwritten. */
 bool log_buf_flush(LogBuf* b, uint32_t now);
+
+/* The state of a log that is on or off; b is NULL when it has no buffer. */
+LogProblem log_buf_problem(bool on, const LogBuf* b);
