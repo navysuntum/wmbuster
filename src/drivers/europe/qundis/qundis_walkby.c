@@ -200,6 +200,8 @@ size_t qundis_walkby_decode(const WmbusDecodeCtx* ctx, const char* title,
             n += before;
             memcpy(rec + n, b + BLOCK_LEN, after);
             n += after;
+            uint32_t litres;
+            if(wmbus_app_litres(rec, n, &litres)) wmbus_engine_note_litres(litres);
             size_t pos = wmbus_engine_render_oms_rows(title, rec, n, out, cap,
                                                       WMBUS_APP_ROWS_BEFORE_OWN);
             return pos < cap ? logger_rows(b, out, cap, pos) : pos;

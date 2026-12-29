@@ -102,7 +102,10 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   such as `E7 air in pipe` or `A05 leakage`, on 2.0 labelled **Past** once it is over; shown first when not OK, also on
   encrypted meters), updated with every packet; Encrypted (see
   [Decryption](#decryption-aes-128)); Signal with a live RSSI sparkline of recent packets (handy for
-  aiming an antenna).
+  aiming an antenna). A pinned water meter gets one more before Signal while
+  its [history](#water-history) is kept.
+- **Water history** — bars of the daily consumption of your own water meters
+  for the last 30 days; see [Water history](#water-history).
 - **Meter finder** — OK on the Signal page opens a full-screen finder
   for a meter hidden in a shaft or behind a panel: the latest dBm in big
   digits, its change from the previous packet, a countdown to the next
@@ -132,7 +135,7 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   by one. Volume and silent mode follow the Flipper's own
   settings.
 - **Remembered settings** — Mode, Filter, Sort by, Module, Sound, Vibration,
-  Scan LED and the list's type / manufacturer column are kept in
+  Scan LED, History and the list's type / manufacturer column are kept in
   `/ext/apps_data/wmbuster/settings.txt` across launches. **Log to SD**
   always starts Off, so a forgotten switch can't fill the card.
   **Scan → Config → Reset to default** (OK) restores the factory values and
@@ -142,7 +145,8 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   and comes back on the next launch, transmit interval included. Until a meter is heard again a
   clock mark stands in place of its signal bars. Meters that find no free memory
   at launch are not listed but stay in the file for the next one. **Clear meters** in the main menu asks for
-  confirmation, then empties the list and the file and says how many meters
+  confirmation, then empties the list and the file, deletes the
+  [water history](#water-history) and says how many meters
   went; pins stay. It also stops the
   radio until you open Scan.
 - **CSV export** — **Export CSV** in the main menu writes the list to
@@ -265,6 +269,32 @@ shows the readings.
 > any issue or PR that includes real keys, real IDs, or decrypted
 > captures. See [DISCLAIMER §5](DISCLAIMER.md#5-aes-keys).
 
+## Water history
+
+For your own water meters the app can show how much was used each day. It is off
+at first: switch on **Scan → Config → History** and pin the meter (**OK** on its
+Info page). The page is the one before Signal: a bar for each of the last 30
+days, **Up** and **Down** pick a day, and its date and litres stand below.
+
+- A day runs from the first telegram heard on it to the first one of the next
+  day, so the app has to run once a day at about the same time. A wide
+  empty frame means days without a telegram; its number is for all of them together.
+- The first bar needs two days. Some meters send whole 0.1 m³ (Techem), so
+  their days go in steps of 100 L.
+- An encrypted meter needs its key to show the bars, not to record: a
+  key added later opens the days before it too.
+- When a reading is lower than the one before (a new meter, say), that day
+  has no bar and says `reading fell`.
+- The Flipper's clock has to be right. Without a date nothing is recorded.
+
+The telegrams are kept as received in `/ext/apps_data/wmbuster/history/`, one per
+day and meter, at most 64 KB for each meter; then the older half goes. Unpinning a
+meter stops the recording and keeps its file. **Clear meters** deletes all of them.
+
+> [!CAUTION]
+> Daily consumption shows when somebody is at home. Pin only meters that are yours
+> ([DISCLAIMER §3](DISCLAIMER.md#3-prohibited-use)).
+
 ## Mode selection
 
 | Mode  | Frequency  | Bit rate          | Encoding              | Notes                       |
@@ -305,7 +335,9 @@ that is connected to it takes a large part of it: qFlipper or lab.flipper.net on
 a computer, less so the Flipper app on a phone. A full list leaves room for that:
 in the tests, on the Unleashed firmware with a computer connected as qFlipper
 does it, the Flipper did not restart once with 32 meters. With telegrams of the
-usual length at least 16 KB stayed free, with the longest possible ones 3.4 KB.
+usual length at least 9 KB stayed free. If every meter had sent both in clear and
+encrypted at the greatest length, the pages showed `Driver: no memory` until the
+computer was disconnected.
 If memory does run short, you see one of these:
 
 - **Not enough memory** on screen means that Scan, Config, Keys, typing a key,
@@ -332,7 +364,7 @@ If memory does run short, you see one of these:
 - **The Flipper may refuse to start the app** and report *Out of Memory* itself.
 
 In each case close the other app, then leave wM-Buster and open it again.
-**Clear meters** also frees memory, but deletes the saved list.
+**Clear meters** also frees memory, but deletes the saved list and the water history.
 
 Reception goes on after you leave Scan. When memory is short, Keys, Export CSV
 and Clear meters stop it to make room. To start it again, close the other app
@@ -356,7 +388,7 @@ and open Scan; with a long list Scan may not fit before that.
 wmbuster/
 ├── application.fam      # ufbt manifest
 ├── src/
-│   ├── app/             # entry point, settings, favourites, meter table (saved and exported) and list order, RSSI history, transmit interval, key store, SD logger, driver pack loader
+│   ├── app/             # entry point, settings, favourites, meter table (saved and exported) and list order, RSSI history, transmit interval, water history, key store, SD logger, driver pack loader
 │   ├── protocol/        # EN 13757: 3-of-6, Manchester, CRC, link, ELL, DIF/VIF, compact, AES
 │   ├── radio/           # CC1101 worker, FIFO drain, internal/external selection
 │   ├── ui/              # scenes and canvas views

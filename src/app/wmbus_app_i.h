@@ -31,6 +31,7 @@
 #define WMBUS_APP_FAVOURITES_FILE WMBUS_APP_DATA_DIR "/favourites.csv"
 #define WMBUS_APP_METERS_FILE    WMBUS_APP_DATA_DIR "/meters.csv"
 #define WMBUS_APP_LOG_DIR        WMBUS_APP_DATA_DIR "/log"
+#define WMBUS_APP_HISTORY_DIR    WMBUS_APP_DATA_DIR "/history"
 #define WMBUS_APP_EXPORT_DIR     WMBUS_APP_DATA_DIR "/export"
 
 #define WMBUS_MAX_FRAME          290    /* L can be up to 255 + overhead */

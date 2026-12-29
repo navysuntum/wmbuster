@@ -313,6 +313,26 @@ METERS_SWAP_SRC = test_meters_swap.c \
 test_meters_swap: $(METERS_SWAP_SRC)
 	$(CC) $(CFLAGS) -Ifake $(METERS_SWAP_SRC) -o $@
 
+WATER_HISTORY_SRC = test_water_history.c \
+                    ../src/app/history_queue.c \
+                    ../src/app/water_history.c \
+                    ../src/app/water_history_file.c \
+                    ../src/protocol/wmbus_manuf.c
+
+test_water_history: $(WATER_HISTORY_SRC)
+	$(CC) $(CFLAGS) -Ifake $(WATER_HISTORY_SRC) -o $@
+
+WATER_LITRES_SRC = test_water_litres.c \
+                   ../src/app/telegram.c \
+                   ../src/drivers/engine/driver.c \
+                   ../src/drivers/engine/oms_split.c \
+                   ../src/drivers/engine/registry.c \
+                   $(wildcard ../src/drivers/europe/*/*.c) \
+                   $(wildcard ../src/protocol/*.c)
+
+test_water_litres: $(WATER_LITRES_SRC)
+	$(CC) $(CFLAGS) $(WATER_LITRES_SRC) -o $@
+
 QUNDIS_SRC = test_qundis.c \
              ../src/drivers/europe/qundis/hca_compact.c \
              ../src/drivers/europe/qundis/qundis_water_heat.c \

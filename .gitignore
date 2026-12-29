@@ -50,6 +50,8 @@ tests/test_meter_table
 tests/test_scan_scroll
 tests/test_row_layout
 tests/test_qundis
+tests/test_water_history
+tests/test_water_litres
 tests/test_*.o
 
 # Claude Code hook state (Stop-hook green marker, failure counter)

@@ -232,6 +232,35 @@ void wmbus_telegram_try_inner(WmbusTelegram* tg, const WmbusDriverApi* drivers) 
     tg->by_inner = true;
 }
 
+/* The full link context: drivers like Diehl PRIOS need the meter ID and CI byte
+ * for their keystream, and the engine keeps proprietary payloads no driver
+ * claims away from the walker (a hex dump). `ctx` may point into `a_raw`. */
+static void driver_ctx(const WmbusLinkFrame* link, const WmbusTelegram* tg,
+                       const WmbusDriverApi* drivers, WmbusDecodeCtx* ctx, uint8_t a_raw[6]) {
+    const uint8_t* plain = tg->data - tg->tpl_len;
+    if(tg->expanded) {
+        /* The rebuilt records go to the driver as the full CI, with the
+         * TPL header of the compact frame. */
+        drivers->ctx_init(ctx, link, 0x78, tg->rec, tg->rec_len);
+        ctx->ci = wmbus_ci_full_of(tg->ci);
+        ctx->tpl = tg->tpl_len ? plain : NULL;
+        ctx->tpl_len = tg->tpl_len;
+    } else {
+        drivers->ctx_init(ctx, link, tg->ci, plain, tg->tpl_len + tg->len);
+    }
+    const WmbusTplAddr* a = &tg->inner;
+    if(tg->by_inner) {
+        for(int i = 0; i < 4; i++) a_raw[i] = (uint8_t)(a->id >> (8 * i));
+        a_raw[4] = a->version;
+        a_raw[5] = a->medium;
+        ctx->manuf = a->M;
+        ctx->id = a->id;
+        ctx->version = a->version;
+        ctx->medium = a->medium;
+        ctx->a_raw = a_raw;
+    }
+}
+
 void wmbus_telegram_text(const WmbusLinkFrame* link, const WmbusTelegram* tg,
                          const WmbusDriverApi* drivers, char* text, size_t cap) {
     if(cap == 0) return;
@@ -269,35 +298,26 @@ void wmbus_telegram_text(const WmbusLinkFrame* link, const WmbusTelegram* tg,
                                tg->rec_len, text + pos, cap - pos);
             break;
         }
-        /* The full link context: drivers like Diehl PRIOS need the meter ID and
-         * CI byte for their keystream, and the engine keeps proprietary
-         * payloads no driver claims away from the walker (a hex dump). */
-        const uint8_t* plain = tg->data - tg->tpl_len;
         WmbusDecodeCtx ctx;
-        if(tg->expanded) {
-            /* The rebuilt records go to the driver as the full CI, with the
-             * TPL header of the compact frame. */
-            drivers->ctx_init(&ctx, link, 0x78, tg->rec, tg->rec_len);
-            ctx.ci = wmbus_ci_full_of(tg->ci);
-            ctx.tpl = tg->tpl_len ? plain : NULL;
-            ctx.tpl_len = tg->tpl_len;
-        } else {
-            drivers->ctx_init(&ctx, link, tg->ci, plain, tg->tpl_len + tg->len);
-        }
-        const WmbusTplAddr* a = &tg->inner;
         uint8_t a_raw[6];
-        if(tg->by_inner) {
-            for(int i = 0; i < 4; i++) a_raw[i] = (uint8_t)(a->id >> (8 * i));
-            a_raw[4] = a->version;
-            a_raw[5] = a->medium;
-            ctx.manuf = a->M;
-            ctx.id = a->id;
-            ctx.version = a->version;
-            ctx.medium = a->medium;
-            ctx.a_raw = a_raw;
-        }
+        driver_ctx(link, tg, drivers, &ctx, a_raw);
         drivers->decode_ctx(&ctx, text, cap);
         break;
     }
     add_meter_row(link, tg, false, text, cap);
+}
+
+bool wmbus_telegram_litres(const WmbusLinkFrame* link, const WmbusTelegram* tg,
+                           const WmbusDriverApi* drivers, char* scratch, size_t cap,
+                           uint32_t* litres) {
+    if(tg->state != WmbusTelegramOpen) return false;
+    WmbusDecodeCtx ctx;
+    uint8_t a_raw[6];
+    if(tg->oms_only) /* as in wmbus_telegram_text */
+        ctx = (WmbusDecodeCtx){.manuf = tg->drv.manuf, .version = tg->drv.version,
+                               .medium = tg->drv.medium, .apdu = tg->rec,
+                               .apdu_len = tg->rec_len};
+    else
+        driver_ctx(link, tg, drivers, &ctx, a_raw);
+    return drivers->litres(&ctx, tg->oms_only, scratch, cap, litres);
 }

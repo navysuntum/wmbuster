@@ -10,6 +10,9 @@
 #include "detail_canvas.h"
 #include "status_rows.h"
 #include "../app/meter_kinds.h"
+#include "../app/history_log.h"
+#include "../app/water_history.h"
+#include "../app/water_history_file.h"
 #include <furi_hal_rtc.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -84,6 +87,7 @@ static void push_header(WmbusApp* app, const WmbusMeter* mt, bool pinned) {
     const bool only_enc = lock != MeterLockNone && !meter_has_clear(mt);
     const char* badge = badges[lock] + (only_enc || lock == MeterLockNone ? 1 : 0);
     detail_canvas_set_pinned(app->detail_canvas, pinned);
+    detail_canvas_set_history_page(app->detail_canvas, history_log_has_page(app, mt, pinned));
     detail_canvas_set_header(app->detail_canvas, id_line, med ? med : "", mt->rssi,
                              mt->telegram_count, badge, only_enc && lock != MeterLockOpen);
 
@@ -317,7 +321,10 @@ static void on_pin(void* ctx) {
     copy = app->favourites;
     furi_mutex_release(app->lock);
     /* SD write outside the lock, so the worker never waits on it. */
-    if(changed) app->favourites_unsaved = !wmbus_favourites_save(app->storage, &copy);
+    if(changed) {
+        app->favourites_unsaved = !wmbus_favourites_save(app->storage, &copy);
+        history_log_reset(app);
+    }
     detail_canvas_set_pinned(app->detail_canvas, pinned);
 }
 
@@ -339,6 +346,81 @@ static void on_key(void* ctx) {
     scene_manager_next_scene(app->scene_manager, WmbusSceneKeyEntry);
 }
 
+/* The telegrams on the card become the readings of the History page here. */
+typedef struct {
+    WmbusApp*        app;
+    WaterHistory     history;
+    WaterHistoryFile file;
+    WmbusLinkFrame   link;
+    WmbusTelegram    tg;
+    uint16_t         inner_manuf; /* as s_inner_manuf */
+    bool             recent;      /* there are some of the last 30 days */
+    bool             locked;      /* some stayed encrypted */
+    char             text[WMBUS_TEXT_MAX];
+} HistoryWork;
+
+static bool history_want(void* ctx, uint32_t ts) {
+    HistoryWork* w = ctx;
+    return water_history_needs(&w->history, WATER_HISTORY_DAY(ts));
+}
+
+static void history_telegram(void* ctx, uint32_t ts, const uint8_t* frame, size_t len) {
+    HistoryWork* w = ctx;
+    const WmbusDriverApi* drivers = driver_packs_api();
+    uint32_t litres;
+    w->recent = true;
+    if(!wmbus_link_parse(frame, len, &w->link)) return;
+    /* Per telegram, so that the worker gets its turn between them. */
+    furi_mutex_acquire(w->app->lock, FuriWaitForever);
+    wmbus_app_open_telegram(w->app, &w->link, &w->tg);
+    if(w->inner_manuf) wmbus_telegram_try_inner(&w->tg, drivers);
+    if(w->tg.state == WmbusTelegramLocked) w->locked = true;
+    const bool ok =
+        wmbus_telegram_litres(&w->link, &w->tg, drivers, w->text, sizeof(w->text), &litres);
+    furi_mutex_release(w->app->lock);
+    if(ok) water_history_put(&w->history, WATER_HISTORY_DAY(ts), litres);
+}
+
+/* The History page was entered. */
+static void on_history(void* ctx) {
+    WmbusApp* app = ctx;
+    const uint16_t today = WATER_HISTORY_DAY(furi_hal_rtc_get_timestamp());
+    const char* text = NULL;
+    WmbusMeter head;
+    bool pinned;
+    if(!copy_head(app, &head, &pinned)) {
+        detail_canvas_set_history(app->detail_canvas, NULL, "Not in the list");
+        return;
+    }
+    const uint16_t inner =
+        s_inner_manuf[meter_has_clear(&head) ? MeterKindClear : MeterKindEncrypted];
+    const DriverPackResult pack = driver_packs_open(inner ? inner : app->detail_manuf);
+    HistoryWork* w = NULL;
+    if(today < WATER_HISTORY_FIRST_DAY) {
+        text = "Set the clock";
+    } else if(pack == DriverPackMissing) {
+        text = "Driver: not on SD";
+    } else if(pack != DriverPackOk || !wmbus_heap_has(sizeof(*w) + WMBUS_OPEN_FILE_HEAP)) {
+        text = "Not enough memory";
+    } else {
+        w = malloc(sizeof(*w));
+        w->app = app;
+        w->inner_manuf = inner;
+        w->recent = w->locked = false;
+        water_history_init(&w->history, today);
+        water_history_file_init(&w->file, WMBUS_APP_HISTORY_DIR, app->detail_manuf,
+                                app->detail_id);
+        const WaterHistorySink sink = {history_want, history_telegram, w};
+        const bool any = water_history_file_read(&w->file, app->storage, &sink);
+        if(!any) text = "Nothing recorded yet";
+        else if(!w->recent) text = "Nothing for 30 days";
+        else if(!w->history.have) text = w->locked ? "Needs the key" : "No water reading";
+        else if(!water_history_step(&w->history, 0, true)) text = "Needs a second day";
+    }
+    detail_canvas_set_history(app->detail_canvas, w ? &w->history : NULL, text);
+    free(w);
+}
+
 static void on_finder(void* ctx, bool on) {
     set_finder(ctx, on);
 }
@@ -350,6 +432,7 @@ void wmbus_view_detail_enter(void* ctx) {
     detail_canvas_set_pin_callback(app->detail_canvas, on_pin, app);
     detail_canvas_set_finder_callback(app->detail_canvas, on_finder, app);
     detail_canvas_set_key_callback(app->detail_canvas, on_key, app);
+    detail_canvas_set_history_callback(app->detail_canvas, on_history, app);
 
     /* From here on by (M, ID), not by `selected`, because LRU eviction can hand
      * this row to another meter. */
@@ -372,6 +455,7 @@ void wmbus_view_detail_enter(void* ctx) {
         detail_canvas_set_rows(app->detail_canvas, NULL, 0);
         detail_canvas_set_raw(app->detail_canvas, NULL, 0);
         detail_canvas_set_encrypted(app->detail_canvas, false, false, NULL, 0);
+        detail_canvas_set_history_page(app->detail_canvas, false);
         view_dispatcher_switch_to_view(app->view_dispatcher, WmbusViewDetailCanvas);
         wmbus_rare_view_close(app);
         return;

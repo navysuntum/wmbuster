@@ -87,3 +87,9 @@ void wmbus_telegram_try_inner(WmbusTelegram* tg, const WmbusDriverApi* drivers);
  * missing (NULL: no pack is loaded), and for a telegram without a payload. */
 void wmbus_telegram_text(const WmbusLinkFrame* link, const WmbusTelegram* tg,
                          const WmbusDriverApi* drivers, char* text, size_t cap);
+
+/* The total of a water meter in whole litres, the one the text shows; false when
+ * the telegram is locked or has none. `scratch` takes at least 256 bytes. */
+bool wmbus_telegram_litres(const WmbusLinkFrame* link, const WmbusTelegram* tg,
+                           const WmbusDriverApi* drivers, char* scratch, size_t cap,
+                           uint32_t* litres);

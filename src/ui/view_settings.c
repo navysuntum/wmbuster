@@ -1,6 +1,7 @@
 /* Settings view. Frequency is implied by mode: T1/C1/CT use 868.95 MHz,
  * S1 uses 868.30 MHz — there is no separate frequency picker. */
 
+#include "../app/history_log.h"
 #include "../app/logger.h"
 #include "../app/wmbus_app_i.h"
 #include <stdio.h>
@@ -13,7 +14,7 @@ static const char* k_module_names[] = { "Auto", "Internal", "External" };
 
 /* "Reset to default" is an action, not a value: it follows the settings
  * rows and reacts to OK. */
-#define SETTINGS_RESET_INDEX 8
+#define SETTINGS_RESET_INDEX 9
 #define SETTINGS_EVENT_RESET 1
 
 /* What the list takes: its rows and two strings for each. Measured: 1040
@@ -88,6 +89,13 @@ static void on_led_change(VariableItem* it) {
     variable_item_set_current_value_text(it, app->settings.scan_led ? "On" : "Off");
 }
 
+static void on_history_change(VariableItem* it) {
+    WmbusApp* app = variable_item_get_context(it);
+    app->settings.history = variable_item_get_current_value_index(it) != 0;
+    history_log_reset(app);
+    variable_item_set_current_value_text(it, app->settings.history ? "On" : "Off");
+}
+
 /* The list calls this from inside its own input handler, so leaving the
  * scene, which empties the list, is left to the scene event. */
 static void on_enter_press(void* ctx, uint32_t index) {
@@ -129,6 +137,8 @@ static void settings_build(WmbusApp* app) {
     row_add(app, "Sound", 2, on_sound_change, s->sound, on_off(s->sound));
     row_add(app, "Vibration", 2, on_vibration_change, s->vibration, on_off(s->vibration));
     row_add(app, "Scan LED", 2, on_led_change, s->scan_led, on_off(s->scan_led));
+    /* Off by default: which water is used when is about the people there. */
+    row_add(app, "History", 2, on_history_change, s->history, on_off(s->history));
 
     variable_item_list_add(app->var_list, "Reset to default", 1, NULL, NULL);
     variable_item_list_set_enter_callback(app->var_list, on_enter_press, app);
@@ -165,6 +175,7 @@ bool wmbus_view_settings_event(void* ctx, SceneManagerEvent ev) {
     if(ev.event == SETTINGS_EVENT_RESET) {
         wmbus_settings_defaults(&app->settings);
         wmbus_log_set(app->storage, app->settings.logging);
+        history_log_reset(app);
         /* Settings open only from Scan, so this goes back there with the new
          * values; the scene exit saves them. */
         scene_manager_previous_scene(app->scene_manager);
@@ -182,6 +193,7 @@ void wmbus_view_settings_exit(void* ctx) {
     if(s->mode != s_on_enter.mode || s->filter != s_on_enter.filter ||
        s->sort != s_on_enter.sort || s->module != s_on_enter.module ||
        s->show_brand != s_on_enter.show_brand || s->sound != s_on_enter.sound ||
-       s->vibration != s_on_enter.vibration || s->scan_led != s_on_enter.scan_led)
+       s->vibration != s_on_enter.vibration || s->scan_led != s_on_enter.scan_led ||
+       s->history != s_on_enter.history)
         app->settings_unsaved = !wmbus_settings_save(app->storage, s);
 }

@@ -935,6 +935,9 @@ def test_finder_is_named(_):
 def test_detail_pages_keep_their_names(_):
     pages = (("info", "ENC", ("Scan", "Unpin", "Data")), ("data", "12 pkt", ("Info", "Raw", "RSSI")),
              ("data", "12 pkt", ("Info", "Key", "Encr")), ("encr", "encrypted", ("Data", "Key", "RSSI")),
+             ("data", "12 pkt", ("Info", "Raw", "Hist")), ("encr", "decrypted", ("Data", None, "Hist")),
+             ("hist", "30 days", ("Data", None, "RSSI")), ("hist", "30 days", ("Encr", None, "RSSI")),
+             ("rssi", "-68 dBm", ("Hist", "Find", None)),
              ("rssi", "-68 dBm", ("Data", "Find", None)), ("rssi", "-68 dBm", ("Encr", "Find", None)))
     for ident in TITLES:
         for pinned in (False, True):

@@ -291,6 +291,7 @@ static size_t decode_izar_ex(const WmbusDecodeCtx* ctx,
     /* Total / last-month consumption in liters → m³ for display. */
     if(enc_len >= 5) {
         uint32_t total_l = u32le_at(dec + 1);
+        wmbus_engine_note_litres(total_l);
         pos = row(out, cap, pos, "Total", "%lu.%03lu m3",
                   (unsigned long)(total_l / 1000),
                   (unsigned long)(total_l % 1000));

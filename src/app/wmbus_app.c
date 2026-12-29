@@ -15,6 +15,7 @@
 #include "meters_db.h"
 #include "meter_kinds.h"
 #include "logger.h"
+#include "history_log.h"
 #include "../ui/scan_canvas.h"
 #include "../ui/detail_canvas.h"
 #include "../ui/about_canvas.h"
@@ -53,7 +54,8 @@ void wmbus_view_key_entry_exit(void*);
  * sparkline, when new telegrams have arrived (the detail screen on every
  * tick, for its countdown). Pull-based to avoid
  * dispatcher-queue contention from the worker. Also writes SD log lines that
- * have waited long enough, on every screen. */
+ * have waited long enough and the day's telegrams for the history, on every
+ * screen. */
 extern void wmbus_view_meters_refresh(WmbusApp* app);
 extern void wmbus_view_detail_refresh(WmbusApp* app);
 extern void wmbus_view_meters_log_changed(WmbusApp* app);
@@ -61,6 +63,7 @@ extern void wmbus_view_settings_log_changed(WmbusApp* app);
 static void on_tick_event(void* ctx) {
     WmbusApp* app = ctx;
     wmbus_log_tick();
+    history_log_tick(app);
     if(wmbus_log_problem() != app->shown_log_problem) {
         if(app->on_meters_view) wmbus_view_meters_log_changed(app);
         else if(app->rare_view == WmbusViewSettings) wmbus_view_settings_log_changed(app);
@@ -330,7 +333,8 @@ static void clear_dialog_free(WmbusApp* app) {
 
 /* Drop every meter from the table and meters.csv, also those that are only
  * in the file because the heap was short. Pins (favourites.csv)
- * stay, so a pinned meter is pinned again when it is next heard. */
+ * stay, so a pinned meter is pinned again when it is next heard. The water history
+ * goes too, also of meters that are not listed. */
 static void clear_meters(WmbusApp* app) {
     /* The radio may still run from Scan and would refill the list at once;
      * Scan starts it again. */
@@ -343,6 +347,8 @@ static void clear_meters(WmbusApp* app) {
     app->selected = -1;
     furi_mutex_release(app->lock);
 
+    const bool history_gone = history_log_clear(app);
+
     const char* title = "Cleared";
     if(counted)
         snprintf(s_popup_text, sizeof(s_popup_text), "%u meter%s", (unsigned)count,
@@ -352,6 +358,9 @@ static void clear_meters(WmbusApp* app) {
     if(!wmbus_meters_clear(app->storage)) {
         title = "SD card error";
         snprintf(s_popup_text, sizeof(s_popup_text), "Saved list not deleted");
+    } else if(!history_gone) {
+        title = "SD card error";
+        snprintf(s_popup_text, sizeof(s_popup_text), "History not deleted");
     }
     result_popup_show(app, title);
     vibrate_once(app);
@@ -365,7 +374,7 @@ static void clear_enter(void* ctx) {
     static const MeterTable k_empty = {0};
     size_t saved_only = 0;
     /* Not counted for lack of memory: there may be some, so ask. */
-    if(count == 0 && wmbus_meters_saved_only(app, &k_empty, &saved_only) && saved_only == 0) {
+    if(count == 0 && !history_log_exists(app) && wmbus_meters_saved_only(app, &k_empty, &saved_only) && saved_only == 0) {
         /* Nothing is deleted here: a meter heard since the count was read
          * must not go without the question. */
         s_popup_text[0] = 0;
@@ -380,7 +389,7 @@ static void clear_enter(void* ctx) {
     }
     DialogEx* d = app->clear_dialog = dialog_ex_alloc();
     dialog_ex_set_header(d, "Clear meters?", 64, 12, AlignCenter, AlignCenter);
-    dialog_ex_set_text(d, "The list will be deleted.\nPins stay.", 64, 32, AlignCenter,
+    dialog_ex_set_text(d, "The list and the water\nhistory will be deleted.\nPins stay.", 64, 32, AlignCenter,
                        AlignCenter);
     dialog_ex_set_left_button_text(d, "Cancel");
     dialog_ex_set_right_button_text(d, "Clear");
@@ -574,6 +583,7 @@ void wmbus_app_free(WmbusApp* app) {
 
     /* The files last, as a save needs heap that the screens held. The worker
      * is gone, so the table is ours without the lock. */
+    for(int i = 0; i < WMBUS_FAVOURITES_MAX && history_log_tick(app); i++) {}
     wmbus_log_free();
     if(app->settings_unsaved) wmbus_settings_save(app->storage, &app->settings);
     if(app->favourites_unsaved) wmbus_favourites_save(app->storage, &app->favourites);
@@ -684,8 +694,10 @@ void wmbus_app_on_telegram(WmbusApp* app, const uint8_t* fr, size_t len, int8_t 
     }
 
     /* As received, for the page that shows it later. */
-    if(kind == MeterKindClear || meter_note_encrypted(mt, tg.dec_ok, tg.key_found))
+    if(kind == MeterKindClear || meter_note_encrypted(mt, tg.dec_ok, tg.key_found)) {
         meter_table_set_frame(mt, kind, meters_db_spare(app, 0), fr, len);
+        history_log_mark(app, mt, kind);
+    }
 
 row_done:
     furi_mutex_release(app->lock);

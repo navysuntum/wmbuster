@@ -8,6 +8,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 ## [Unreleased]
 
 ### Added
+- **Water history.** With **Scan → Config → History** on, a pinned water meter has
+  a page with bars of its daily consumption for the last 30 days. The app keeps
+  the first telegram of each day on the SD card, encrypted ones as they came. Off
+  by default. **Clear meters** deletes the history too.
 - Scan and Config show when **Log to SD** can't be written: `SD error` for the
   card (missing, full or write-protected), `No RAM` for too little memory. The
   text stands between the footer buttons of Scan and in place of `On` in Config,

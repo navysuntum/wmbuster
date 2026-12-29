@@ -21,7 +21,8 @@ static int same(const WmbusSettings* a, const WmbusSettings* b) {
     return a->mode == b->mode && a->freq_hz == b->freq_hz && a->logging == b->logging &&
            a->auto_decrypt == b->auto_decrypt && a->filter == b->filter &&
            a->sort == b->sort && a->module == b->module && a->show_brand == b->show_brand &&
-           a->sound == b->sound && a->vibration == b->vibration && a->scan_led == b->scan_led;
+           a->sound == b->sound && a->vibration == b->vibration && a->scan_led == b->scan_led &&
+           a->history == b->history;
 }
 
 static void test_defaults(void) {
@@ -99,6 +100,22 @@ static void test_alert_toggles(void) {
 
     parse_str("sound=0\nvibration=\nled=Offf\n", &out);
     check("alerts: bad values are ignored", same(&out, &d));
+}
+
+static void test_history(void) {
+    WmbusSettings in, out;
+    char buf[256];
+    wmbus_settings_defaults(&in);
+    check("history: off by default", !in.history);
+    in.history = true;
+    size_t n = wmbus_settings_format(&in, buf, sizeof(buf));
+    wmbus_settings_defaults(&out);
+    wmbus_settings_parse(buf, n, &out);
+    check("history: stored", n && out.history && same(&in, &out));
+    parse_str("led=On\n", &out);
+    check("history: an older file leaves it off", !out.history);
+    parse_str("history=yes\n", &out);
+    check("history: a bad value is ignored", !out.history);
 }
 
 /* settings_file.c reads and writes through a 256-byte buffer. */
@@ -208,6 +225,7 @@ int main(void) {
     test_defaults();
     test_round_trip();
     test_alert_toggles();
+    test_history();
     test_longest_file_fits();
     test_logging_not_stored();
     test_freq();

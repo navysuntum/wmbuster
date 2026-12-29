@@ -183,6 +183,28 @@ const char* wmbus_engine_status(uint16_t manuf, uint8_t version, uint8_t medium,
     return fn && fn->status ? fn->status(version, medium, status, out, cap) : NULL;
 }
 
+/* What the decoder that runs now has noted. */
+static uint32_t s_litres;
+static bool     s_noted;
+
+void wmbus_engine_note_litres(uint32_t litres) {
+    s_litres = litres;
+    s_noted = true;
+}
+
+bool wmbus_engine_litres(const WmbusDecodeCtx* ctx, bool decrypted, char* scratch, size_t cap,
+                         uint32_t* litres) {
+    s_noted = false;
+    if(decrypted)
+        wmbus_engine_notes(ctx->manuf, ctx->version, ctx->medium, ctx->apdu, ctx->apdu_len,
+                           scratch, cap);
+    else
+        wmbus_engine_decode_ctx(ctx, scratch, cap);
+    *litres = s_litres;
+    return s_noted || ((decrypted || wmbus_ci_is_oms(ctx->ci)) &&
+                       wmbus_app_litres(ctx->apdu, ctx->apdu_len, litres));
+}
+
 const char* wmbus_engine_model_name(
     uint16_t manuf, uint8_t version, uint8_t medium) {
     const WmbusDriver* d = find_in_registry(manuf, version, medium);
@@ -245,4 +267,5 @@ const WmbusDriverApi wmbus_engine_api = {
     .notes = wmbus_engine_notes,
     .status = wmbus_engine_status,
     .model_name = wmbus_engine_model_name,
+    .litres = wmbus_engine_litres,
 };

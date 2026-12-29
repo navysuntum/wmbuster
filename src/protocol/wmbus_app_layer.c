@@ -938,3 +938,36 @@ size_t wmbus_app_render_rows(const uint8_t* a, size_t len, char* out, size_t out
 size_t wmbus_app_render(const uint8_t* a, size_t len, char* out, size_t out_size) {
     return wmbus_app_render_rows(a, len, out, out_size, WMBUS_APP_ROWS);
 }
+
+typedef struct {
+    uint32_t litres;
+    bool     found;
+} LitresCtx;
+
+static void litres_cb(const WmbusRecord* r, void* c) {
+    LitresCtx* x = c;
+    /* As in the renderer, a total of 0 counts only if no other one follows. */
+    if(x->litres || !record_is_current(r) || !r->unit || strcmp(r->unit, "m^3") != 0) return;
+    if(r->kind == WmbusValueInt || r->kind == WmbusValueBcd) {
+        int64_t v = r->i;
+        int e = r->exponent + 3;
+        for(; e > 0 && v <= UINT32_MAX; e--) v *= 10;
+        for(; e < 0; e++) v /= 10;
+        if(r->i < 0 || v > UINT32_MAX) return;
+        x->litres = (uint32_t)v;
+    } else if(r->kind == WmbusValueReal) {
+        float v = r->r * 1000.0f + 0.5f;
+        if(!(v >= 0.0f && v < 4.0e9f)) return;
+        x->litres = (uint32_t)v;
+    } else {
+        return;
+    }
+    x->found = true;
+}
+
+bool wmbus_app_litres(const uint8_t* a, size_t len, uint32_t* litres) {
+    LitresCtx x = {0};
+    wmbus_app_parse(a, len, litres_cb, &x);
+    *litres = x.litres;
+    return x.found;
+}

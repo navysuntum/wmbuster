@@ -24,6 +24,7 @@
 #include <stdbool.h>
 
 #include "detail_row.h"
+#include "../app/water_history.h"
 
 typedef struct DetailCanvas DetailCanvas;
 
@@ -61,6 +62,18 @@ void detail_canvas_set_key_callback(DetailCanvas* dc, DetailCanvasKeyCb cb, void
  * the previous packet and a tall sparkline; the caller adds the sound. */
 typedef void (*DetailCanvasFinderCb)(void* ctx, bool on);
 void detail_canvas_set_finder_callback(DetailCanvas* dc, DetailCanvasFinderCb cb, void* ctx);
+
+/* The History page, between Data (or Encrypted) and Signal: a bar for each of the
+ * last WATER_HISTORY_DAYS days, Up/Down pick one. `present` false takes the page
+ * away. Pushed live; keeps the rest. */
+void detail_canvas_set_history_page(DetailCanvas* dc, bool present);
+/* What it shows: the readings, or `text` (static) when that is not NULL. Selects
+ * the newest day. */
+void detail_canvas_set_history(DetailCanvas* dc, const WaterHistory* h, const char* text);
+/* Called each time the page is entered, with "Reading..." on it: the caller reads
+ * the card and calls detail_canvas_set_history. */
+typedef void (*DetailCanvasHistoryCb)(void* ctx);
+void detail_canvas_set_history_callback(DetailCanvas* dc, DetailCanvasHistoryCb cb, void* ctx);
 
 /* Whether the meter shown is pinned: a pin mark in the title bar and the
  * Info page's centre button. Does not change the page, scroll position or

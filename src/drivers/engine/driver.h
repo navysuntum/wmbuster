@@ -200,6 +200,18 @@ size_t wmbus_engine_notes(uint16_t manuf, uint8_t version, uint8_t medium,
 const char* wmbus_engine_status(uint16_t manuf, uint8_t version, uint8_t medium,
                                 uint8_t status, char* out, size_t cap);
 
+/* A decoder that reads the total of a water meter from a layout of its own
+ * calls this where it writes that row, so the page and the history can't
+ * differ. Volumes in standard records are found without it. */
+void wmbus_engine_note_litres(uint32_t litres);
+
+/* The total of a water meter in whole litres; false when the telegram has none.
+ * `decrypted`: `ctx->apdu` are records after a TPL decryption, which go to the
+ * walker and the driver's `notes`. The decoder runs with `scratch` (at least 256
+ * bytes) for its text. */
+bool wmbus_engine_litres(const WmbusDecodeCtx* ctx, bool decrypted, char* scratch, size_t cap,
+                         uint32_t* litres);
+
 /* Friendly model name for a (M,V,T) triple — the same data the
  * dispatcher uses, kept consistent between the meter list and the
  * detail screen. Returns NULL when no driver matches. */
@@ -225,7 +237,7 @@ size_t wmbus_engine_render_oms_rows(
  * in the pack and not in the app. The entry point of the .fal. Raise the
  * version with any change of the struct or of what the functions take. */
 #define WMBUS_DRIVER_API_APPID   "wmbuster_drivers"
-#define WMBUS_DRIVER_API_VERSION 2
+#define WMBUS_DRIVER_API_VERSION 3
 typedef struct {
     void (*ctx_init)(WmbusDecodeCtx* ctx, const WmbusLinkFrame* link, uint8_t ci,
                      const uint8_t* data, size_t len);
@@ -238,6 +250,8 @@ typedef struct {
                           char* out, size_t cap);
     /* The string is in the pack: copy it before the pack goes. */
     const char* (*model_name)(uint16_t manuf, uint8_t version, uint8_t medium);
+    bool (*litres)(const WmbusDecodeCtx* ctx, bool decrypted, char* scratch, size_t cap,
+                   uint32_t* litres);
 } WmbusDriverApi;
 extern const WmbusDriverApi wmbus_engine_api;
 

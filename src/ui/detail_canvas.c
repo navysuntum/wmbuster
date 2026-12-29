@@ -31,6 +31,15 @@
  * drawn like the Data page
  *   y = 52..63   footer: [< Data], [OK Key] until it is decrypted, [RSSI >]
  *
+ * History page, only for a pinned water meter with History on (Config)
+ *   y =  0..10   inverted title bar: id left, "30 days" right
+ *   y = 14..36   a bar for each day up to yesterday, the average per day in
+ *                height; one empty frame over days without a reading between
+ *                them, dots where nothing is known or the reading fell
+ *   y = 38..39   mark under the chosen day, Up is older, Down newer
+ *   y = 42..51   its date and litres
+ *   y = 52..63   footer: [< Data] or [< Encr], [RSSI >]
+ *
  * Signal page (live)
  *   y =  0..10   inverted title bar: id left, latest dBm right
  *   y = 13..39   RSSI sparkline across the width, newest at the right
@@ -45,7 +54,7 @@
  *                ("next 1:20", "due", "late 0:40")
  *   y = 33..62   RSSI sparkline across the width, taller than on Signal
  *
- * Left/Right step through Info / Data / Signal, Left on the Info page
+ * Left/Right step through the pages that there are, Left on the Info page
  * leaves the screen through the leave callback (as Back does), OK on the
  * Info page fires the pin callback (pin / unpin the meter), Up/Down
  * scroll the Data page, OK on a locked meter's Data page fires the key
@@ -82,12 +91,16 @@
 #define FINDER_SPARK_TOP    33
 #define FINDER_SPARK_BASE_Y 62
 #define FINDER_SPARK_H      (FINDER_SPARK_BASE_Y - FINDER_SPARK_TOP + 1)
+/* History page: 30 bars like those of the sparkline. */
+#define HIST_LEFT      5
+#define HIST_BASE_Y    36
+#define HIST_H         23
 #define SPARK_BAR_W    3
 #define SPARK_STEP     (SPARK_BAR_W + 1)
 #define GAP            4                 /* px between side-by-side text */
 
 /* PageFinder is entered with OK on PageSignal, never with Left/Right. */
-enum { PageInfo = 0, PageData, PageEnc, PageSignal, PageFinder };
+enum { PageInfo = 0, PageData, PageEnc, PageHist, PageSignal, PageFinder };
 
 typedef struct {
     char     id_line[24];
@@ -114,6 +127,10 @@ typedef struct {
     size_t   enc_count;
     size_t   enc_lines;
     size_t   enc_scroll;
+    bool     has_hist;           /* the History page exists                */
+    uint8_t  hist_ago;           /* the chosen day, 0 = none               */
+    const char* hist_text;       /* instead of the bars                    */
+    WaterHistory hist;
     /* Raw mode: cached APDU + cursor for OK-toggled hex dump. */
     uint8_t  apdu[DETAIL_RAW_MAX];
     size_t   apdu_len;
@@ -145,7 +162,23 @@ struct DetailCanvas {
     void*               finder_ctx;
     DetailCanvasKeyCb   key_cb;
     void*               key_ctx;
+    DetailCanvasHistoryCb hist_cb;
+    void*               hist_ctx;
 };
+
+static bool has_page(const DetailModel* m, uint8_t page) {
+    return (page != PageEnc || m->has_enc) && (page != PageHist || m->has_hist);
+}
+
+/* What the footer calls the page that Right or Left leads to. */
+static const char* neighbour(const DetailModel* m, int step) {
+    static const char* const name[] = {
+        [PageInfo] = "Info", [PageData] = "Data", [PageEnc] = "Encr", [PageHist] = "Hist",
+        [PageSignal] = "RSSI"};
+    uint8_t page = m->page;
+    do page = (uint8_t)(page + step); while(!has_page(m, page));
+    return name[page];
+}
 
 /* ---------- Drawing ---------- */
 
@@ -309,7 +342,7 @@ static void draw_signal(Canvas* c, const DetailModel* m) {
     char dbm[12];
     format_dbm(m, dbm, sizeof(dbm));
     draw_title(c, m->id_line, false, m->pinned, m->telegram_count ? dbm : "");
-    elements_button_left(c, m->has_enc ? "Encr" : "Data");
+    elements_button_left(c, neighbour(m, -1));
     if(m->telegram_count) elements_button_center(c, "Find");
 
     if(m->telegram_count == 0) {
@@ -495,7 +528,7 @@ static void draw_data(Canvas* c, DetailModel* m) {
     elements_button_left(c, "Info");
     if(m->locked)            elements_button_center(c, "Key");
     else if(m->apdu_len > 0) elements_button_center(c, m->raw_view ? "Fields" : "Raw");
-    elements_button_right(c, m->has_enc ? "Encr" : "RSSI");
+    elements_button_right(c, neighbour(m, 1));
 }
 
 static void draw_enc(Canvas* c, DetailModel* m) {
@@ -503,7 +536,53 @@ static void draw_enc(Canvas* c, DetailModel* m) {
     draw_rows(c, m->enc_rows, m->enc_count, &m->enc_lines, &m->enc_scroll);
     elements_button_left(c, "Data");
     if(m->enc_locked) elements_button_center(c, "Key");
-    elements_button_right(c, "RSSI");
+    elements_button_right(c, neighbour(m, 1));
+}
+
+/* Left edge of the bar of the day `ago`; yesterday is at the right. */
+static int hist_x(unsigned ago) {
+    return HIST_LEFT + (int)(WATER_HISTORY_DAYS - ago) * SPARK_STEP;
+}
+
+static void draw_history(Canvas* c, const DetailModel* m) {
+    draw_title(c, m->id_line, false, m->pinned, "30 days");
+    elements_button_left(c, neighbour(m, -1));
+    elements_button_right(c, neighbour(m, 1));
+    if(m->hist_text) {
+        canvas_draw_str_aligned(c, 64, 32, AlignCenter, AlignCenter, m->hist_text);
+        return;
+    }
+
+    const WaterHistory* h = &m->hist;
+    for(unsigned ago = WATER_HISTORY_DAYS; ago > 0; ago--) {
+        const int x = hist_x(ago);
+        WaterSpan s;
+        if(!water_history_span(h, ago, &s) || s.fell) {
+            canvas_draw_dot(c, x + 1, HIST_BASE_Y);
+            continue;
+        }
+        const int px = (int)water_history_height(h, &s, HIST_H);
+        const int w = hist_x(s.last) + SPARK_BAR_W - x;
+        if(px == 0) /* no consumption: a line on the ground */
+            canvas_draw_line(c, x, HIST_BASE_Y, x + w - 1, HIST_BASE_Y);
+        else if(s.first == s.last || px < 3)
+            canvas_draw_box(c, x, HIST_BASE_Y - px + 1, w, px);
+        else
+            canvas_draw_frame(c, x, HIST_BASE_Y - px + 1, w, px);
+        ago = s.last;
+    }
+
+    WaterSpan s;
+    if(!water_history_span(h, m->hist_ago, &s)) return;
+    const int mid = (hist_x(s.first) + hist_x(s.last) + SPARK_BAR_W - 1) / 2;
+    canvas_draw_dot(c, mid, HIST_BASE_Y + 2);
+    canvas_draw_line(c, mid - 1, HIST_BASE_Y + 3, mid + 1, HIST_BASE_Y + 3);
+    char dates[20], amount[16];
+    water_history_dates(h, &s, dates, sizeof(dates));
+    water_history_amount(&s, amount, sizeof(amount));
+    canvas_draw_str(c, 2, 50, dates);
+    canvas_set_font(c, s.fell ? FontSecondary : FontPrimary);
+    canvas_draw_str(c, 126 - (int)canvas_string_width(c, amount), 50, amount);
 }
 
 static void detail_view_draw(Canvas* c, void* m_) {
@@ -512,6 +591,7 @@ static void detail_view_draw(Canvas* c, void* m_) {
     if(!m) return;
     if(m->page == PageData)        draw_data(c, m);
     else if(m->page == PageEnc)    draw_enc(c, m);
+    else if(m->page == PageHist)   draw_history(c, m);
     else if(m->page == PageSignal) draw_signal(c, m);
     else if(m->page == PageFinder) draw_finder(c, m);
     else                           draw_info(c, m);
@@ -539,9 +619,11 @@ static bool detail_view_input(InputEvent* ev, void* ctx) {
     bool key = false;
     bool need = false;
     bool finder_on = false, finder_off = false;
+    bool history = false;
     bool consumed = true;
     with_model(dc,
         {
+            const uint8_t page = m->page;
             if(m->page == PageFinder) {
                 /* OK or Back close the finder; every other key is ignored. */
                 if((ev->key == InputKeyOk || ev->key == InputKeyBack) &&
@@ -552,11 +634,11 @@ static bool detail_view_input(InputEvent* ev, void* ctx) {
             } else if(ev->key == InputKeyBack) {
                 consumed = false;   /* leave via the navigation callback */
             } else if(ev->key == InputKeyRight && m->page < PageSignal) {
-                m->page++; need = true;
-                if(m->page == PageEnc && !m->has_enc) m->page++;
+                do m->page++; while(!has_page(m, m->page));
+                need = true;
             } else if(ev->key == InputKeyLeft && m->page > PageInfo) {
-                m->page--; need = true;
-                if(m->page == PageEnc && !m->has_enc) m->page--;
+                do m->page--; while(!has_page(m, m->page));
+                need = true;
             } else if(ev->key == InputKeyLeft && ev->type == InputTypeShort) {
                 leave = true;   /* Info page: back to the meter list */
             } else if(m->page == PageInfo) {
@@ -584,11 +666,24 @@ static bool detail_view_input(InputEvent* ev, void* ctx) {
                     key = m->enc_locked && ev->type == InputTypeShort;
                 else
                     need = step_scroll(&m->enc_scroll, m->enc_lines, ev->key);
+            } else if(m->page == PageHist) {
+                if(!m->hist_text && (ev->key == InputKeyUp || ev->key == InputKeyDown)) {
+                    unsigned ago =
+                        water_history_step(&m->hist, m->hist_ago, ev->key == InputKeyUp);
+                    if(ago) {
+                        m->hist_ago = (uint8_t)ago;
+                        need = true;
+                    }
+                }
             } else if(m->page == PageSignal) {
                 if(ev->key == InputKeyOk && ev->type == InputTypeShort && m->telegram_count) {
                     m->page = PageFinder;
                     finder_on = need = true;
                 }
+            }
+            if(m->page == PageHist && page != PageHist) {
+                m->hist_text = "Reading...";
+                history = true;
             }
         },
         need);
@@ -597,6 +692,7 @@ static bool detail_view_input(InputEvent* ev, void* ctx) {
         if(dc->leave_cb) dc->leave_cb(dc->leave_ctx);
         return consumed;
     }
+    if(history && dc->hist_cb) dc->hist_cb(dc->hist_ctx);
     if(pin && dc->pin_cb) dc->pin_cb(dc->pin_ctx);
     if(key && dc->key_cb) dc->key_cb(dc->key_ctx);
     if((finder_on || finder_off) && dc->finder_cb) dc->finder_cb(dc->finder_ctx, finder_on);
@@ -665,6 +761,32 @@ static void finder_closed(DetailCanvas* dc, bool was_open) {
 void detail_canvas_set_key_callback(DetailCanvas* dc, DetailCanvasKeyCb cb, void* ctx) {
     dc->key_cb = cb;
     dc->key_ctx = ctx;
+}
+
+void detail_canvas_set_history_callback(DetailCanvas* dc, DetailCanvasHistoryCb cb, void* ctx) {
+    dc->hist_cb = cb;
+    dc->hist_ctx = ctx;
+}
+
+void detail_canvas_set_history_page(DetailCanvas* dc, bool present) {
+    with_model(dc,
+        {
+            m->has_hist = present;
+            if(!present && m->page == PageHist) m->page = PageData;
+        },
+        true);
+}
+
+void detail_canvas_set_history(DetailCanvas* dc, const WaterHistory* h, const char* text) {
+    with_model(dc,
+        {
+            m->hist_text = text;
+            if(!text) {
+                m->hist = *h;
+                m->hist_ago = (uint8_t)water_history_step(h, 0, true);
+            }
+        },
+        true);
 }
 
 void detail_canvas_set_pinned(DetailCanvas* dc, bool pinned) {

@@ -69,6 +69,11 @@ size_t wmbus_app_parse(
     WmbusRecordCb cb,
     void* ctx);
 
+/* The meter's current volume in whole litres: the record the renderer shows as
+ * `Volume`, so not a stored one or one per tariff. False when there is none in
+ * cubic metres. */
+bool wmbus_app_litres(const uint8_t* apdu, size_t len, uint32_t* litres);
+
 /* The rows of the Data page less those kept for the status byte
  * (DETAIL_MAX_ROWS - WMBUS_TPL_STATUS_PARTS). */
 #define WMBUS_APP_ROWS 27

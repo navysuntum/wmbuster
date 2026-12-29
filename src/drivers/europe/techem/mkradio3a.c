@@ -39,6 +39,7 @@ static size_t decode_mk3a(uint16_t m, uint8_t v, uint8_t med,
 
     uint32_t total_raw =
         ((uint32_t)a[6] << 16) | ((uint32_t)a[5] << 8) | (uint32_t)a[4];
+    wmbus_engine_note_litres(total_raw * 100);
 
     pos += (size_t)snprintf(o + pos, cap - pos,
                             "Total  %lu.%lu m3\n"

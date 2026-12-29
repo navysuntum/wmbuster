@@ -239,7 +239,7 @@ def save_png(frames, path, scale=4):
 
 MENU = ("Scan", "Keys", "Export CSV", "Clear meters", "About")
 CONFIG = ("Mode", "Filter", "Sort by", "Log to SD", "Module", "Sound", "Vibration",
-          "Scan LED", "Reset to default")
+          "Scan LED", "History", "Reset to default")
 # Popups of the app: their title, in bold.
 POPUPS = ("Exported", "Not enough memory", "No meters", "Cleared", "SD card error",
           "Key saved", "Not saved")
@@ -253,7 +253,7 @@ def app_screen(frame):
 
       menu:scan menu:keys menu:export menu:clear menu:about   the selected row
       scan  config  keys  about  key-entry
-      detail:info detail:data detail:encr detail:rssi detail:finder
+      detail:info detail:data detail:encr detail:hist detail:rssi detail:finder
       clear-dialog   popup:exported popup:not-enough-memory ... (POPUPS)
 
     Call it only while wM-Buster runs: other apps have menus too."""
@@ -272,15 +272,17 @@ def app_screen(frame):
     if frame.selected(*CONFIG):
         return "config"
     # The detail pages are told apart by their footer, as detail_canvas.c draws it.
-    left = frame.selected("Scan", "Info", "Encr", "Data")
-    right = frame.selected("RSSI", "Encr")
+    left = frame.selected("Scan", "Info", "Encr", "Hist", "Data")
+    right = frame.selected("RSSI", "Encr", "Hist")
     if left == "Scan" and frame.selected("Data"):
         return "detail:info"
     if left == "Info" and right:
         return "detail:data"
-    if frame.selected("Data") and right == "RSSI":
+    if left in ("Encr", "Data") and right == "RSSI" and frame.selected("30 days"):
+        return "detail:hist"
+    if frame.selected("Data") and right in ("RSSI", "Hist"):
         return "detail:encr"
-    if frame.selected("Find") or (left in ("Encr", "Data") and not right):
+    if frame.selected("Find") or (left in ("Encr", "Hist", "Data") and not right):
         return "detail:rssi"
     meter = r"[A-Z?][A-Z?l]{2} [0-9A-FIl]{8}"  # a make's last I reads as l
     # The title bar of a detail page, but no footer.

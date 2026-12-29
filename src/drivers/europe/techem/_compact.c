@@ -2,6 +2,7 @@
  * layout citations and the per-decoder offset comments. */
 
 #include "_compact.h"
+#include "../../engine/driver.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -112,6 +113,7 @@ size_t techem_decode_water(TechemWaterDates dates, uint8_t medium,
     uint16_t prev = (uint16_t)(a[3] | (a[4] << 8));    /* deci-m^3 */
     uint16_t curr = (uint16_t)(a[7] | (a[8] << 8));
     uint32_t total_dl = (uint32_t)prev + curr;
+    wmbus_engine_note_litres(total_dl * 100);
 
     size_t pos = 0;
     const char* head = medium == 0x62 ? "Techem warm water\n" :

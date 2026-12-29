@@ -46,6 +46,8 @@ static bool lookup(void* ctx, uint16_t m, uint32_t id, uint8_t key[16]) {
 
 static char text[1024];
 static WmbusTelegram tg;
+static bool     has_litres;
+static uint32_t litres;
 
 static void decode_frame(uint8_t* fr, size_t n) {
     static WmbusCompactCache compact;
@@ -53,8 +55,13 @@ static void decode_frame(uint8_t* fr, size_t n) {
     fr[0] = (uint8_t)(n - 1);
     text[0] = 0;
     memset(&tg, 0, sizeof(tg));
-    if(wmbus_link_parse(fr, n, &lf))
+    has_litres = false;
+    if(wmbus_link_parse(fr, n, &lf)) {
+        char scratch[512];
         telegram_decode(&lf, lookup, NULL, &compact, text, sizeof(text), &tg);
+        has_litres = wmbus_telegram_litres(&lf, &tg, &wmbus_engine_api, scratch, sizeof(scratch),
+                                           &litres);
+    }
 }
 
 /* An APA,05,07 telegram with the records `rec`: mode 5, or in clear. Two bytes
@@ -160,6 +167,14 @@ static bool rows_are_from(const char* got, const char* full) {
     return true;
 }
 
+/* The number for the water history is the one of the first row. */
+static bool litres_match(void) {
+    unsigned long whole, frac;
+    const char* row = strchr(text, '\n');
+    return row && sscanf(row, "\nVolume  %lu.%lu", &whole, &frac) == 2 &&
+           has_litres && litres == whole * 1000 + frac;
+}
+
 static void test_162(void) {
     static const char head[] = "Decrypted OK\n", title[] = "Apator 162 water\n";
     uint8_t rec[256];
@@ -168,7 +183,9 @@ static void test_162(void) {
         send_162(rec, n, true);
         check(k_162[i].name, tg.dec_ok && !strncmp(text, head, sizeof(head) - 1) &&
                                  !strcmp(text + sizeof(head) - 1, k_162[i].rows), text);
+        check("  its litres", litres_match(), text);
         send_162(rec, n, false);
+        check("  its litres in clear", litres_match(), text);
         check("  the same in clear", !tg.encrypted && !strncmp(text, title, sizeof(title) - 1) &&
                                          !strcmp(text + sizeof(title) - 1, k_162[i].rows), text);
 

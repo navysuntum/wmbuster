@@ -116,6 +116,9 @@ Rules for custom decoders:
   characters and the value at most 19; longer text is cut. Where the two don't
   fit on one line, the Data page draws the label in the thin font or puts the
   value on the next line.
+- A water meter's decoder calls `wmbus_engine_note_litres()` where it writes the
+  total, with the same value in litres: the water history takes its numbers from
+  there. Volumes in standard records (walker rows) are found without it.
 - Say in a comment which wmbusmeters `src/driver_*.cc` file and lines the
   byte layout comes from.
 
