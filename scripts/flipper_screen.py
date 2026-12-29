@@ -282,10 +282,10 @@ def app_screen(frame):
         return "detail:encr"
     if frame.selected("Find") or (left in ("Encr", "Data") and not right):
         return "detail:rssi"
-    # The title bar of a detail page, but no footer. A make's last I reads as l.
-    if re.match(r"[A-Z?][A-Z?l]{2} [0-9A-FIl]{8}", frame.title()):
+    meter = r"[A-Z?][A-Z?l]{2} [0-9A-FIl]{8}"  # a make's last I reads as l
+    # The title bar of a detail page, but no footer.
+    if re.match(meter, frame.title()):
         return "detail:finder"
-    meter = r"[A-Z?]{3} [0-9A-FIl]{8}"
     text = frame.lines(inverted=False)
     if any(re.match("Key " + meter, t) for t in text):
         return "key-entry"

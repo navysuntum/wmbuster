@@ -974,6 +974,8 @@ static void test_rows(void) {
     wmbus_text_summary(text, v, sizeof(v));
     check("summary is the current reading", !strcmp(v, "9205000 Wh"), v);
 
+    wmbus_text_summary("T\nSupplier  00\nVolume  7 m^3\n", v, sizeof(v));
+    check("summary passes over the supplier info", !strcmp(v, "7 m^3"), v);
     wmbus_text_summary("T\nErrFlags  40\nErrFlags#1  02\nVolume  7 m^3\n", v, sizeof(v));
     check("summary passes over flags", !strcmp(v, "7 m^3"), v);
     wmbus_text_summary("T\nErrFlags  40\nModel  11\n", v, sizeof(v));

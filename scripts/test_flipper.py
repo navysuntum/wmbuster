@@ -946,6 +946,15 @@ def test_detail_pages_keep_their_names(_):
                 assert got == "detail:" + name, (ident, pinned, name, got)
 
 
+def test_key_screens_are_named(_):
+    for ident in TITLES:
+        for name, line in (("key-entry", "Key " + ident), ("keys", ident)):
+            c = Canvas()
+            c.text(2, 12, line)
+            got = screen.app_screen(c.frame())
+            assert got == name, (ident, name, got, c.frame().lines())
+
+
 def test_not_the_finder(_):
     """Only the title bar of the app, with its pin mark or none, is the Finder."""
     def bar_with(x=2, y=0, mark=()):

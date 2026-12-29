@@ -6,7 +6,7 @@
 void wmbus_text_summary(const char* text, char* out, size_t cap) {
     static const char* const no_reading[] = {
         "ErrFlags", "ErrMask", "Model", "HWVer", "FWVer", "SWVer",
-        "ParamSet", "DigitalOut", "DigitalIn", "SupplierInfo", "SinceRead", "TariffDur",
+        "ParamSet", "DigitalOut", "DigitalIn", "Supplier", "SinceRead", "TariffDur",
         "TariffStart", "TDur", "TStart", /* as shortened by record_label() */
         "Meter "};
     if(cap == 0) return;

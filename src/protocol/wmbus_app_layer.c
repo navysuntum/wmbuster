@@ -259,7 +259,7 @@ static const VifEntry k_vif_fd[] = {
     {0x7F, 0x60,  0, VifKindAuto, "Resets",      ""},
     {0x7F, 0x61,  0, VifKindAuto, "Cumul",       ""},
     /* Special supplier info (manufacturer-specific blob) */
-    {0x7F, 0x67,  0, VifKindHex, "SupplierInfo",""},
+    {0x7F, 0x67,  0, VifKindHex, "Supplier",    ""},
     /* FD 68-6F are durations, the low two bits pick the unit (h, d,
      * months, years): m-bus.com/documentation-wired/08-appendix section
      * 8.4.4 a, and libmbus mbus_vib_unit_lookup_fd. Reactive and

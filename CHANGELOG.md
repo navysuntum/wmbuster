@@ -66,6 +66,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   electricity meters.
 - A stored value that a meter marks as not available is no longer shown as a
   reading such as `-2147483648000 Wh`.
+- The supplier information of a meter is shown whole, as `Supplier`. The last
+  letter of `SupplierInfo` stood in front of its value.
 - Techem Vario heat meters: the total in GJ (`TotGJ`) could be 0.01 too low.
 - A meter behind a radio module keeps its type on Scan (`Wat`, `HotW`) when the
   app is opened again. The make of the module stood there until the meter was

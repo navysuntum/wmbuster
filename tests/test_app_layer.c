@@ -466,6 +466,8 @@ static void test_extension_tables(void) {
     /* supercom587.xmq 03FD6C: battery operating time, not kVAh. */
     IS("FD 6C battery operating time", "BattTime  5470 h\n",
        0x03, 0xFD, 0x6C, 0x5E, 0x15, 0x00);
+    /* A row of the Data page has room for a label of 11 characters. */
+    IS("supplier info has a label that fits", "Supplier  00\n", 0x01, 0xFD, 0x67, 0x00);
     IS("FB reactive energy", "Q-energy  7 kvarh\n", 0x01, 0xFB, 0x02, 0x07);
     IS("FB volume is 10^(n+2) m3", "Volume  700 m^3\n", 0x01, 0xFB, 0x10, 0x07);
     IS("FB US gallon", "Volume  0.7 USgal\n", 0x01, 0xFB, 0x22, 0x07);
