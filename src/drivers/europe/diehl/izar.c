@@ -129,7 +129,7 @@ static uint32_t prios_seed(uint32_t base_key,
 }
 
 /* Append a label/value row, respecting the 11/19-char width budget that
- * `src/ui/detail_canvas.c` enforces. Returns updated cursor. */
+ * `src/ui/detail_row.h` holds. Returns updated cursor. */
 static size_t row(char* o, size_t cap, size_t pos,
                   const char* label, const char* fmt, ...) {
     if(pos >= cap) return pos;

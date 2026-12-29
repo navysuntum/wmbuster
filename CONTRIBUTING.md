@@ -111,7 +111,9 @@ Rules for custom decoders:
 
 - The first output line is the **title**, shown as the detail-view subtitle.
 - Each following line is `Label  Value`, with the label at most 11
-  characters and the value at most 19. The detail view truncates longer text.
+  characters and the value at most 19; longer text is cut. Where the two don't
+  fit on one line, the Data page draws the label in the thin font or puts the
+  value on the next line.
 - Say in a comment which wmbusmeters `src/driver_*.cc` file and lines the
   byte layout comes from.
 

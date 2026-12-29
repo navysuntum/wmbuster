@@ -140,6 +140,10 @@ CSV export takes the first row that is not a flag or a version string
 and leaves out the rest; the Data page has room for 27 rows and the status, so
 only a driver that writes its own rows can fill it.
 
+The screen words two things shorter than the walker (`ui/row_layout.c`): the
+label `DateTime` is `Time`, with its marks (`Time#1`), and a date with a time has
+no seconds. The CSV export keeps the walker's text.
+
 A number that is exactly 0 is mostly a filler and gets no row, except a power,
 voltage, current, frequency, phase angle or RF level, and the current total
 (`Energy`, `Volume`, `Mass`, `HCA`): a new or reset meter reads 0, and a stored

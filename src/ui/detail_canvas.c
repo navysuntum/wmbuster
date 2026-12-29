@@ -14,9 +14,11 @@
  * Data page (live: rows and APDU follow every packet, keeping the scroll
  *            position and the raw toggle)
  *   y =  0..10   inverted title bar: id left, packet count right
- *   y = 12..51   4 rows of 10 px: label in FontPrimary (bold) on the left,
- *                value in FontSecondary on the right, truncated with a
- *                trailing "." instead of overlapping the label. A row
+ *   y = 12..51   4 lines of 10 px: label in FontPrimary (bold) on the left,
+ *                value in FontSecondary on the right. A label that does not
+ *                fit beside its value is drawn in FontSecondary, and if that
+ *                is too wide as well, the value goes to the next line
+ *                (row_layout.h). Up/Down scroll by lines. A row
  *                with an empty label is a narrative line drawn full width.
  *                OK toggles a hex dump of the latest APDU, 8 bytes a row.
  *                On a locked meter (ENC / BAD) OK opens key entry
@@ -54,6 +56,7 @@
 #include "detail_canvas.h"
 #include "../app/wmbus_app_i.h"
 #include "../app/meter_interval.h"
+#include "row_layout.h"
 
 #include <gui/canvas.h>
 #include <gui/elements.h>
@@ -103,11 +106,13 @@ typedef struct {
     uint8_t  page;
     DetailRow rows[DETAIL_MAX_ROWS];
     size_t   row_count;
-    size_t   scroll;
+    size_t   lines;              /* on screen, as the last drawing found   */
+    size_t   scroll;             /* in lines                               */
     bool     has_enc;            /* the Encrypted page exists              */
     bool     enc_locked;         /* not decrypted: OK is Key there         */
     DetailRow enc_rows[DETAIL_ENC_ROWS];
     size_t   enc_count;
+    size_t   enc_lines;
     size_t   enc_scroll;
     /* Raw mode: cached APDU + cursor for OK-toggled hex dump. */
     uint8_t  apdu[DETAIL_RAW_MAX];
@@ -384,60 +389,63 @@ static int row_baseline(size_t visible_idx) {
     return DETAIL_LIST_TOP + (int)visible_idx * DETAIL_ROW_H + DETAIL_ROW_H - 2;
 }
 
-static void draw_rows(Canvas* c, const DetailRow* rows, size_t row_count, size_t scroll) {
+static int row_width(void* ctx, bool bold, const char* s) {
+    Canvas* c = ctx;
+    canvas_set_font(c, bold ? FontPrimary : FontSecondary);
+    return canvas_string_width(c, s);
+}
+
+/* The fonts' widths are known only here, so this is where the rows become
+ * lines: `lines` is set for the keys, and `scroll` limited to them, as new rows
+ * may take fewer. */
+static void draw_rows(Canvas* c, const DetailRow* rows, size_t row_count, size_t* lines,
+                      size_t* scroll) {
     if(row_count == 0) {
+        *lines = *scroll = 0;
         canvas_set_font(c, FontSecondary);
         canvas_draw_str_aligned(c, 64, 32, AlignCenter, AlignCenter,
                                 "(no data yet)");
         return;
     }
 
-    size_t end = scroll + DETAIL_VISIBLE;
-    if(end > row_count) end = row_count;
-
-    size_t scroll_positions = detail_scroll_positions(row_count);
-    bool has_scrollbar = scroll_positions > 1;
-    int  right_edge   = has_scrollbar ? 122 : 126;
-
-    for(size_t i = scroll; i < end; i++) {
-        int y = row_baseline(i - scroll);
-        const DetailRow* r = &rows[i];
-
-        /* Narrative row: when the parser yielded an empty label, the
-         * source line was a single-column note. Render it full width in
-         * the secondary font so it doesn't pretend to be a label/value
-         * pair. */
-        if(r->label[0] == 0) {
-            canvas_set_font(c, FontSecondary);
-            draw_fit(c, 2, y, r->value, right_edge - 2);
-            continue;
-        }
-
-        /* Label in bold, left-aligned. Cap at 56 px so values always
-         * have a clean column to the right. */
-        canvas_set_font(c, FontPrimary);
-        char lbl[12];
-        strncpy(lbl, r->label, sizeof(lbl) - 1); lbl[sizeof(lbl)-1] = 0;
-        fit_with_ellipsis(c, lbl, 56);
-        canvas_draw_str(c, 2, y, lbl);
-        int label_w = canvas_string_width(c, lbl);
-
-        /* Value in secondary font, right-aligned, truncated to fit the
-         * remaining gutter so it can never bleed into the label. */
-        canvas_set_font(c, FontSecondary);
-        char val[24];
-        strncpy(val, r->value, sizeof(val) - 1); val[sizeof(val)-1] = 0;
-        int max_val_w = right_edge - (2 + label_w + 4);
-        if(max_val_w < 8) max_val_w = 8;
-        fit_with_ellipsis(c, val, max_val_w);
-        int vw = canvas_string_width(c, val);
-        canvas_draw_str(c, right_edge - vw, y, val);
+    /* The scrollbar takes 4 px, which may move a value to a line of its own. */
+    int right_edge = 126;
+    *lines = row_lines(rows, row_count, right_edge - 2, row_width, c);
+    const bool has_scrollbar = *lines > DETAIL_VISIBLE;
+    if(has_scrollbar) {
+        right_edge = 122;
+        *lines = row_lines(rows, row_count, right_edge - 2, row_width, c);
     }
+    if(*scroll > detail_scroll_max(*lines)) *scroll = detail_scroll_max(*lines);
+
+    const size_t end = *scroll + DETAIL_VISIBLE;
+    size_t line = 0;
+    for(size_t i = 0; i < row_count && line < end; i++, line++) {
+        const DetailRow r = row_shown(&rows[i]);
+        const RowStyle style = row_style(&r, right_edge - 2, row_width, c);
+
+        if(style != RowNote && line >= *scroll) {
+            canvas_set_font(c, style == RowThin ? FontSecondary : FontPrimary);
+            canvas_draw_str(c, 2, row_baseline(line - *scroll), r.label);
+        }
+        if(style == RowSplit) line++;
+        if(line < *scroll || line >= end) continue;
+
+        const int y = row_baseline(line - *scroll);
+        const int value_w = row_width(c, false, r.value);
+        /* A note, or a text wider than the screen, starts at the left. */
+        if(style == RowNote || value_w > right_edge - 2)
+            draw_fit(c, 2, y, r.value, right_edge - 2);
+        else
+            canvas_draw_str(c, right_edge - value_w, y, r.value);
+    }
+    /* For the footer: the last line may be a bold label without its value. */
+    canvas_set_font(c, FontSecondary);
 
     if(has_scrollbar) {
         elements_scrollbar_pos(
             c, 127, DETAIL_LIST_TOP, FOOTER_TOP - DETAIL_LIST_TOP,
-            scroll, scroll_positions);
+            *scroll, detail_scroll_positions(*lines));
     }
 }
 
@@ -476,13 +484,13 @@ static void draw_raw(Canvas* c, const DetailModel* m) {
     }
 }
 
-static void draw_data(Canvas* c, const DetailModel* m) {
+static void draw_data(Canvas* c, DetailModel* m) {
     char pkt[16];
     format_pkt(m, pkt, sizeof(pkt));
     draw_title(c, m->id_line, false, m->pinned, m->telegram_count ? pkt : "");
 
     if(m->raw_view) draw_raw(c, m);
-    else            draw_rows(c, m->rows, m->row_count, m->scroll);
+    else            draw_rows(c, m->rows, m->row_count, &m->lines, &m->scroll);
 
     elements_button_left(c, "Info");
     if(m->locked)            elements_button_center(c, "Key");
@@ -490,16 +498,16 @@ static void draw_data(Canvas* c, const DetailModel* m) {
     elements_button_right(c, m->has_enc ? "Encr" : "RSSI");
 }
 
-static void draw_enc(Canvas* c, const DetailModel* m) {
+static void draw_enc(Canvas* c, DetailModel* m) {
     draw_title(c, m->id_line, false, m->pinned, m->enc_locked ? "encrypted" : "decrypted");
-    draw_rows(c, m->enc_rows, m->enc_count, m->enc_scroll);
+    draw_rows(c, m->enc_rows, m->enc_count, &m->enc_lines, &m->enc_scroll);
     elements_button_left(c, "Data");
     if(m->enc_locked) elements_button_center(c, "Key");
     elements_button_right(c, "RSSI");
 }
 
 static void detail_view_draw(Canvas* c, void* m_) {
-    const DetailModel* m = ((const DetailModelRef*)m_)->m;
+    DetailModel* m = ((const DetailModelRef*)m_)->m;
     canvas_clear(c);
     if(!m) return;
     if(m->page == PageData)        draw_data(c, m);
@@ -569,13 +577,13 @@ static bool detail_view_input(InputEvent* ev, void* ctx) {
                 } else if(m->raw_view) {
                     need = step_scroll(&m->raw_scroll, raw_rows(m), ev->key);
                 } else {
-                    need = step_scroll(&m->scroll, m->row_count, ev->key);
+                    need = step_scroll(&m->scroll, m->lines, ev->key);
                 }
             } else if(m->page == PageEnc) {
                 if(ev->key == InputKeyOk)
                     key = m->enc_locked && ev->type == InputTypeShort;
                 else
-                    need = step_scroll(&m->enc_scroll, m->enc_count, ev->key);
+                    need = step_scroll(&m->enc_scroll, m->enc_lines, ev->key);
             } else if(m->page == PageSignal) {
                 if(ev->key == InputKeyOk && ev->type == InputTypeShort && m->telegram_count) {
                     m->page = PageFinder;
@@ -769,11 +777,9 @@ void detail_canvas_update_data(DetailCanvas* dc,
             if(len) memcpy(m->apdu, apdu, len);
             m->apdu_len = len;
             if(len == 0) m->raw_view = false;
-            /* A shorter text or frame must not leave the view scrolled
-             * past its end. */
-            size_t max = detail_scroll_max(m->row_count);
-            if(m->scroll > max) m->scroll = max;
-            max = detail_scroll_max(raw_rows(m));
+            /* A shorter frame must not leave the view scrolled past its
+             * end; draw_rows sees to the rows. */
+            size_t max = detail_scroll_max(raw_rows(m));
             if(m->raw_scroll > max) m->raw_scroll = max;
         },
         true);
@@ -789,8 +795,6 @@ void detail_canvas_set_encrypted(DetailCanvas* dc, bool present, bool locked,
             m->enc_locked = locked;
             for(size_t i = 0; i < n; i++) m->enc_rows[i] = rows[i];
             m->enc_count = n;
-            size_t max = detail_scroll_max(n);
-            if(m->enc_scroll > max) m->enc_scroll = max;
             if(!present && m->page == PageEnc) m->page = PageData;
         },
         true);

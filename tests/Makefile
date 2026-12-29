@@ -285,6 +285,12 @@ SCAN_SCROLL_SRC = test_scan_scroll.c \
 test_scan_scroll: $(SCAN_SCROLL_SRC)
 	$(CC) $(CFLAGS) $(SCAN_SCROLL_SRC) -o $@
 
+ROW_LAYOUT_SRC = test_row_layout.c \
+                 ../src/ui/row_layout.c
+
+test_row_layout: $(ROW_LAYOUT_SRC)
+	$(CC) $(CFLAGS) $(ROW_LAYOUT_SRC) -o $@
+
 # meter_table.c is included by the test, which counts its allocations.
 test_meter_table: $(METER_TABLE_SRC) ../src/app/meter_table.c
 	$(CC) $(CFLAGS) $(METER_TABLE_SRC) -o $@

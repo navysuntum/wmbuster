@@ -61,7 +61,7 @@ on the 868 MHz band using only the CC1101 — internal or external module.
 - **EN 13757-3 application layer** — DIF/VIF walker covering Energy,
   Volume, Mass, Power, Volume flow, Mass flow, Flow / Return / External
   temperatures, Temperature difference, Pressure, On-time, Operating time,
-  Date, DateTime, HCA units, Fabrication number, Bus address.
+  Date, Date with time, HCA units, Fabrication number, Bus address.
 - **AES-128 decryption** — OMS mode 5 (CBC), OMS mode 7 (CBC with a
   CMAC-derived key) and ELL AES-CTR (Kamstrup
   MULTICAL 21 / flowIQ). Type a meter's key on the Flipper or drop a

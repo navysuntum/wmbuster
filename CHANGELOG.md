@@ -21,6 +21,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   at once and not with the next packet, and more rows fit: up to 27 instead of
   about 10 where the meter's driver writes them itself, up to 12 where they come
   from the generic decoder.
+- The Data and Encrypted pages no longer cut dates with a time and long labels:
+  `ExtTempMin` and `ExtTempMax` both read `ExtTemp.`. A label takes the room its
+  value leaves, in the thin font if needed, and a value that still does not fit,
+  such as an `EnhancedID` of 18 digits, stands on the next line. `DateTime` is
+  now `Time` there, and its seconds are not shown.
 - **Export CSV** writes its rows grouped by make. The reading stays empty when a
   telegram can't be read, instead of a status text such as `wait full frame`.
 - **Log to SD** writes the telegrams (`RAW` and `JSON` lines) without the decoded
