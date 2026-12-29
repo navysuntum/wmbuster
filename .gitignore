@@ -1,7 +1,7 @@
 # Build artefacts
 .vscode/
 .ufbt/
-build/
+/build/
 dist/
 *.fap
 *.elf
