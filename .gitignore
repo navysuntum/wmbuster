@@ -35,12 +35,12 @@ tests/test_meters_store
 tests/test_meters_merge
 tests/test_meters_swap
 tests/test_meter_kinds
-tests/test_value_short
 tests/test_meter_interval
 tests/test_tpl_crypto
 tests/test_compact
 tests/test_key_line
 tests/test_registry
+tests/test_packs
 tests/test_app_layer
 tests/test_slicer
 tests/test_presets
@@ -56,3 +56,6 @@ tests/test_*.o
 
 # Owner's private notes (feature ideas, plans); never committed
 private/
+
+# Python
+__pycache__/

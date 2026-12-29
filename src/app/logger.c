@@ -102,8 +102,7 @@ static void put_str(const char* s, uint32_t now) {
 static void put_telegram(
     const uint8_t* frame, size_t len,
     int8_t rssi,
-    const WmbusLinkFrame* link,
-    const char* parsed_text) {
+    const WmbusLinkFrame* link) {
     DateTime dt;
     furi_hal_rtc_get_datetime(&dt);
     bool clock_ok = datetime_validate_datetime(&dt);
@@ -140,22 +139,14 @@ static void put_telegram(
     if(n < 0) n = 0;
     if(n >= (int)sizeof(json)) n = sizeof(json) - 1; /* truncated */
     log_buf_put(s_buf, json, (size_t)n, now);
-
-    /* Line 3+: human readable */
-    if(parsed_text && *parsed_text) {
-        put_str("TXT ", now);
-        put_str(parsed_text, now);
-        if(parsed_text[strlen(parsed_text) - 1] != '\n') put_str("\n", now);
-    }
 }
 
 void wmbus_log_telegram(
     const uint8_t* frame, size_t len,
     int8_t rssi,
-    const WmbusLinkFrame* link,
-    const char* parsed_text) {
+    const WmbusLinkFrame* link) {
     if(!s_lock) return;
     furi_mutex_acquire(s_lock, FuriWaitForever);
-    if(s_buf) put_telegram(frame, len, rssi, link, parsed_text);
+    if(s_buf) put_telegram(frame, len, rssi, link);
     furi_mutex_release(s_lock);
 }

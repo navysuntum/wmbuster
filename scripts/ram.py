@@ -5,7 +5,7 @@ Run it through scripts/ram, which picks the toolchain's python3 from .ufbt/
 
   static              sections, struct sizes and the biggest static buffers
                       of the last build (.ufbt/build/wmbuster_d.elf), or of
-                      another one with --elf
+                      another one with --elf, and the driver packs beside it
   device              free heap on a connected Flipper with the app closed
                       and open, started with `loader open`: about 11.5 KB
                       more than from the Apps menu. The worst case is
@@ -43,20 +43,33 @@ def run(cmd):
 
 # ---------- static ----------
 
+def section_sizes(elf):
+    out = {}
+    for line in run([tool("arm-none-eabi-size"), "-A", elf]).splitlines():
+        m = re.match(r"^\.(text|rodata|data|bss)\s+(\d+)", line)
+        if m:
+            out[m.group(1)] = int(m.group(2))
+    return out
+
+
 def cmd_static(args):
     elf = args.elf or ELF
     if not os.path.exists(elf):
         sys.exit(f"scripts/ram: no {elf}; run scripts/ufbt first")
-    sections = {}
-    for line in run([tool("arm-none-eabi-size"), "-A", elf]).splitlines():
-        m = re.match(r"^\.(text|rodata|data|bss)\s+(\d+)", line)
-        if m:
-            sections[m.group(1)] = int(m.group(2))
+    sections = section_sizes(elf)
     loaded = sum(sections.values())
     print("Sections loaded into RAM (bytes):")
     for k in ("text", "rodata", "data", "bss"):
         print(f"  .{k:<7} {sections.get(k, 0):>7}")
     print(f"  {'total':<8} {loaded:>7}")
+
+    packs = sorted(glob.glob(os.path.join(os.path.dirname(elf), "wmbuster_?*_d.elf")))
+    if packs:
+        print("Driver packs, one in RAM while a meter's page is open (bytes, code alone in brackets):")
+    for pack in packs:
+        part = section_sizes(pack)
+        name = os.path.basename(pack)[len("wmbuster_"):-len("_d.elf")]
+        print(f"  {name:<8} {sum(part.values()):>7}  ({part.get('text', 0)})")
 
     gdb = [tool("arm-none-eabi-gdb"), "-batch"]
     for s in STRUCTS:

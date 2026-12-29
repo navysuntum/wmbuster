@@ -6,7 +6,7 @@
  * lines there; date times of the 162 from PR #2225. The checksums at the end
  * of those 162 blocks are the meters' own. */
 
-#include "../src/app/telegram.h"
+#include "telegram_decode.h"
 #include "../src/app/text_rows.h"
 #include "../src/protocol/wmbus_aes.h"
 #include "../src/protocol/wmbus_crc.h"
@@ -54,7 +54,7 @@ static void decode_frame(uint8_t* fr, size_t n) {
     text[0] = 0;
     memset(&tg, 0, sizeof(tg));
     if(wmbus_link_parse(fr, n, &lf))
-        wmbus_telegram_decode(&lf, lookup, NULL, &compact, text, sizeof(text), &tg);
+        telegram_decode(&lf, lookup, NULL, &compact, text, sizeof(text), &tg);
 }
 
 /* An APA,05,07 telegram with the records `rec`: mode 5, or in clear. Two bytes
@@ -204,10 +204,8 @@ static void test_162(void) {
     send_162(rec, n, true);
     wmbus_text_summary(text, v, sizeof(v));
     check("162: the total is the reading in the list", !strcmp(v, "17.579 m^3"), v);
-    char row[200];
-    wmbus_text_copy(row, sizeof(row), text);
-    check("162: a meter row keeps total, date and days",
-          strstr(row, "Volume  17.579 m^3\nTime  2020-02-04 08:12\nOperating  693 d\n"), row);
+    check("162: total, date and days lead",
+          strstr(text, "Volume  17.579 m^3\nTime  2020-02-04 08:12\nOperating  693 d\n"), text);
 }
 
 /* 0F, 2020-02-04 08:12, status, then `recs`. */

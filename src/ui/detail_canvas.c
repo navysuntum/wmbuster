@@ -110,7 +110,7 @@ typedef struct {
     size_t   enc_count;
     size_t   enc_scroll;
     /* Raw mode: cached APDU + cursor for OK-toggled hex dump. */
-    uint8_t  apdu[WMBUS_APDU_MAX];
+    uint8_t  apdu[DETAIL_RAW_MAX];
     size_t   apdu_len;
     bool     raw_view;
     size_t   raw_scroll;         /* row index into the dump grid             */
@@ -668,17 +668,23 @@ static void copy_str(char* dst, size_t cap, const char* src) {
     dst[cap - 1] = 0;
 }
 
+void detail_canvas_set_identity(DetailCanvas* dc, const char* model, const char* type_line) {
+    with_model(dc,
+        {
+            copy_str(m->model,     sizeof(m->model),     model);
+            copy_str(m->type_line, sizeof(m->type_line), type_line);
+        },
+        true);
+}
+
 void detail_canvas_set_header(DetailCanvas* dc,
-                              const char* id_line, const char* model,
-                              const char* medium, const char* type_line,
+                              const char* id_line, const char* medium,
                               int8_t rssi, uint32_t pkt, const char* badge,
                               bool locked) {
     with_model(dc,
         {
             copy_str(m->id_line,   sizeof(m->id_line),   id_line);
-            copy_str(m->model,     sizeof(m->model),     model);
             copy_str(m->medium,    sizeof(m->medium),    medium);
-            copy_str(m->type_line, sizeof(m->type_line), type_line);
             copy_str(m->badge,     sizeof(m->badge),     badge);
             m->rssi = rssi;
             m->telegram_count = pkt;
@@ -786,6 +792,17 @@ void detail_canvas_set_encrypted(DetailCanvas* dc, bool present, bool locked,
             size_t max = detail_scroll_max(n);
             if(m->enc_scroll > max) m->enc_scroll = max;
             if(!present && m->page == PageEnc) m->page = PageData;
+        },
+        true);
+}
+
+void detail_canvas_set_encrypted_value(DetailCanvas* dc, const char* label, const char* value) {
+    with_model(dc,
+        {
+            for(size_t i = 0; i < m->enc_count; i++) {
+                if(strcmp(m->enc_rows[i].label, label)) continue;
+                copy_str(m->enc_rows[i].value, sizeof(m->enc_rows[i].value), value);
+            }
         },
         true);
 }

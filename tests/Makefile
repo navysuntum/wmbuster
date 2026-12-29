@@ -60,6 +60,7 @@ PORTS_SRC = test_ports.c \
             ../src/drivers/europe/sensors/sensors.c \
             ../src/drivers/europe/qundis/hca_compact.c \
             ../src/drivers/europe/qundis/qundis_walkby.c \
+            ../src/drivers/europe/qundis/qundis_walkby_crypt.c \
             ../src/drivers/engine/driver.c \
             ../src/drivers/engine/oms_split.c \
             ../src/protocol/wmbus_link.c \
@@ -140,7 +141,6 @@ test_favourites: $(FAV_SRC)
 METERS_STORE_SRC = test_meters_store.c \
                    ../src/app/meters_store.c \
                    ../src/app/meter_data.c \
-                   ../src/app/text_rows.c \
                    ../src/app/rssi_hist.c \
                    ../src/app/meter_interval.c \
                    ../src/protocol/wmbus_manuf.c \
@@ -155,7 +155,6 @@ METERS_MERGE_SRC = test_meters_merge.c \
                    ../src/app/meter_table.c \
                    ../src/app/meter_data.c \
                    ../src/app/favourites.c \
-                   ../src/app/text_rows.c \
                    ../src/protocol/wmbus_manuf.c \
                    ../src/protocol/wmbus_medium.c
 
@@ -164,25 +163,10 @@ test_meters_merge: $(METERS_MERGE_SRC)
 
 METER_KINDS_SRC = test_meter_kinds.c \
                   ../src/app/meter_kinds.c \
-                  ../src/app/meter_data.c \
-                  ../src/app/text_rows.c \
-                  ../src/app/meter_interval.c \
-                  ../src/drivers/engine/driver.c \
-                  ../src/protocol/wmbus_app_layer.c \
-                  ../src/protocol/wmbus_compact.c \
-                  ../src/protocol/wmbus_crc.c \
-                  ../src/protocol/wmbus_link.c \
-                  ../src/protocol/wmbus_manuf.c \
-                  ../src/protocol/wmbus_medium.c
+                  ../src/app/meter_interval.c
 
 test_meter_kinds: $(METER_KINDS_SRC)
 	$(CC) $(CFLAGS) $(METER_KINDS_SRC) -o $@
-
-VALUE_SHORT_SRC = test_value_short.c \
-                  ../src/app/value_short.c
-
-test_value_short: $(VALUE_SHORT_SRC)
-	$(CC) $(CFLAGS) $(VALUE_SHORT_SRC) -o $@
 
 METER_INTERVAL_SRC = test_meter_interval.c \
                      ../src/app/meter_interval.c
@@ -236,6 +220,21 @@ REGISTRY_SRC = test_registry.c \
 test_registry: $(REGISTRY_SRC)
 	$(CC) $(CFLAGS) $(REGISTRY_SRC) -o $@
 
+PACKS_SRC = test_packs.c \
+            ../src/drivers/packs/route.c \
+            ../src/drivers/engine/driver.c \
+            ../src/drivers/engine/oms_split.c \
+            $(wildcard ../src/drivers/europe/*/*.c) \
+            ../src/protocol/wmbus_link.c \
+            ../src/protocol/wmbus_aes.c \
+            ../src/protocol/wmbus_crc.c \
+            ../src/protocol/wmbus_manuf.c \
+            ../src/protocol/wmbus_medium.c \
+            ../src/protocol/wmbus_app_layer.c
+
+test_packs: $(PACKS_SRC)
+	$(CC) $(CFLAGS) $(PACKS_SRC) -o $@
+
 APP_LAYER_SRC = test_app_layer.c \
                 ../src/protocol/wmbus_app_layer.c
 
@@ -265,7 +264,6 @@ test_log_buf: $(LOG_BUF_SRC)
 TELEGRAM_SRC = test_telegram.c \
                ../src/app/telegram.c \
                ../src/app/text_rows.c \
-               ../src/app/value_short.c \
                ../src/ui/status_rows.c \
                ../src/drivers/engine/driver.c \
                ../src/drivers/engine/oms_split.c \
@@ -278,7 +276,6 @@ test_telegram: $(TELEGRAM_SRC)
 
 METER_TABLE_SRC = test_meter_table.c \
                   ../src/app/meter_data.c \
-                  ../src/app/text_rows.c \
                   ../src/app/favourites.c \
                   ../src/protocol/wmbus_manuf.c
 
@@ -299,7 +296,6 @@ METERS_SWAP_SRC = test_meters_swap.c \
                   ../src/app/meter_table.c \
                   ../src/app/meter_data.c \
                   ../src/app/favourites.c \
-                  ../src/app/text_rows.c \
                   ../src/protocol/wmbus_manuf.c \
                   ../src/protocol/wmbus_medium.c
 
@@ -311,7 +307,9 @@ QUNDIS_SRC = test_qundis.c \
              ../src/drivers/europe/qundis/hca_compact.c \
              ../src/drivers/europe/qundis/qundis_water_heat.c \
              ../src/drivers/europe/qundis/qundis_walkby.c \
+             ../src/drivers/europe/qundis/qundis_walkby_crypt.c \
              ../src/drivers/engine/driver.c \
+             ../src/drivers/engine/oms_split.c \
              ../src/protocol/wmbus_link.c \
              ../src/protocol/wmbus_aes.c \
              ../src/protocol/wmbus_manuf.c \
@@ -331,6 +329,8 @@ $(TESTS): $(HEADERS)
 
 check: $(TESTS)
 	@set -e; for t in $(TESTS); do echo "./$$t"; "./$$t"; done
+	@if command -v python3 >/dev/null; then CC="$(CC)" python3 -B ../scripts/check_packs.py; \
+	else echo "packs: skipped (needs python3)"; fi
 	@if [ -f ../scripts/hooks/test_guard_bash.py ] && command -v python3 >/dev/null && command -v jq >/dev/null; then \
 		python3 -B ../scripts/hooks/test_guard_bash.py; \
 	else echo "guard: skipped (needs scripts/, python3 and jq)"; fi

@@ -67,12 +67,9 @@ static bool find_key(const WmbusLinkFrame* link, const WmbusTelegram* tg, WmbusK
            (tg->has_inner && lookup(ctx, tg->inner.M, tg->inner.id, key));
 }
 
-void wmbus_telegram_decode(WmbusLinkFrame* link, WmbusKeyLookup lookup, void* lookup_ctx,
-                           WmbusCompactCache* compact, char* text, size_t cap,
-                           WmbusTelegram* out) {
+void wmbus_telegram_open(WmbusLinkFrame* link, WmbusKeyLookup lookup, void* lookup_ctx,
+                         WmbusCompactCache* compact, WmbusTelegram* out) {
     memset(out, 0, sizeof(*out));
-    if(cap == 0) return;
-    text[0] = 0;
 
     uint8_t key[16];
     bool was_ell = link->is_ell, ell_ok = !was_ell;
@@ -99,14 +96,7 @@ void wmbus_telegram_decode(WmbusLinkFrame* link, WmbusKeyLookup lookup, void* lo
     /* Read now: the ELL payload `link` points into is overwritten when a
      * compact frame is expanded. */
     out->has_inner = wmbus_link_tpl_addr(link, &out->inner);
-    /* No driver for the sender: take the one of the meter it sends for.
-     * Before anything returns, as a locked telegram has a status byte too. */
-    const WmbusTplAddr* a = &out->inner;
-    bool by_inner = out->has_inner &&
-                    !wmbus_engine_model_name(link->M, link->version, link->medium) &&
-                    wmbus_engine_model_name(a->M, a->version, a->medium);
-    out->drv = by_inner ? (WmbusDriverAddr){a->M, a->version, a->medium} :
-                          (WmbusDriverAddr){link->M, link->version, link->medium};
+    out->drv = (WmbusDriverAddr){link->M, link->version, link->medium};
 
     const uint8_t* plain = link->apdu;
     size_t plain_len = link->apdu_len;
@@ -144,16 +134,14 @@ void wmbus_telegram_decode(WmbusLinkFrame* link, WmbusKeyLookup lookup, void* lo
     out->len = plain_len;
 
     if(out->encrypted && !out->dec_ok) {
-        /* Honest status line: never values from a locked telegram. */
-        locked_text(link, out->key_found, text, cap);
-        add_meter_row(link, out, true, text, cap);
+        out->state = WmbusTelegramLocked;
         return;
     }
     if(!ell_ok) {
-        snprintf(text, cap, "Bad ELL frame\nCRC  mismatch\n");
+        out->state = WmbusTelegramBadEll;
         return;
     }
-    if(!plain || !plain_len) return;
+    if(!plain || !plain_len) return; /* WmbusTelegramEmpty */
 
     /* The records: after the TPL decrypt they start at `plain`; in clear
      * the TPL header of the CI comes first. */
@@ -164,11 +152,12 @@ void wmbus_telegram_decode(WmbusLinkFrame* link, WmbusKeyLookup lookup, void* lo
     /* The raw view shows the records as received: compact data stays so. */
     out->data = rec;
     out->len = rec_len;
+    out->oms_only = tpl_dec;
+    out->tpl_len = hdr;
 
     /* Compact frames: rebuild the full record stream from a built-in or
      * learned format, checked by its data CRC; full frames teach the cache
      * their format. */
-    bool expanded = false;
     if(wmbus_ci_is_compact(ci)) {
         uint16_t cm = link->M;
         uint8_t cmed = link->medium;
@@ -180,57 +169,102 @@ void wmbus_telegram_decode(WmbusLinkFrame* link, WmbusKeyLookup lookup, void* lo
         }
         uint8_t* full = in_buf(rec, s_b) ? s_a : s_b;
         size_t full_len = 0;
-        uint16_t sig = 0;
-        WmbusCompactResult r = wmbus_compact_expand(
-            compact, cm, cmed, rec, rec_len, tpl_dec ? enc_end : 0, full, BUF_LEN, &full_len, &sig);
-        if(r != WmbusCompactOk) {
-            wmbus_compact_render_fail(r, link->M, link->medium, sig, text, cap);
-            add_meter_row(link, out, false, text, cap);
+        out->compact = wmbus_compact_expand(compact, cm, cmed, rec, rec_len, tpl_dec ? enc_end : 0,
+                                            full, BUF_LEN, &full_len, &out->compact_sig);
+        if(out->compact != WmbusCompactOk) {
+            out->state = WmbusTelegramNoFormat;
             return;
         }
         rec = full;
         rec_len = full_len;
-        expanded = true;
+        out->expanded = true;
     } else if(ci == 0x78 || ci == 0x7A || ci == 0x72) {
         wmbus_compact_learn(compact, link->M, link->medium, rec, rec_len);
     }
+    out->rec = rec;
+    out->rec_len = rec_len;
+    out->state = WmbusTelegramOpen;
+}
 
-    if(tpl_dec) {
-        /* A decrypted payload is OMS-standard by definition; manufacturer
-         * drivers only apply to telegrams without TPL encryption. */
-        size_t pos = (size_t)snprintf(text, cap, "Decrypted OK\n");
-        if(pos < cap) pos += wmbus_app_render(rec, rec_len, text + pos, cap - pos);
-        if(pos < cap)
-            wmbus_engine_notes(out->drv.manuf, out->drv.version, out->drv.medium, rec, rec_len,
-                               text + pos, cap - pos);
-        add_meter_row(link, out, false, text, cap);
+const char* wmbus_telegram_model(const WmbusTelegram* tg, const WmbusDriverApi* drivers) {
+    return drivers->model_name(tg->drv.manuf, tg->drv.version, tg->drv.medium);
+}
+
+bool wmbus_telegram_other_pack(const WmbusTelegram* tg, const WmbusDriverApi* drivers,
+                               uint16_t* inner_manuf) {
+    const uint16_t named = tg->has_inner ? tg->inner.M : 0;
+    if(*inner_manuf ? named == *inner_manuf : !named || wmbus_telegram_model(tg, drivers))
+        return false;
+    *inner_manuf = named;
+    return true;
+}
+
+void wmbus_telegram_try_inner(WmbusTelegram* tg, const WmbusDriverApi* drivers) {
+    const WmbusTplAddr* a = &tg->inner;
+    if(!tg->has_inner || !drivers->model_name(a->M, a->version, a->medium)) return;
+    tg->drv = (WmbusDriverAddr){a->M, a->version, a->medium};
+    tg->by_inner = true;
+}
+
+void wmbus_telegram_text(const WmbusLinkFrame* link, const WmbusTelegram* tg,
+                         const WmbusDriverApi* drivers, char* text, size_t cap) {
+    if(cap == 0) return;
+    text[0] = 0;
+    switch(tg->state) {
+    case WmbusTelegramEmpty:
         return;
+    case WmbusTelegramLocked:
+        /* Honest status line: never values from a locked telegram. */
+        locked_text(link, tg->key_found, text, cap);
+        add_meter_row(link, tg, true, text, cap);
+        return;
+    case WmbusTelegramBadEll:
+        snprintf(text, cap, "Bad ELL frame\nCRC  mismatch\n");
+        return;
+    case WmbusTelegramNoFormat:
+        wmbus_compact_render_fail(tg->compact, link->M, link->medium, tg->compact_sig, text, cap);
+        break;
+    case WmbusTelegramOpen:
+        if(!drivers) return;
+        if(tg->oms_only) {
+            /* A decrypted payload is OMS-standard by definition; manufacturer
+             * drivers only apply to telegrams without TPL encryption. */
+            size_t pos = (size_t)snprintf(text, cap, "Decrypted OK\n");
+            if(pos < cap) pos += drivers->render(tg->rec, tg->rec_len, text + pos, cap - pos);
+            if(pos < cap)
+                drivers->notes(tg->drv.manuf, tg->drv.version, tg->drv.medium, tg->rec,
+                               tg->rec_len, text + pos, cap - pos);
+            break;
+        }
+        /* The full link context: drivers like Diehl PRIOS need the meter ID and
+         * CI byte for their keystream, and the engine keeps proprietary
+         * payloads no driver claims away from the walker (a hex dump). */
+        const uint8_t* plain = tg->data - tg->tpl_len;
+        WmbusDecodeCtx ctx;
+        if(tg->expanded) {
+            /* The rebuilt records go to the driver as the full CI, with the
+             * TPL header of the compact frame. */
+            drivers->ctx_init(&ctx, link, 0x78, tg->rec, tg->rec_len);
+            ctx.ci = wmbus_ci_full_of(tg->ci);
+            ctx.tpl = tg->tpl_len ? plain : NULL;
+            ctx.tpl_len = tg->tpl_len;
+        } else {
+            drivers->ctx_init(&ctx, link, tg->ci, plain, tg->tpl_len + tg->len);
+        }
+        const WmbusTplAddr* a = &tg->inner;
+        uint8_t a_raw[6];
+        if(tg->by_inner) {
+            for(int i = 0; i < 4; i++) a_raw[i] = (uint8_t)(a->id >> (8 * i));
+            a_raw[4] = a->version;
+            a_raw[5] = a->medium;
+            ctx.manuf = a->M;
+            ctx.id = a->id;
+            ctx.version = a->version;
+            ctx.medium = a->medium;
+            ctx.a_raw = a_raw;
+        }
+        drivers->decode_ctx(&ctx, text, cap);
+        break;
     }
-    /* The full link context: drivers like Diehl PRIOS need the meter ID and
-     * CI byte for their keystream, and the engine keeps proprietary
-     * payloads no driver claims away from the walker (a hex dump). */
-    WmbusDecodeCtx ctx;
-    if(expanded) {
-        /* The rebuilt records go to the driver as the full CI, with the
-         * TPL header of the compact frame. */
-        wmbus_engine_ctx_init(&ctx, link, 0x78, rec, rec_len);
-        ctx.ci = wmbus_ci_full_of(ci);
-        ctx.tpl = hdr ? plain : NULL;
-        ctx.tpl_len = hdr;
-    } else {
-        wmbus_engine_ctx_init(&ctx, link, ci, plain, plain_len);
-    }
-    uint8_t a_raw[6];
-    if(by_inner) {
-        for(int i = 0; i < 4; i++) a_raw[i] = (uint8_t)(a->id >> (8 * i));
-        a_raw[4] = a->version;
-        a_raw[5] = a->medium;
-        ctx.manuf = a->M;
-        ctx.id = a->id;
-        ctx.version = a->version;
-        ctx.medium = a->medium;
-        ctx.a_raw = a_raw;
-    }
-    wmbus_engine_decode_ctx(&ctx, text, cap);
-    add_meter_row(link, out, false, text, cap);
+    add_meter_row(link, tg, false, text, cap);
 }

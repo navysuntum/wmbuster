@@ -7,6 +7,7 @@
 
 /* One "Status" row per flag of the TPL status byte, from rows[0] on;
  * returns their number, at most WMBUS_TPL_STATUS_PARTS. The manufacturer
- * bits, and bit 4 without them, are named when the driver at `drv` (WmbusTelegram.drv, not the
- * sender's address) knows them. */
-size_t status_rows(const WmbusDriverAddr* drv, uint8_t status, DetailRow* rows);
+ * bits, and bit 4 without them, are named when `drivers` (NULL: no
+ * pack is loaded) has one for `drv` (WmbusTelegram.drv, not the sender's
+ * address) that knows them. */
+size_t status_rows(const WmbusDriverApi* drivers, const WmbusDriverAddr* drv, uint8_t status, DetailRow* rows);

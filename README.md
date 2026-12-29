@@ -73,21 +73,25 @@ on the 868 MHz band using only the CC1101 — internal or external module.
 - **Compact frames** (CI 0x79 / 0x7B / 0x73) — meters that send only data
   between full frames decode from wmbusmeters' built-in formats (Kamstrup,
   Engelmann SensoStar / FAW, EM24…) or from the format learned from the
-  meter's last full frame; until then the row says `wait full frame`.
+  meter's last full frame; until then the meter's page says `wait full frame`.
 - **Manufacturer drivers** — Techem (HCA / heat / water / smoke), Kamstrup,
   Diehl / Hydrometer / Sappel / IZAR, Qundis / ista / Brunata, BMeters,
   Engelmann, Sontex, Zenner, Apator, GWF, BFW, and more.
 - **Meter list** — one line per meter in fixed columns: signal bars, pin,
-  type (`Heat`, `HotW`…), the last four digits of the ID, a lock when the
-  meter sends encrypted telegrams (closed: no key, `!`: the key does not
-  fit, open: decrypted) and the reading, shortened to about 8 characters
-  (`4260 kWh`, `15.3 MWh`); the detail screen has the full value. Right
-  (`Brand` / `Type`) switches the type column to the manufacturer and
-  back, Left (`Config`) opens Settings (the only way there), and Up / Down wrap around at the
-  ends of the list. The header counts the meters in the list, after an antenna
-  mark, and the packets received since launch or **Clear meters**, after an
-  envelope mark (`12k` from 10,000 on). A filter other than All is named there
-  instead of the frequency, which also goes when the counts need its room.
+  type (`Heat`, `HotW`…), the last four digits of the ID and, at the right
+  edge, the packets heard. Encrypted ones are counted after a lock (closed: no
+  key, `!`: the key does not fit, open: decrypted), those in clear after a mark
+  of text lines; a meter that sends both ways has both numbers. From 1000 on
+  they are in thousands (`1k`, up to `99k`). The readings are on the detail
+  screen. Right (`Brand` / `Type`) switches the type column to the manufacturer
+  and back, Left (`Config`) opens Settings (the only way there), and Up / Down
+  wrap around at the ends of the list. The header counts the meters in the list, after an antenna
+  mark. A filter other than All is named there instead of the frequency.
+- **Drivers from the card** — the drivers travel inside the `.fap` as seven
+  packs. The firmware unpacks them to `/ext/apps_assets/wmbuster/` on the first
+  start, which takes some 4 seconds (Unleashed 093 and later show a progress
+  bar), and the app loads the one it needs while a meter's page is open. That
+  leaves about 37 KB more memory free on Scan than with all of them in memory.
 - **Detail screen** — three pages per meter, and a fourth for one that
   also sends encrypted: Info with the model, frame type
   bytes, dBm, packet count and the meter's transmit interval (`~4m`,
@@ -107,8 +111,9 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   with both, and the countdown runs to whichever comes first. Each
   packet from that meter beeps, higher the stronger the signal; other
   meters stay quiet and the backlight stays on. OK or Back closes it.
-- **SD logging** — raw + parsed telegrams to `/ext/apps_data/wmbuster/` for
-  offline analysis with `rtl_433` or `wmbusmeters`.
+- **SD logging** — raw telegrams with their link header to
+  `/ext/apps_data/wmbuster/log/` for offline analysis with `rtl_433` or
+  `wmbusmeters`. The log has no decoded readings.
 - **Favourite meters** — press OK on a meter's Info page to pin it. Pinned
   meters sit at the top of the list with a pin mark, are never dropped
   when the 32-meter table fills (or memory runs short), and **Scan → Config → Filter → Mine** hides
@@ -128,18 +133,19 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   always starts Off, so a forgotten switch can't fill the card.
   **Scan → Config → Reset to default** (OK) restores the factory values and
   goes straight back to Scan with them; pinned meters and keys stay.
-- **Remembered meters** — the meter list, with each meter's last reading,
-  is saved to `/ext/apps_data/wmbuster/meters.csv` when you leave the app
+- **Remembered meters** — the meter list, with the last telegram of each
+  meter as it was received, is saved to `/ext/apps_data/wmbuster/meters.csv` when you leave the app
   and comes back on the next launch, transmit interval included. Until a meter is heard again a
   clock mark stands in place of its signal bars. Meters that find no free memory
   at launch are not listed but stay in the file for the next one. **Clear meters** in the main menu asks for
-  confirmation, then empties the list and the file, sets the packet count
-  on Scan to 0 and says how many meters went; pins stay. It also stops the
+  confirmation, then empties the list and the file and says how many meters
+  went; pins stay. It also stops the
   radio until you open Scan.
 - **CSV export** — **Export CSV** in the main menu writes the list to
   `/ext/apps_data/wmbuster/export/meters_<date>_<time>.csv`: one row per
   meter with manufacturer, ID, medium, version, dBm, packets, transmit
-  interval in seconds, encryption state and the full reading.
+  interval in seconds, encryption state and the reading. It loads the driver
+  packs one after another, so meters of the same makes stand together.
 
 > [!TIP]
 > Don't see your meter? Most unknown meters still produce useful output via
@@ -213,19 +219,19 @@ building manager), but getting it is up to you.
 **On the Flipper:** open the locked meter (`ENC`, or `BAD` when its key
 failed), go to the Data page and press **OK** (`[OK Key]`). Type the 16
 bytes on the hex keypad and save. A `BAD` meter opens on its current key,
-so one wrong digit is quick to fix. The key is used from the meter's next
-packet and appended to `keys.csv`; a later line for the same meter wins
+so one wrong digit is quick to fix. The key is tried at once on the meter's last
+telegram, used from then on and appended to `keys.csv`; a later line for the same meter wins
 over an earlier one. On a locked meter a long **OK** shows the raw
 (encrypted) bytes.
 
 **Meters that send both ways:** some meters (Techem) send their readings in
 clear and, seconds apart, an encrypted telegram under the same ID. The list
-shows the reading in clear next to the lock, and the detail screen has an
+counts the two apart, and the detail screen has an
 **Encrypted** page after Data: whether a key is on file, when the telegram
 was last heard, its type bytes and status, with **OK** (`[OK Key]`) to type
 the key. Once it decrypts, its values are shown there and never replace the
 ones in clear. Such a meter may send in clear only some of the time; until
-the app has heard a reading, the row says `ENC`.
+the app has heard one of those, the Data page is about the encrypted telegram.
 
 **From a computer:** put a CSV on the SD card at:
 
@@ -246,8 +252,8 @@ may have the ID of the module or of the meter; the module's wins.
 
 Restart the app after editing the file. Up to 32 keys are loaded. Open **Keys** from the root menu to
 confirm the loaded entries (only a fingerprint of each key is shown). When
-a matching key is on file the lock in the meter list opens and the decoded
-reading appears.
+a matching key is on file the lock in the meter list opens and the Data page
+shows the readings.
 
 > [!WARNING]
 > **Never publish AES keys.** They identify a real customer's meter and
@@ -273,9 +279,8 @@ detected, or it does not start, the app falls back to the internal radio.
 Scan shows `INT` or `EXT`, whichever radio is receiving.
 
 **The module is not used while a program on a computer has the Flipper's USB
-port open** (qFlipper, lab.flipper.net, a terminal): its driver and such a
-program do not fit in the memory together. When one connects, the app gives the
-driver back at once and goes on with the internal radio, on Scan and in the
+port open** (qFlipper, lab.flipper.net, a terminal), which takes much memory
+itself. When one connects, the app gives the module's driver back at once and goes on with the internal radio, on Scan and in the
 menu; Scan changes to `INT`. To use the module again, close the program and
 open Scan. A cable that only charges does not matter, and neither does the
 Flipper app on a phone, connected over Bluetooth: the module stays in use.
@@ -293,8 +298,11 @@ The internal radio is also used if memory is too short for the driver.
 
 The list holds up to 32 meters. The Flipper has little free memory, and an app
 that is connected to it takes a large part of it: qFlipper or lab.flipper.net on
-a computer, less so the Flipper app on a phone. With a long list and such an app
-connected:
+a computer, less so the Flipper app on a phone. A full list leaves room for that:
+in the tests, on the Unleashed firmware with a computer connected as qFlipper
+does it, the Flipper did not restart once with 32 meters. With telegrams of the
+usual length at least 16 KB stayed free, with the longest possible ones 3.4 KB.
+If memory does run short, you see one of these:
 
 - **Not enough memory** on screen means that Scan, Config, Keys, typing a key,
   About, Export CSV or Clear meters did not fit. The app goes back and keeps
@@ -308,8 +316,12 @@ connected:
   for the key at all: type it again after closing the other app.
 - **The SD log has gaps.** Telegrams heard while memory is short are left out;
   logging goes on by itself once there is room.
-- **Readings  no memory** on a meter's Encrypted page: the telegram was
-  decrypted, but its text could not be kept.
+- **Driver: no memory** on a meter's page: its driver did not fit, so the bytes
+  of the telegram are shown instead. The app tries again with the next packet.
+  **Not kept: no memory** means that there was no room for the telegram itself.
+- **Driver: not on SD** is not about memory: the files in
+  `/ext/apps_assets/wmbuster/` are gone. Delete that folder: the next start of
+  the app unpacks them again.
 - **The meter list may not be saved on exit.** `meters.csv` then stays as it
   was, without what was heard since launch.
 - **The Flipper may refuse to start the app** and report *Out of Memory* itself.
@@ -320,21 +332,6 @@ In each case close the other app, then leave wM-Buster and open it again.
 Reception goes on after you leave Scan. When memory is short, Keys, Export CSV
 and Clear meters stop it to make room. To start it again, close the other app
 and open Scan; with a long list Scan may not fit before that.
-
-With 32 meters on the list, opening qFlipper or lab.flipper.net takes nearly all
-the memory that is left. It works in the main menu and on Scan, but now and then
-the free memory is split into pieces too small for the program, and the Flipper
-restarts (2 of 80 tries on Scan). If all 32 meters send very long readings, it
-restarts in most cases. With up to 22 meters it did not happen in any test. To
-be safe with a full list, leave wM-Buster before you connect.
-
-The Flipper app on a phone, connected over Bluetooth, leaves more room. With 32
-meters, an external CC1101 and the remote control open on the phone, at least
-6 KB stayed free on Scan, in the main menu and during Export CSV. If the phone
-was connected before you start wM-Buster, the list is shorter (27 to 29 of 32
-meters in the tests); the others stay in `meters.csv`. The Flipper did not
-restart in any of 13 tests, all on the Unleashed firmware. In a test with a
-short list, telegrams came in as often with the phone connected as without it.
 
 ## Documentation
 
@@ -354,12 +351,13 @@ short list, telegrams came in as often with the phone connected as without it.
 wmbuster/
 ├── application.fam      # ufbt manifest
 ├── src/
-│   ├── app/             # entry point, settings, favourites, meter table (saved and exported) and list order, RSSI history, transmit interval, key store, SD logger
+│   ├── app/             # entry point, settings, favourites, meter table (saved and exported) and list order, RSSI history, transmit interval, key store, SD logger, driver pack loader
 │   ├── protocol/        # EN 13757: 3-of-6, Manchester, CRC, link, ELL, DIF/VIF, compact, AES
 │   ├── radio/           # CC1101 worker, FIFO drain, internal/external selection
 │   ├── ui/              # scenes and canvas views
 │   └── drivers/
-│       ├── engine/      # registry + uniform driver interface
+│       ├── engine/      # uniform driver interface
+│       ├── packs/       # list of all drivers and the packs they are in
 │       └── europe/      # one folder per manufacturer
 ├── assets/              # app icon
 ├── tests/               # host-side regression tests (no Flipper)

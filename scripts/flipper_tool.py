@@ -218,9 +218,43 @@ def show_diff(diff):
 
 # ---------- synthetic meters ----------
 
+# One make per driver pack, the unknown ABC for the misc one.
+MAKES = ("ABC", "TCH", "QDS", "DME", "APA", "KAM", "BMT")
+
+
+def telegram(make, ident, i, encrypted):
+    """A made-up OMS water telegram of 63 bytes, about as long as real ones; an
+    encrypted one names mode 5, and no key opens it."""
+    m = sum((ord(c) - 64) << shift for c, shift in zip(make, (10, 5, 0)))
+    if encrypted:
+        body = bytes((i * 31 + j * 7 + 1) & 255 for j in range(48))
+    else:
+        body = bytes.fromhex(f"0C13{i:02d}5634{i % 10:02d}" "0B3B120000" f"0A5A2{i % 10}01"
+                             f"4C13{i:02d}00200{i % 10}" "426C7F2C" f"8C0113{i:02d}00100{i % 10}" "82016C5F2C"
+                             f"02FD74{i:02X}0E").ljust(48, b"\x2F")
+    head = bytes([0x44]) + m.to_bytes(2, "little") + ident.to_bytes(4, "little") + bytes([1, 7, 0x7A, i, 0])
+    frame = head + (b"\x30\x05" if encrypted else b"\0\0") + body
+    return bytes([len(frame)]) + frame
+
+
 def synthetic_meters(n):
-    """meters.csv with n made-up meters: 125 characters of text and 48 bytes of
-    APDU each, about what real ones have."""
+    """meters.csv with n made-up meters: of 8, one sends only encrypted and one
+    both ways."""
+    out = "# wM-Buster meters v3\n"
+    for i in range(n):
+        ident, make = 0x90000000 + i, MAKES[i % len(MAKES)]
+        enc = i % 8 in (3, 5)
+        both = i % 8 == 5
+        clear = b"" if enc and not both else telegram(make, ident, i, False)
+        out += (f"{make},{ident:08X},01,07,-{60 + i},{38 - i},{(3 if both else 38 - i) if enc else 0},00,60,"
+                f"{60 if enc else 0},{1700000000 + i},{clear.hex().upper()},"
+                f"{telegram(make, ident, i, True).hex().upper() if enc else ''}\n")
+    return out.encode()
+
+
+def synthetic_meters_v2(n):
+    """The same for builds up to 1.15.2: 125 characters of text and 48 bytes of APDU
+    each, about what real ones have."""
     out = "# wM-Buster meters v2\n"
     for i in range(n):
         text = "\\n".join([f"Synthetic water meter {i:02d}", f"Total volume   {100 + i}.{i:03d} m3",
@@ -235,15 +269,17 @@ def synthetic_meters(n):
 def is_synthetic(data):
     """Whether a meters.csv holds made-up meters and nothing else."""
     rows = [r for r in data.decode(errors="replace").splitlines() if r and not r.startswith("#")]
-    return bool(rows) and all(re.match(r"ABC,900000[0-9A-F]{2},", r) for r in rows)
+    return bool(rows) and all(re.match(rf"({'|'.join(MAKES)}),900000[0-9A-F]{{2}},", r) for r in rows)
 
 
-def put_synthetic(cli, n, module="Auto"):
-    """Mode S1: in T1 and C1 the neighbours' meters get into the list."""
+def put_synthetic(cli, n, module="Auto", build=b""):
+    """Mode S1: in T1 and C1 the neighbours' meters get into the list. `build`
+    is the .fap that will read them."""
     if not 1 <= n <= 32:
         raise FlipperError("the app holds 1 to 32 meters")
     cli.mkdir(DATA)
-    cli.put(METERS, synthetic_meters(n))
+    old = b"# wM-Buster meters v2\n" in build
+    cli.put(METERS, synthetic_meters_v2(n) if old else synthetic_meters(n))
     cli.put(SETTINGS, (f"# wM-Buster settings\nmode=S1\nfilter=All\nsort=Signal\nmodule={module}\n"
                        "column=Type\nsound=Off\nvibration=Off\nled=On\n").encode())
     # What an interrupted save left would take the place of the new list.
@@ -616,7 +652,23 @@ def do_keys(session):
     return result.split(":")[-1]
 
 
-ACTIONS = {"export": (do_export, "exported"), "keys": (do_keys, "keys")}
+def do_detail(session):
+    """The next meter of the list: its Data page, for which a driver pack is
+    loaded, and back to the main menu."""
+    session.press("ok", "menu:scan")
+    session.press("down", "scan")
+    session.press("ok", "scan")
+    session.press("right", "detail:info")
+    session.wait("detail:data")
+    lines = session.frame().lines()
+    session.press("back", "detail:data")
+    session.press("back", "scan")
+    session.wait("menu:scan")
+    # view_detail.c writes this in the place of the readings.
+    return next((t for t in lines if t.startswith("Driver:")), "detail")
+
+
+ACTIONS = {"export": (do_export, "exported"), "keys": (do_keys, "keys"), "detail": (do_detail, "detail")}
 
 
 def worst_run(cli, app, args, run):
@@ -706,10 +758,11 @@ def cmd_worst_case(args):
         app = snap.app()
         if build:
             cli.put(app, build)
+        build = cli.get(app)
         say(f"{args.runs} x {args.meters} synthetic meters, S1, Module {args.module}, build "
-            f"{md5(cli.get(app))[:8]}")
+            f"{md5(build)[:8]}")
         for number in range(1, args.runs + 1):
-            put_synthetic(cli, args.meters, args.module)
+            put_synthetic(cli, args.meters, args.module, build)
             run = Progress(cli)
             try:
                 line, ok = worst_run(cli, app, args, run)
@@ -896,7 +949,7 @@ def cmd_install(cli, args):
 def cmd_synthetic(cli, args):
     Snapshot()
     close(cli)
-    put_synthetic(cli, args.meters)
+    put_synthetic(cli, args.meters, build=cli.get(Snapshot().app()))
     say(f"{args.meters} synthetic meters, mode S1")
 
 

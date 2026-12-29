@@ -1,7 +1,8 @@
 # Drivers
 
 `src/drivers/` is the meter-decoding layer of wM-Buster. It is small and
-data-driven: a new meter is one C file plus one registry entry. To add a
+data-driven: a new meter is one C file, one line in the driver list and one in
+the manifest. To add a
 driver, follow [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## Layout
@@ -11,8 +12,12 @@ src/drivers/
 ├── engine/
 │   ├── driver.h        public WmbusDriver descriptor + dispatch API
 │   ├── driver.c        registry walker, OMS-walker fallback
-│   ├── registry.c      the list of every supported driver
+│   ├── registry.c      all drivers in one registry, for the host tests
 │   └── oms_split.c     helper for "OMS prefix + manufacturer trailer" frames
+├── packs/
+│   ├── registry_list.h the list of every supported driver and its pack
+│   ├── route.c         which pack a manufacturer is in
+│   └── pack_*.c        one pack each, built as a .fal
 └── europe/
     ├── techem/         FHKV HCA, MK-Radio water, Compact V / Vario heat, smoke
     ├── qundis/         Qundis Q-Caloric / ista / Brunata HCA, Q-Water/Heat
@@ -41,6 +46,30 @@ src/drivers/
 The engine has no geographic assumptions; drivers for other regions would go
 in sibling folders such as `src/drivers/north_america/`.
 
+## Driver packs
+
+The drivers are not part of the app. They are compiled into seven plugins
+(`wmbuster_techem.fal`, `wmbuster_misc.fal`, …) that travel inside the `.fap`
+and are unpacked to `/ext/apps_assets/wmbuster/plugins/` by the firmware. The app
+loads one when a meter's page opens and frees it on the way back to Scan
+(`src/app/driver_packs.c`); the CSV export loads them one after another. Why: all
+drivers together take about 45 KB, and with 32 meters and qFlipper connected the
+app had 1.5 KB left.
+
+- While it receives, the app only opens telegrams: it removes the ELL, decrypts,
+  expands compact frames and counts (`wmbus_telegram_open`). It keeps the last
+  telegram of each kind (clear, encrypted) with the meter, as received. The page
+  and the export decode that one (`meter_decode`).
+- A pack has all drivers of the manufacturers it is asked about, so it finds the
+  same driver as the whole list would; `tests/test_packs.c` checks that for every
+  row. A driver for makes of two packs is in both (`DRV2`).
+- Each pack has its own copy of the engine and the OMS walker, so it needs
+  nothing from the app. A loaded pack takes 14 to 18 KB; loading the largest one
+  takes 22 KB for a moment (`PACK_HEAP`). `scripts/ram static` prints the sizes.
+- `misc` is the pack for every manufacturer that `route.c` does not name.
+- What crosses the border is `WmbusDriverApi` in `engine/driver.h`. Raise
+  `WMBUS_DRIVER_API_VERSION` when it changes.
+
 ## Engine API
 
 `engine/driver.h` exposes these calls:
@@ -57,11 +86,11 @@ in sibling folders such as `src/drivers/north_america/`.
 - `wmbus_engine_notes(M, V, T, records, len, out, cap)` — the rows a driver's
   optional `notes` callback adds after the walker's. `decode_ctx` calls it
   itself; `app/telegram.c` calls it for decrypted telegrams.
-- `wmbus_engine_model_name(M, V, T)` — the name shown in the meter list and
-  detail header. It reads the same table as the dispatcher, so the list and
+- `wmbus_engine_model_name(M, V, T)` — the name shown in the
+  detail header. It reads the same table as the dispatcher, so the name and
   the decoder always agree.
 
-`wmbus_engine_registry[]` in `engine/registry.c` is the only list of drivers.
+`packs/registry_list.h` is the only list of drivers.
 The first matching MVT row wins, so specific drivers must come before
 brand-wide fallbacks.
 
@@ -95,8 +124,8 @@ radio module or adapter sends for it. `src/app/telegram.c` handles it:
   driver needs no row for the radio modules that may carry it. The choice is
   made once per telegram, locked ones included (`WmbusTelegram.drv`), and the
   `Status` rows and the model on the Info page go by it too; `V=` `T=` there
-  stay the sender's. It is not saved to `meters.csv`: after a restart the model
-  is back with the first telegram that the meter's row shows.
+  stay the sender's. The two may be in different packs: the page loads the
+  sender's first, then the other one (`MeterDecodeInnerPack`).
 - A key is looked up under the link header first, then under the inner one.
 - The type shown for a radio module (0x37) is that of the inner meter.
 
@@ -106,10 +135,11 @@ The generic walker (`protocol/wmbus_app_layer.c`) writes `Label  Value` rows.
 Current readings come first, then current values per tariff, sub-unit or
 phase, then dates and backward flow, texts and housekeeping (on time,
 fabrication number, …), and last the stored, maximum and minimum values. The
-meter list shows the first row that is not a flag or a version string
-(`wmbus_text_summary`). A meter row keeps 200 bytes of text; rows that do not
-fit are dropped whole. A record that is not the current value carries marks after its
-name, in this order:
+CSV export takes the first row that is not a flag or a version string
+(`wmbus_text_summary`). The walker writes at most 12 rows (`RENDER_MAX_LINES`)
+and leaves out the rest; the Data page has room for 27 rows and the status, so
+only a driver that writes its own rows can fill it. A record that is not the
+current value carries marks after its name, in this order:
 
 | Mark | Meaning |
 |---|---|

@@ -6,11 +6,9 @@
 #include "../app/meter_order.h"
 #include "../protocol/wmbus_manuf.h"
 #include "../protocol/wmbus_medium.h"
-#include "../drivers/engine/driver.h"
 #include "../radio/wmbus_worker.h"
 #include "scan_canvas.h"
-#include "../app/text_rows.h"
-#include "../app/value_short.h"
+#include "../app/meter_kinds.h"
 #include <furi_hal_light.h>
 #include <furi_hal_resources.h>
 #include <stdio.h>
@@ -113,16 +111,10 @@ static size_t fill_rows(ScanRow* rows, void* ctx) {
         if(type[0]) snprintf(rows[i].name, sizeof(rows[i].name), "%s", type);
         else        wmbus_manuf_decode(m->manuf, rows[i].name);
         snprintf(rows[i].id, sizeof(rows[i].id), "%04X", (unsigned)(m->id & 0xFFFFu));
-        /* Distinguish ENC (no key) vs BAD (key wrong/decrypt failed)
-         * so the user can tell at a glance which meters need key
-         * fixes vs which ones are not yet keyed at all. */
-        if(m->encrypted && !m->decrypted_ok)
-            snprintf(rows[i].value, sizeof(rows[i].value), "%s", m->have_key ? "BAD" : "ENC");
-        else {
-            char value[WMBUS_VALUE_LEN];
-            wmbus_text_summary(meter_text(m), value, sizeof(value));
-            wmbus_value_short(value, rows[i].value, sizeof(rows[i].value));
-        }
+        /* No reading here: the driver that knows it is loaded only for the
+         * meter's page. */
+        meter_count_fmt(m->enc_count, rows[i].encrypted);
+        meter_count_fmt(m->telegram_count - m->enc_count, rows[i].clear);
     }
     return n;
 }
@@ -132,14 +124,13 @@ static void rebuild(WmbusApp* app) {
     if(furi_mutex_acquire(app->lock, 25) != FuriStatusOk) return;
     scan_canvas_fill_rows(app->scan_canvas, fill_rows, app);
     size_t total = app->meters.count;
-    uint32_t telegrams = app->total_telegrams;
     furi_mutex_release(app->lock);
 
     WmbusFilter filter = app->settings.filter; /* GUI thread only */
     char band[16];
     format_band(app, band, sizeof(band));
     /* Mine with nothing pinned heard yet: say why the list is empty. */
-    scan_canvas_set_meta(app->scan_canvas, band, app->settings.show_brand, telegrams,
+    scan_canvas_set_meta(app->scan_canvas, band, app->settings.show_brand,
                          (filter == WmbusFilterMine && total > 0) ? "No pinned meters" :
                                                                     "Listening...");
 }

@@ -181,8 +181,8 @@ static void fill_table(uint32_t n, uint32_t packets) {
     for(uint32_t id = 0; id < n; id++) {
         WmbusMeter* r = meter_table_insert(&s_table, &k_pins, 1 << 20, 0x0443, id);
         r->telegram_count = packets;
-        const uint8_t apdu[3] = {0x0C, 0x13, (uint8_t)id};
-        meter_table_set_data(r, 1 << 20, apdu, sizeof(apdu), "Test, water\nVolume  123456 m3\n");
+        uint8_t frame[30] = {29, 0x44, 0x43, 0x04, (uint8_t)id};
+        meter_table_set_frame(r, MeterKindClear, 1 << 20, frame, sizeof(frame));
     }
 }
 

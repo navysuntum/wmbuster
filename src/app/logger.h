@@ -29,10 +29,10 @@ void wmbus_log_tick(void);
 /* On exit, after the worker is gone: switches off and frees everything. */
 void wmbus_log_free(void);
 
-/* Log one telegram: a `RAW <tick> <rssi> <hex>` line, a JSON line with the
- * link header and device_time, and the decoded text. No-op when off. */
+/* Log one telegram: a `RAW <tick> <rssi> <hex>` line, and a JSON line with
+ * the link header and device_time. No readings: they need a driver, which is not
+ * in memory here, and can be had from the RAW line. No-op when off. */
 void wmbus_log_telegram(
     const uint8_t* frame, size_t len,
     int8_t rssi,
-    const WmbusLinkFrame* link,
-    const char* parsed_text);
+    const WmbusLinkFrame* link);

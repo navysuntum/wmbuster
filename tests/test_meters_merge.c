@@ -46,10 +46,8 @@ static void meter(WmbusMeterCopy* c, uint32_t id, uint32_t rtc, uint32_t packets
     m->telegram_count = packets;
     m->last_rtc = rtc;
     m->interval_s[MeterKindClear] = 60;
-    const uint8_t apdu[2] = {0x0C, (uint8_t)id};
-    char text[WMBUS_TEXT_MAX];
-    snprintf(text, sizeof(text), "Test, water\nVolume  %u m3\n", (unsigned)id);
-    wmbus_meter_data_put(m, apdu, sizeof(apdu), text);
+    const uint8_t frame[12] = {11, 0x44, 0x43, 0x04, (uint8_t)id};
+    wmbus_meter_frame_put(&m->frames[MeterKindClear], frame, sizeof(frame));
 }
 
 /* meters.csv with meters 0..n-1; the higher the ID, the later heard. */
@@ -111,7 +109,9 @@ static int rows_of(FILE* f, uint32_t id, WmbusMeterCopy* out) {
     while(wmbus_meters_reader_next(&r, &m))
         if(m.m.id == id && m.m.manuf == M) {
             n++;
-            if(out) wmbus_meter_copy(out, &m.m);
+            if(!out) continue;
+            wmbus_meter_copy_init(out);
+            wmbus_meter_assign(&out->m, &m.m);
         }
     return n;
 }
@@ -133,8 +133,9 @@ static void hear(MeterTable* t, const WmbusFavourites* pins, bool may_alloc, uin
     if(!r) return;
     WmbusMeterCopy m;
     meter(&m, id, 5000 + id, 77);
-    /* As a telegram does, with memory for its text. */
-    meter_table_set_data(r, PLENTY, meter_apdu(&m.m), m.m.apdu_len, meter_text(&m.m));
+    /* As a telegram does, with memory for it. */
+    const MeterFrame* f = &m.m.frames[MeterKindClear];
+    meter_table_set_frame(r, MeterKindClear, PLENTY, f->data, f->len);
     wmbus_meter_assign(r, &m.m);
 }
 
@@ -190,6 +191,7 @@ static void test_new_and_updated(void) {
     CHECK(rows_of(f, 3, &m) == 1 && m.m.telegram_count == 77 && m.m.last_rtc == 5003);
     CHECK(rows_of(f, 100, &m) == 1 && m.m.telegram_count == 77);
     CHECK(rows_of(f, 4, &m) == 1 && m.m.telegram_count == 5 && m.m.last_rtc == 1004);
+    CHECK(m.m.frames[MeterKindClear].len == 12 && m.m.frames[MeterKindClear].data[4] == 4);
     meter_table_clear(&t);
     fclose(f);
 }
@@ -257,7 +259,7 @@ static void test_after_clear(void) {
     fclose(f);
 }
 
-/* Kept rows of a version 1 file are written as version 2; broken and
+/* Kept rows of a version 1 file are written in the current one; broken and
  * overlong lines are dropped, as on load. */
 static void test_old_version_and_junk(void) {
     WmbusFavourites pins = {0};

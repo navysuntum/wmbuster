@@ -1,17 +1,10 @@
 /* Host-side tests for meters that send in clear and encrypted under one ID
- * (src/app/meter_kinds.c). Timings and readings are synthetic. */
+ * (src/app/meter_kinds.c). Timings are synthetic. */
 
-#include "../src/app/meter_data.h"
 #include "../src/app/meter_kinds.h"
-#include "../src/drivers/engine/driver.h"
-#include "../src/protocol/wmbus_compact.h"
 
 #include <stdio.h>
 #include <string.h>
-
-/* No drivers: the engine falls back to the walker and its hex dumps. */
-const WmbusDriver* const wmbus_engine_registry[] = {NULL};
-const size_t wmbus_engine_registry_len = 0;
 
 static int failures = 0;
 
@@ -20,75 +13,63 @@ static void check(const char* name, int ok) {
     if(!ok) failures++;
 }
 
-/* The texts without values come from the code that writes them, so a change
- * of wording there fails here. */
-static void test_has_reading(void) {
-    char text[WMBUS_TEXT_MAX] = "";
-    check("no reading: new row", !wmbus_text_has_reading(text));
+/* Which encrypted telegram the row keeps, and what is said about it. */
+static void test_note_encrypted(void) {
+    WmbusMeter m;
+    memset(&m, 0, sizeof(m));
+    m.telegram_count = m.enc_count = 1;
+    MeterFrame* f = &m.frames[MeterKindEncrypted];
+    check("first one is kept", meter_note_encrypted(&m, false, false));
+    check("no key", meter_lock(&m) == MeterLockClosed);
+    f->len = 30;
+    check("locked updates locked", meter_note_encrypted(&m, false, true));
+    check("key does not fit", meter_lock(&m) == MeterLockBad);
+    check("opened replaces locked", meter_note_encrypted(&m, true, true));
+    check("open", meter_lock(&m) == MeterLockOpen);
+    check("locked never wipes one that opened", !meter_note_encrypted(&m, false, true));
+    check("still open", meter_lock(&m) == MeterLockOpen);
+    check("newest opened wins", meter_note_encrypted(&m, true, true));
+    f->len = 0; /* there was no memory for it */
+    check("nothing to protect", meter_note_encrypted(&m, false, true));
+    check("then it is locked", meter_lock(&m) == MeterLockBad);
 
-    static const uint8_t vol[] = {0x04, 0x13, 0x39, 0x30, 0x00, 0x00};
-    WmbusDecodeCtx ctx = {.manuf = 0x0443, .medium = 0x07, .ci = 0x78,
-                          .apdu = vol, .apdu_len = sizeof(vol)};
-    wmbus_engine_decode_ctx(&ctx, text, sizeof(text));
-    check("reading: OMS records", wmbus_text_has_reading(text));
-    ctx.ci = 0xA2;
-    wmbus_engine_decode_ctx(&ctx, text, sizeof(text));
-    check("no reading: proprietary dump", !wmbus_text_has_reading(text));
-    ctx.ci = 0x78;
-    ctx.apdu_len = 0;
-    wmbus_engine_decode_ctx(&ctx, text, sizeof(text));
-    check("no reading: no decoder", !wmbus_text_has_reading(text));
-    for(int r = WmbusCompactUnknownFormat; r <= WmbusCompactMalformed; r++) {
-        wmbus_compact_render_fail((WmbusCompactResult)r, 0x0443, 0x07, 0x1234,
-                                  text, sizeof(text));
-        check("no reading: failed compact frame", !wmbus_text_has_reading(text));
-    }
-}
-
-#define CLEAR     "Water\nNow  1.0 m3\n"
-#define DECRYPTED "Decrypted OK\nVolume  1.0 m^3\n"
-#define LOCKED    "Locked (mode 5)\nNo key on file\n"
-#define BARE      "ABC Unknown\nStatus  proprietary\n"
-
-static bool takes(bool enc, bool dec, const char* shown, MeterKind kind, bool next_dec,
-                  const char* text) {
-    WmbusMeterCopy m;
-    wmbus_meter_copy_init(&m);
-    m.m.encrypted = enc;
-    m.m.decrypted_ok = dec;
-    wmbus_meter_data_put(&m.m, NULL, 0, shown);
-    return meter_takes_row(&m.m, kind, next_dec, text);
-}
-
-static void test_takes_row(void) {
-    const MeterKind C = MeterKindClear, E = MeterKindEncrypted;
-    check("new row takes a locked telegram", takes(false, false, "", E, false, LOCKED));
-    check("new row takes a clear one", takes(false, false, "", C, false, CLEAR));
-    check("clear replaces locked", takes(true, false, LOCKED, C, false, CLEAR));
-    check("locked keeps clear", !takes(false, false, CLEAR, E, false, LOCKED));
-    check("decrypted keeps clear", !takes(false, false, CLEAR, E, true, DECRYPTED));
-    check("clear replaces decrypted", takes(true, true, DECRYPTED, C, false, CLEAR));
-    check("decrypted replaces locked", takes(true, false, LOCKED, E, true, DECRYPTED));
-    check("decrypted replaces a dump", takes(false, false, BARE, E, true, DECRYPTED));
-    check("dump keeps decrypted", !takes(true, true, DECRYPTED, C, false, BARE));
-    check("locked keeps decrypted", !takes(true, true, DECRYPTED, E, false, LOCKED));
-    check("locked updates locked", takes(true, false, LOCKED, E, false, LOCKED));
-    check("newest clear wins", takes(false, false, CLEAR, C, false, CLEAR));
-    check("newest decrypted wins", takes(true, true, DECRYPTED, E, true, DECRYPTED));
+    /* Opened in an earlier session only: its key may be gone since. */
+    memset(&m, 0, sizeof(m));
+    m.telegram_count = m.enc_count = 5;
+    m.decrypted_ok = m.have_key = m.restored = true;
+    f->len = 30;
+    check("a restored one gives way", meter_note_encrypted(&m, false, false));
+    check("and the lock closes", meter_lock(&m) == MeterLockClosed);
 }
 
 static void test_lock(void) {
     WmbusMeter m;
     memset(&m, 0, sizeof(m));
-    check("no lock", meter_lock(&m) == MeterLockNone && !meter_has_both(&m));
-    m.enc.heard = true;
-    check("closed", meter_lock(&m) == MeterLockClosed && meter_has_both(&m));
-    m.enc.have_key = true;
-    check("key does not fit", meter_lock(&m) == MeterLockBad);
-    m.enc.decrypted_ok = true;
-    check("open", meter_lock(&m) == MeterLockOpen);
-    m.encrypted = true;
-    check("encrypted only: no second page", !meter_has_both(&m));
+    m.telegram_count = 3;
+    check("clear only", meter_lock(&m) == MeterLockNone && !meter_has_both(&m));
+    m.telegram_count = 4;
+    m.enc_count = 1;
+    check("both", meter_lock(&m) == MeterLockClosed && meter_has_both(&m));
+    m.enc_count = 4;
+    check("encrypted only: no second page", !meter_has_both(&m) && !meter_has_clear(&m));
+}
+
+static bool count_is(uint32_t n, const char* want) {
+    char out[METER_COUNT_LEN];
+    meter_count_fmt(n, out);
+    if(!strcmp(out, want)) return true;
+    printf("     got \"%s\", want \"%s\"\n", out, want);
+    return false;
+}
+
+static void test_count(void) {
+    check("count: none", count_is(0, ""));
+    check("count: one", count_is(1, "1"));
+    check("count: last in full", count_is(999, "999"));
+    check("count: thousand", count_is(1000, "1k"));
+    check("count: whole thousands only", count_is(1999, "1k") && count_is(2000, "2k"));
+    check("count: longest", count_is(99999, "99k"));
+    check("count: stops there", count_is(100000, "99k") && count_is(UINT32_MAX, "99k"));
 }
 
 static void hear(WmbusMeter* m, MeterKind k, uint32_t ms) {
@@ -136,9 +117,9 @@ static void test_next_packet(void) {
 }
 
 int main(void) {
-    test_has_reading();
-    test_takes_row();
+    test_note_encrypted();
     test_lock();
+    test_count();
     test_next_packet();
     if(failures) {
         printf("%d failure(s)\n", failures);

@@ -5,7 +5,7 @@
  * The engine is intentionally small. It does three things:
  *
  *   1. Walks a hand-curated array of `WmbusDriver` descriptors
- *      (see `src/drivers/engine/registry.c`) and finds the first one
+ *      (see `src/drivers/packs/registry_list.h`) and finds the first one
  *      that matches the (manufacturer, version, medium) triple
  *      from the wM-Bus link layer. Wildcards are allowed.
  *
@@ -21,7 +21,11 @@
  *      No separate model table.
  *
  * Adding a new meter is one file under `src/drivers/europe/<mfr>/`
- * plus one extern + one entry in `src/drivers/engine/registry.c`.
+ * plus one line in `src/drivers/packs/registry_list.h`.
+ *
+ * None of this is in the app itself: it is compiled into driver packs, one
+ * .fal per group of manufacturers, and the app loads one while a meter's page
+ * is open. It reaches the engine through `WmbusDriverApi`.
  * The contributing walkthrough is in `CONTRIBUTING.md`.
  */
 
@@ -140,8 +144,7 @@ typedef struct {
 
 /* One row per logical meter family. Drivers live in their own .c
  * files under `src/drivers/europe/<manufacturer>/`; they expose a
- * `const WmbusDriver` global that `engine/registry.c`
- * references via `extern`. */
+ * `const WmbusDriver` global that `packs/registry_list.h` names. */
 typedef struct {
     const char*       title;    /* user-visible (e.g. "Sensus iPERL water") */
     const WmbusMVT*   mvt;      /* null-terminated MVT list                 */
@@ -212,7 +215,28 @@ size_t wmbus_engine_render_oms(
     const uint8_t* apdu, size_t apdu_len,
     char* out, size_t cap);
 
-/* The hand-curated registry. Defined in `src/drivers/engine/registry.c`.
- * Walk it from index 0 to `wmbus_engine_registry_len - 1`. */
+/* What the app sees of a loaded driver pack: the functions above, which are
+ * in the pack and not in the app. The entry point of the .fal. Raise the
+ * version with any change of the struct or of what the functions take. */
+#define WMBUS_DRIVER_API_APPID   "wmbuster_drivers"
+#define WMBUS_DRIVER_API_VERSION 1
+typedef struct {
+    void (*ctx_init)(WmbusDecodeCtx* ctx, const WmbusLinkFrame* link, uint8_t ci,
+                     const uint8_t* data, size_t len);
+    size_t (*decode_ctx)(const WmbusDecodeCtx* ctx, char* out, size_t cap);
+    /* wmbus_app_render: the OMS walker alone. */
+    size_t (*render)(const uint8_t* rec, size_t len, char* out, size_t cap);
+    size_t (*notes)(uint16_t manuf, uint8_t version, uint8_t medium, const uint8_t* rec,
+                    size_t len, char* out, size_t cap);
+    const char* (*status)(uint16_t manuf, uint8_t version, uint8_t medium, uint8_t status,
+                          char* out, size_t cap);
+    /* The string is in the pack: copy it before the pack goes. */
+    const char* (*model_name)(uint16_t manuf, uint8_t version, uint8_t medium);
+} WmbusDriverApi;
+extern const WmbusDriverApi wmbus_engine_api;
+
+/* The registry: a pack's own drivers (`packs/pack.h`), or all of them in the
+ * host tests (`registry.c`). Walk it from index 0 to
+ * `wmbus_engine_registry_len - 1`. */
 extern const WmbusDriver* const wmbus_engine_registry[];
 extern const size_t              wmbus_engine_registry_len;

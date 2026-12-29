@@ -4,7 +4,7 @@
  * registry. We test each driver's MVT list in order; the first
  * triple match wins. Wildcards (0xFF in version or medium) match
  * anything. There is no priority ordering beyond registry order
- * — `src/drivers/engine/registry.c` is curated such that the most
+ * — `src/drivers/packs/registry_list.h` is curated such that the most
  * specific drivers come first and brand-wide fallbacks come last.
  *
  * Why no smarter matching? With ~250 entries a linear scan costs
@@ -225,3 +225,12 @@ size_t wmbus_engine_render_oms(
     }
     return pos;
 }
+
+const WmbusDriverApi wmbus_engine_api = {
+    .ctx_init = wmbus_engine_ctx_init,
+    .decode_ctx = wmbus_engine_decode_ctx,
+    .render = wmbus_app_render,
+    .notes = wmbus_engine_notes,
+    .status = wmbus_engine_status,
+    .model_name = wmbus_engine_model_name,
+};

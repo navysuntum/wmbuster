@@ -2,7 +2,7 @@
  * link frame to the text of a meter row, with the real registry. Telegrams
  * and keys are the public ones of wmbusmeters' drivers/src/<driver>.xmq. */
 
-#include "../src/app/telegram.h"
+#include "telegram_decode.h"
 #include "../src/app/text_rows.h"
 #include "../src/drivers/engine/driver.h"
 #include "../src/protocol/wmbus_aes.h"
@@ -50,7 +50,7 @@ static WmbusTelegram decode(const char* hex, char* key) {
     text[0] = 0;
     size_t n = hex2bin(hex, fr, sizeof(fr));
     if(wmbus_link_parse(fr, n, &lf))
-        wmbus_telegram_decode(&lf, key ? lookup : NULL, key, &compact, text, sizeof(text), &tg);
+        telegram_decode(&lf, key ? lookup : NULL, key, &compact, text, sizeof(text), &tg);
     return tg;
 }
 
@@ -224,7 +224,7 @@ static void test_inner_address(void) {
     char last[3][512];
     for(int i = 0; i < 3; i++) {
         wmbus_link_parse(fr, 39, &lf);
-        wmbus_telegram_decode(&lf, lookup_one, &keys[i], &compact, last[i], 512, &tg[i]);
+        telegram_decode(&lf, lookup_one, &keys[i], &compact, last[i], 512, &tg[i]);
     }
     const char* want = "Decrypted OK\nVolume  1 m^3\nMeter  SEN 22222222\n";
     check("key on file under the inner meter", tg[0].dec_ok && !strcmp(last[0], want), last[0]);
@@ -248,7 +248,7 @@ static void test_inner_address(void) {
     fr[13] = 0x73;
     encrypt_block(cp, fr + 26);
     wmbus_link_parse(fr, sizeof(fr), &lf);
-    wmbus_telegram_decode(&lf, lookup_one, &keys[0], &compact, text, sizeof(text), &t);
+    telegram_decode(&lf, lookup_one, &keys[0], &compact, text, sizeof(text), &t);
     check("inner address survives a compact frame in an ELL", t.dec_ok && !strcmp(text, want), text);
 }
 
@@ -455,7 +455,7 @@ static void test_hydrus_status(void) {
 static const char* shown_status(const WmbusTelegram* t) {
     static char s[WMBUS_TPL_STATUS_PARTS * 34 + 1];
     DetailRow rows[WMBUS_TPL_STATUS_PARTS];
-    size_t n = status_rows(&t->drv, lf.tpl_status, rows), at = 0;
+    size_t n = status_rows(&wmbus_engine_api, &t->drv, lf.tpl_status, rows), at = 0;
     s[0] = 0;
     for(size_t i = 0; i < n; i++)
         at += (size_t)snprintf(s + at, sizeof(s) - at, "%s=%s;", rows[i].label, rows[i].value);
@@ -795,20 +795,9 @@ static void test_rows(void) {
     check("cooling energy is not crowded out", strstr(text, "EnergyRev  220"), text);
 
     decode(QHEAT, NULL);
-    char row[200], v[32];
-    wmbus_text_copy(row, sizeof(row), text);
-    size_t n = strlen(row);
-    check("long text is cut at the end of a row",
-          strlen(text) > sizeof(row) && n > 150 && row[n - 1] == '\n' && !strncmp(row, text, n),
-          row);
-    wmbus_text_summary(row, v, sizeof(v));
+    char v[32];
+    wmbus_text_summary(text, v, sizeof(v));
     check("summary is the current reading", !strcmp(v, "9205000 Wh"), v);
-
-    char small[11];
-    wmbus_text_copy(small, sizeof(small), "Title\nA  12345\n");
-    check("a row that does not fit is dropped", !strcmp(small, "Title\n"), small);
-    wmbus_text_copy(small, sizeof(small), "Title\nA  \n");
-    check("a text that fits exactly is kept", !strcmp(small, "Title\nA  \n"), small);
 
     wmbus_text_summary("T\nErrFlags  40\nErrFlags#1  02\nVolume  7 m^3\n", v, sizeof(v));
     check("summary passes over flags", !strcmp(v, "7 m^3"), v);
@@ -824,10 +813,40 @@ static void test_rows(void) {
     check("summary of a driver row", !strcmp(v, "3 u"), v);
 }
 
+/* Which make's driver pack a telegram takes; `inner` is the one tried so far. */
+static bool other_pack(const char* frame_hex, uint16_t* inner) {
+    WmbusTelegram t = decode(frame_hex, NULL);
+    t.drv = (WmbusDriverAddr){lf.M, lf.version, lf.medium};
+    return wmbus_telegram_other_pack(&t, &wmbus_engine_api, inner);
+}
+
+static void test_other_pack(void) {
+    /* Synthetic: a sender without a driver (QQQ, version EE) and the long header
+     * of a SEN meter, then of one with the M field 0, then no long header. */
+    const char* sen = "2044314689674523EE377216711911AE4C0B076C0000000413B1F30200023B0000";
+    const char* zero = "2044314689674523EE37721671191100000B076C0000000413B1F30200023B0000";
+    const char* none = "1044314689674523EE377A6C000000010101";
+
+    uint16_t inner = 0;
+    check("an unknown sender: the pack of the meter", other_pack(sen, &inner) && inner == 0x4CAE, NULL);
+    check("asked once", !other_pack(sen, &inner) && inner == 0x4CAE, NULL);
+    check("no such meter any more: the sender's again", other_pack(none, &inner) && inner == 0, NULL);
+    check("and that is final", !other_pack(none, &inner) && inner == 0, NULL);
+    /* Asking for "the sender's" pack again would go on for ever. */
+    check("M field 0 names no make", !other_pack(zero, &inner) && inner == 0, NULL);
+    inner = 0x4CAE;
+    check("M field 0 after a meter", other_pack(zero, &inner) && inner == 0, NULL);
+    check("a known sender keeps its pack",
+          !other_pack("264468501111111152377222222222A8"
+                      "5CFE062A00100500112233445566778899AABBCCDDEEFF", &inner) &&
+              inner == 0, NULL);
+}
+
 int main(void) {
     test_ell();
     test_ell_kinds();
     test_inner_address();
+    test_other_pack();
     test_pipersberg();
     test_sanxing();
     test_hydrus();

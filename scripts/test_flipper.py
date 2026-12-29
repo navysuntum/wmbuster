@@ -72,7 +72,7 @@ class Fake:
     with the place it arrived at."""
 
     def __init__(self, folder):
-        self.files = {KEYS_FILE: b"ABC,90000001,secret\n", link.DATA + "/meters.csv": b"# wM-Buster meters v2\n",
+        self.files = {KEYS_FILE: b"ABC,90000001,secret\n", link.DATA + "/meters.csv": b"# wM-Buster meters v3\n",
                       link.DATA + "/log/old.log": b"x" * 9000, FAP: b"\x7fELF owner's build",
                       "/ext/subghz/gate.sub": b"Filetype: Flipper SubGhz\n"}
         self.dirs = {"/ext", "/ext/apps", "/ext/apps/Games", "/ext/apps/Sub-GHz", "/ext/apps/Sub-GHz/Analyzers",
@@ -82,6 +82,7 @@ class Fake:
         self.app, self.place, self.cursor, self.path = None, "desktop", 0, "/ext/apps"
         self.crash, self.popup_until, self.worker, self.popup = None, 0, False, "Exported"
         self.booted, self.stops_reception = time.time(), False
+        self.reading = "123.456 m3"  # on the Data page
         self.rpc_ending = False  # the session is closed, its CLI command still waits for a byte
         # {(event, n): call}: takes the place of the nth event, see happens().
         self.at, self.seen = {}, collections.Counter()
@@ -136,6 +137,15 @@ class Fake:
         elif self.place == "scan":
             c.bar(0, 52, 40, 12)
             c.text(8, 62, "Config", inverted=True)
+        elif self.place == "info":
+            for x, name in ((8, "Scan"), (90, "Data")):
+                c.bar(x - 8, 52, 40, 12)
+                c.text(x, 62, name, inverted=True)
+        elif self.place == "data":
+            for x, name in ((8, "Info"), (90, "RSSI")):
+                c.bar(x - 8, 52, 40, 12)
+                c.text(x, 62, name, inverted=True)
+            c.text(2, 20, self.reading)
         elif self.place == "keys":
             c.text(2, 12, "ABC 90000001")
         elif self.place == "popup":
@@ -199,7 +209,7 @@ class Fake:
                 if row == "Export CSV":
                     self.exports += 1
                     self.dirs.add(link.DATA + "/export")
-                    rows = self.files[link.DATA + "/meters.csv"].count(b"\nABC,")
+                    rows = self.files[link.DATA + "/meters.csv"].count(b",900000")
                     self.files[f"{link.DATA}/export/meters_{self.exports}.csv"] = b"row\n" * (rows + 1)
                     self.show_popup("Exported")
                 self.place = {"Scan": "scan", "Keys": "keys", "Export CSV": "popup",
@@ -212,6 +222,12 @@ class Fake:
             self.place, self.cursor = "config", 0
         elif self.place == "scan" and key == "back" and self.happens("scan back"):
             return
+        elif self.place in ("scan", "info") and key in ("ok", "right"):
+            self.place = "info" if self.place == "scan" else "data"
+        elif self.place in ("info", "data") and key == "back":
+            self.place = "scan"
+        elif self.place == "scan" and key in ("up", "down"):
+            pass
         elif self.place == "config" and key == "back":
             self.place = "scan"
         elif key in ("back", "left"):
@@ -522,6 +538,28 @@ def test_worst_case(fake):
     out = ok(fake, "worst-case", "--meters", "5", "--runs", "2", "--do", "export", "--times", "2", "--hold", "0")
     assert out.count("export: ok, ok; rows in the files: 5, 5") == 2, out
     assert owner(fake) == before and not tool.Snapshot.exists()
+
+
+def test_worst_case_detail(fake):
+    out = ok(fake, "worst-case", "--meters", "3", "--do", "detail", "--times", "2", "--hold", "0")
+    assert "detail: ok, ok" in out, out
+    fake.reading = "Driver: no memory"
+    code, out = run(fake, "worst-case", "--meters", "3", "--do", "detail", "--times", "1", "--hold", "0")
+    assert code == 1 and "detail: Driver: no memory" in out, out
+
+
+def test_synthetic_for_an_old_build(fake):
+    """The list is in the format of the build that will read it."""
+    meters = link.DATA + "/meters.csv"
+    ok(fake, "snapshot")
+    ok(fake, "synthetic", "3")
+    assert fake.files[meters].startswith(b"# wM-Buster meters v3\nABC,90000000,01,07,-60,38,0,"), fake.files[meters]
+    assert tool.is_synthetic(fake.files[meters])
+    fake.files[FAP] += b"# wM-Buster meters v2\n"
+    ok(fake, "synthetic", "3")
+    assert fake.files[meters].startswith(b"# wM-Buster meters v2\n") and tool.is_synthetic(fake.files[meters])
+    assert not tool.is_synthetic(b"# wM-Buster meters v3\nABC,12345678,01\n")
+    ok(fake, "restore")
 
 
 def test_worst_case_port_closed(fake):

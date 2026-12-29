@@ -302,9 +302,8 @@ def our_drivers(info=None):
             if info is not None:
                 dec = re.findall(r"\.decode(?:_ex)?\s*=\s*(\w+)", body)
                 info[sym] = (os.path.relpath(f, ROOT), any(d != "NULL" for d in dec))
-    reg = open(os.path.join(ROOT, "src", "drivers", "engine", "registry.c"), encoding="utf-8").read()
-    body = reg.split("wmbus_engine_registry[] = {", 1)[1].split("};", 1)[0]
-    order = re.findall(r"&(wmbus_drv_\w+)", body)
+    reg = open(os.path.join(ROOT, "src", "drivers", "packs", "registry_list.h"), encoding="utf-8").read()
+    order = re.findall(r"^DRV2?\(.*?(wmbus_drv_\w+)\)", reg, re.M)
     return drivers, order
 
 

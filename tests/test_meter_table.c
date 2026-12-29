@@ -1,5 +1,5 @@
 /* Host tests for the meter table: insert, find, eviction, loading, clearing,
- * the APDU and text of a row, and behaviour when the heap is short. The
+ * the telegrams of a row, and behaviour when the heap is short. The
  * module is included, so that its allocations can be counted. */
 
 #include <stddef.h>
@@ -8,7 +8,7 @@
 #include <string.h>
 
 static int s_live;      /* blocks allocated and not freed; a row without
-                         * APDU and text is one block */
+                         * telegrams is one block */
 static int s_allocs;    /* blocks allocated in total */
 static size_t s_bytes;  /* what the live blocks take from the Flipper's heap */
 
@@ -38,7 +38,6 @@ static void counting_free(void* p) {
 #define malloc counting_malloc
 #define free   counting_free
 #include "../src/app/meter_table.c"
-#include "../src/app/text_rows.h"
 #undef malloc
 #undef free
 
@@ -78,7 +77,7 @@ static void test_insert_and_find(void) {
     CHECK(!meter_table_find(&t, M, 1));
     WmbusMeter* r = meter_table_insert(&t, &pins, PLENTY, M, 1);
     CHECK(r && r->manuf == M && r->id == 1);
-    CHECK(r->telegram_count == 0 && meter_text(r)[0] == 0 && !r->restored);
+    CHECK(r->telegram_count == 0 && !r->restored);
     CHECK(meter_table_find(&t, M, 1) == r);
     CHECK(!meter_table_find(&t, M + 1, 1));
     CHECK(!meter_table_find(&t, M, 2));
@@ -233,100 +232,83 @@ static void test_held(void) {
     CHECK(meter_table_spare(0, 0, METER_TABLE_HELD_MAX) == 0);
 }
 
-/* A text of `len` characters: a title, then rows of 10. */
-static const char* text_of(size_t len) {
-    static char s[600];
-    memset(s, 'x', sizeof(s));
-    for(size_t i = 9; i < len; i += 10) s[i] = '\n';
-    s[len] = 0;
-    return s;
+/* A telegram of `len` bytes; two with different `tag` differ in each byte. */
+static const uint8_t* tg(uint8_t tag, size_t len) {
+    static uint8_t f[600];
+    for(size_t i = 0; i < len; i++) f[i] = (uint8_t)(i * 3 + tag);
+    return f;
 }
 
-static const uint8_t k_apdu[100] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, [79] = 80, [80] = 81};
+static bool holds(const WmbusMeter* r, MeterKind kind, uint8_t tag, size_t len) {
+    const MeterFrame* f = &r->frames[kind];
+    return f->len == len && (len == 0 || memcmp(f->data, tg(tag, len), len) == 0);
+}
 
-static bool holds(const WmbusMeter* r, size_t apdu_len, const char* text) {
-    return r->apdu_len == apdu_len && strcmp(meter_text(r), text) == 0 &&
-           (apdu_len == 0 || memcmp(meter_apdu(r), k_apdu, apdu_len) == 0);
+#define C MeterKindClear
+#define E MeterKindEncrypted
+
+static void set(WmbusMeter* r, MeterKind kind, size_t spare, uint8_t tag, size_t len) {
+    meter_table_set_frame(r, kind, spare, tg(tag, len), len);
 }
 
 static void test_data_takes_its_length(void) {
     MeterTable t = {0};
     WmbusFavourites pins = {0};
     WmbusMeter* r = hear(&t, &pins, PLENTY, 1, 1);
-    CHECK(s_live == 1 && holds(r, 0, ""));
-    meter_table_set_data(r, PLENTY, NULL, 0, "");
-    CHECK(s_live == 1);
+    CHECK(s_live == 1 && holds(r, C, 0, 0) && holds(r, E, 0, 0));
 
-    meter_table_set_data(r, PLENTY, k_apdu, 10, text_of(29));
-    CHECK(s_live == 2 && holds(r, 10, text_of(29)));
+    set(r, C, PLENTY, 1, 34);
+    CHECK(s_live == 2 && holds(r, C, 1, 34) && holds(r, E, 0, 0));
     CHECK(s_bytes == HEAP_COST(sizeof(WmbusMeter)) + HEAP_COST(40));
 
     /* Shorter, then as long again: the block stays where it is. */
     int allocs = s_allocs;
-    meter_table_set_data(r, PLENTY, k_apdu, 3, text_of(5));
-    CHECK(holds(r, 3, text_of(5)));
-    meter_table_set_data(r, PLENTY, k_apdu, 10, text_of(29));
-    CHECK(s_allocs == allocs && holds(r, 10, text_of(29)));
+    set(r, C, PLENTY, 2, 12);
+    CHECK(holds(r, C, 2, 12));
+    set(r, C, PLENTY, 3, 34);
+    CHECK(s_allocs == allocs && holds(r, C, 3, 34));
 
-    /* The longest: never more than METER_ROW_MAX for the row. */
-    meter_table_set_data(r, PLENTY, k_apdu, 80, text_of(199));
-    CHECK(holds(r, 80, text_of(199)) && s_bytes <= METER_ROW_MAX + 8);
-    /* Past the limits: 80 bytes, and the rows that fit whole. */
-    meter_table_set_data(r, PLENTY, k_apdu, 100, text_of(500));
-    CHECK(holds(r, 80, text_of(190)));
-    /* No APDU, whatever length comes with it. */
-    meter_table_set_data(r, PLENTY, NULL, 7, "t");
-    CHECK(holds(r, 0, "t"));
+    /* The kinds do not touch each other. */
+    set(r, E, PLENTY, 4, 100);
+    CHECK(s_live == 3 && holds(r, C, 3, 34) && holds(r, E, 4, 100));
+    set(r, C, PLENTY, 5, 50);
+    CHECK(s_live == 3 && holds(r, C, 5, 50) && holds(r, E, 4, 100));
     CHECK(meter_table_find(&t, M, 1) == r);
+    meter_table_clear(&t);
+    CHECK(s_live == 0 && s_bytes == 0);
+
+    /* The longest first telegram: never more than METER_ROW_MAX for a row. */
+    r = hear(&t, &pins, PLENTY, 1, 1);
+    set(r, E, PLENTY, 6, WMBUS_FRAME_MAX);
+    CHECK(holds(r, E, 6, WMBUS_FRAME_MAX) && s_bytes <= METER_ROW_MAX + 8);
     meter_table_clear(&t);
     CHECK(s_live == 0 && s_bytes == 0);
 }
 
+/* A telegram is kept whole or not at all. */
 static void test_data_without_memory(void) {
     MeterTable t = {0};
     WmbusFavourites pins = {0};
-    /* No block at all: the row lives, without text. */
     WmbusMeter* r = hear(&t, &pins, PLENTY, 1, 1);
-    meter_table_set_data(r, 0, k_apdu, 10, "text");
-    CHECK(s_live == 1 && holds(r, 0, ""));
+    set(r, C, 0, 1, 10);
+    CHECK(s_live == 1 && holds(r, C, 0, 0));
 
-    meter_table_set_data(r, PLENTY, k_apdu, 10, text_of(29)); /* 40 bytes */
+    set(r, C, PLENTY, 1, 34); /* 40 bytes */
     int allocs = s_allocs;
-    /* What fits is taken whole; the text before the APDU, by whole rows. */
-    meter_table_set_data(r, 0, k_apdu, 10, text_of(20));
-    CHECK(holds(r, 10, text_of(20)));
-    meter_table_set_data(r, 0, k_apdu, 30, text_of(30));
-    CHECK(holds(r, 9, text_of(30)));
-    meter_table_set_data(r, 0, k_apdu, 80, text_of(199));
-    CHECK(holds(r, 9, text_of(30)));
+    set(r, C, 0, 2, 40);
+    CHECK(holds(r, C, 2, 40));
+    /* The one before is not the latest any more: it goes too. */
+    set(r, C, 0, 3, 41);
+    CHECK(holds(r, C, 0, 0) && s_allocs == allocs);
+    set(r, C, 0, 4, 20);
+    CHECK(holds(r, C, 4, 20) && s_allocs == allocs);
     /* 48 bytes and the block header are needed: one byte short of that. */
-    meter_table_set_data(r, 55, k_apdu, 10, text_of(37));
-    CHECK(s_allocs == allocs && r->apdu_len == 2);
-    meter_table_set_data(r, 56, k_apdu, 10, text_of(37));
-    CHECK(s_allocs == allocs + 1 && holds(r, 10, text_of(37)));
+    set(r, C, 55, 5, 48);
+    CHECK(s_allocs == allocs && holds(r, C, 0, 0));
+    set(r, C, 56, 5, 48);
+    CHECK(s_allocs == allocs + 1 && holds(r, C, 5, 48));
     meter_table_clear(&t);
     CHECK(s_live == 0);
-}
-
-/* A title whose rows did not fit must not pass for the reading. */
-static void test_title_only_has_no_value(void) {
-    MeterTable t = {0};
-    WmbusFavourites pins = {0};
-    char value[WMBUS_VALUE_LEN];
-    WmbusMeter* r = hear(&t, &pins, PLENTY, 1, 1);
-    meter_table_set_data(r, PLENTY, NULL, 0, "Locked (mode 5)\n"); /* 24 bytes */
-    CHECK(holds(r, 0, "Locked (mode 5)\n")); /* it has no other rows: kept */
-    static const char* const cut[] = {
-        "Diehl IZAR water\nVolume  193.457 m3\n", "A title of more than 24 letters\nVolume  1 m3\n"};
-    for(size_t i = 0; i < 2; i++) {
-        meter_table_set_data(r, 0, k_apdu, 10, cut[i]);
-        wmbus_text_summary(meter_text(r), value, sizeof(value));
-        CHECK(value[0] == 0 && holds(r, 10, ""));
-    }
-    meter_table_set_data(r, 0, k_apdu, 10, "Water\nNow  1 m3\nOld  2 m3\n");
-    wmbus_text_summary(meter_text(r), value, sizeof(value));
-    CHECK(!strcmp(value, "1 m3") && !strcmp(meter_text(r), "Water\nNow  1 m3\n"));
-    meter_table_clear(&t);
 }
 
 /* Eviction: the row stays where it is and shows nothing of the old meter. */
@@ -334,51 +316,53 @@ static void test_data_eviction(void) {
     MeterTable t = {0};
     WmbusFavourites pins = {0};
     fill(&t, &pins);
-    for(size_t i = 0; i < t.count; i++)
-        meter_table_set_data(t.rows[i], PLENTY, k_apdu, 80, text_of(199));
-    CHECK(s_live == 2 * WMBUS_MAX_METERS);
+    for(size_t i = 0; i < t.count; i++) {
+        set(t.rows[i], C, PLENTY, 1, 200);
+        set(t.rows[i], E, PLENTY, 2, 100);
+    }
+    CHECK(s_live == 3 * WMBUS_MAX_METERS);
 
     WmbusMeter* slot = t.rows[0];
     CHECK(hear(&t, &pins, PLENTY, 1000, 1000) == slot);
-    CHECK(holds(slot, 0, "") && s_live == 2 * WMBUS_MAX_METERS - 1); /* given back */
-    meter_table_set_data(slot, PLENTY, k_apdu, 4, "short");
-    CHECK(holds(slot, 4, "short") && slot->data_cap < 20);
+    CHECK(holds(slot, C, 0, 0) && holds(slot, E, 0, 0));
+    CHECK(s_live == 3 * WMBUS_MAX_METERS - 2); /* given back */
+    set(slot, C, PLENTY, 3, 14);
+    CHECK(holds(slot, C, 3, 14) && slot->frames[C].cap == 16);
 
-    /* Heap short: the block is the only one to be had, so it is kept. */
+    /* Heap short: the blocks are the only ones to be had, so they are kept. */
     slot = t.rows[1];
     int allocs = s_allocs, live = s_live;
     CHECK(hear(&t, &pins, 0, 1001, 1001) == slot);
-    CHECK(holds(slot, 0, "") && s_live == live);
-    meter_table_set_data(slot, 0, k_apdu, 80, text_of(199));
-    CHECK(holds(slot, 80, text_of(199)) && s_allocs == allocs);
+    CHECK(holds(slot, C, 0, 0) && holds(slot, E, 0, 0) && s_live == live);
+    set(slot, C, 0, 4, 200);
+    CHECK(holds(slot, C, 4, 200) && s_allocs == allocs);
     meter_table_clear(&t);
     CHECK(s_live == 0 && s_bytes == 0);
 }
 
-/* The detail screen and the export use a copy after the lock is released,
- * while the worker rewrites, evicts or frees the row. */
+/* The export uses a copy after the lock is released, while the worker
+ * rewrites, evicts or frees the row. */
 static void test_copy_is_independent(void) {
     MeterTable t = {0};
     WmbusFavourites pins = {0};
     WmbusMeter* r = hear(&t, &pins, PLENTY, 1, 1);
     r->telegram_count = 5;
-    meter_table_set_data(r, PLENTY, k_apdu, 10, "Water\nNow  1 m3\n");
-    WmbusMeterCopy a, b, empty;
+    set(r, C, PLENTY, 1, 30);
+    static WmbusMeterCopy a, b;
     memset(&a, 0xEE, sizeof(a)); /* on the stack: anything */
-    wmbus_meter_copy(&a, r);
-    CHECK(meter_apdu(&a.m) == a.data && a.m.data != r->data);
+    wmbus_meter_copy_init(&a);
+    wmbus_meter_assign(&a.m, r);
+    CHECK(a.m.frames[C].data == a.data[C] && a.m.frames[E].data == a.data[E]);
 
-    meter_table_set_data(r, PLENTY, k_apdu + 1, 80, text_of(199)); /* moves the block */
-    CHECK(a.m.id == 1 && a.m.telegram_count == 5 && holds(&a.m, 10, "Water\nNow  1 m3\n"));
-    wmbus_meter_copy(&b, &a.m); /* the longest and back */
-    wmbus_meter_copy(&a, r);
-    CHECK(a.m.apdu_len == 80 && strcmp(meter_text(&a.m), text_of(199)) == 0);
+    set(r, C, PLENTY, 2, 256); /* moves the block */
+    CHECK(a.m.id == 1 && a.m.telegram_count == 5 && holds(&a.m, C, 1, 30));
+    wmbus_meter_copy_init(&b);
+    wmbus_meter_assign(&b.m, r);
     hear(&t, &pins, 0, 2, 2);
-    wmbus_meter_copy(&empty, r);
+    wmbus_meter_assign(&a.m, r); /* over the longer one: nothing of it stays */
     meter_table_clear(&t);
-    CHECK(a.m.id == 1 && a.m.apdu_len == 80 && strcmp(meter_text(&a.m), text_of(199)) == 0);
-    CHECK(holds(&b.m, 10, "Water\nNow  1 m3\n"));
-    CHECK(empty.m.id == 2 && holds(&empty.m, 0, ""));
+    CHECK(b.m.id == 1 && holds(&b.m, C, 2, 256) && holds(&b.m, E, 0, 0));
+    CHECK(a.m.id == 2 && holds(&a.m, C, 0, 0) && a.m.frames[C].cap == WMBUS_FRAME_MAX);
 }
 
 /* A loaded row is never cut: what does not fit stays in the file. */
@@ -390,31 +374,48 @@ static void test_load_data(void) {
     m.m.manuf = M;
     m.m.id = 1;
     m.m.last_rtc = 100;
-    wmbus_meter_data_put(&m.m, k_apdu, 10, text_of(29)); /* 40 bytes */
+    set(&m.m, C, 0, 1, 40);
+    set(&m.m, E, 0, 2, 30); /* 32 bytes */
     meter_table_load(&t, &pins, METER_ROW_MAX, &m.m);
-    CHECK(t.count == 1 && holds(t.rows[0], 10, text_of(29)) && t.rows[0]->data != m.data);
-    CHECK(s_bytes == HEAP_COST(sizeof(WmbusMeter)) + HEAP_COST(40));
+    CHECK(t.count == 1 && holds(t.rows[0], C, 1, 40) && holds(t.rows[0], E, 2, 30));
+    CHECK(t.rows[0]->frames[C].data != m.data[C] && s_live == 3);
+    CHECK(s_bytes == HEAP_COST(sizeof(WmbusMeter)) + HEAP_COST(40) + HEAP_COST(32));
 
-    /* Heard later, but longer than the block, and no memory for another. */
+    /* Heard later, but longer than a block, and no memory for another. */
     m.m.id = 2;
     m.m.last_rtc = 200;
-    wmbus_meter_data_put(&m.m, k_apdu, 10, text_of(39));
+    set(&m.m, E, 0, 3, 50);
     meter_table_load(&t, &pins, 0, &m.m);
-    CHECK(t.count == 1 && t.rows[0]->id == 1 && holds(t.rows[0], 10, text_of(29)));
+    CHECK(t.count == 1 && t.rows[0]->id == 1 && holds(t.rows[0], E, 2, 30));
     /* With memory for its data only, or short enough, it takes the row. */
     meter_table_load(&t, &pins, METER_ROW_MAX - 1, &m.m);
-    CHECK(t.count == 1 && t.rows[0]->id == 2 && holds(t.rows[0], 10, text_of(39)));
+    CHECK(t.count == 1 && t.rows[0]->id == 2);
+    CHECK(holds(t.rows[0], C, 1, 40) && holds(t.rows[0], E, 3, 50));
     m.m.id = 3;
     m.m.last_rtc = 300;
-    wmbus_meter_data_put(&m.m, k_apdu, 1, "t");
+    set(&m.m, C, 0, 4, 1);
+    set(&m.m, E, 0, 0, 0);
     meter_table_load(&t, &pins, 0, &m.m);
-    CHECK(t.count == 1 && t.rows[0]->id == 3 && holds(t.rows[0], 1, "t"));
+    CHECK(t.count == 1 && t.rows[0]->id == 3);
+    CHECK(holds(t.rows[0], C, 4, 1) && holds(t.rows[0], E, 0, 0));
+    meter_table_clear(&t);
+    CHECK(s_live == 0);
+
+    /* Two long telegrams take more than METER_ROW_MAX. */
+    set(&m.m, C, 0, 5, 256);
+    set(&m.m, E, 0, 6, 256);
+    const size_t need = HEAP_COST(sizeof(WmbusMeter)) + 2 * HEAP_COST(256);
+    meter_table_load(&t, &pins, need - 9, &m.m);
+    CHECK(t.count == 0 && s_live == 0);
+    meter_table_load(&t, &pins, need, &m.m);
+    CHECK(t.count == 1 && s_bytes == need);
+    CHECK(holds(t.rows[0], C, 5, 256) && holds(t.rows[0], E, 6, 256));
     meter_table_clear(&t);
     CHECK(s_live == 0);
 }
 
 /* Any mix of telegrams on a small heap: the reserve is never touched, and a
- * meter that got a row by allocation gets its first text whole. */
+ * meter that got a row by allocation gets its first telegram. */
 static void test_heap_budget(void) {
     WmbusFavourites pins = {0};
     uint32_t rnd = 12345;
@@ -422,17 +423,19 @@ static void test_heap_budget(void) {
         MeterTable t = {0};
         for(uint32_t step = 0; step < 2000; step++) {
             rnd = rnd * 1103515245u + 12345u;
-            uint32_t id = (rnd >> 16) % 48, len = (rnd >> 8) % 200, n = (rnd >> 20) % 81;
+            uint32_t id = (rnd >> 16) % 48, len = 1 + (rnd >> 8) % 256;
+            MeterKind kind = (rnd >> 20) % 3 ? C : E;
             size_t before = t.count;
             WmbusMeter* r = meter_table_find(&t, M, id);
             if(!r) r = hear(&t, &pins, budget - s_bytes, id, step);
             CHECK(s_bytes <= budget);
             if(!r) continue;
             r->last_seen_tick = step;
-            meter_table_set_data(r, budget - s_bytes, k_apdu, n, text_of(len));
+            set(r, kind, budget - s_bytes, (uint8_t)step, len);
             CHECK(s_bytes <= budget);
             CHECK(r->id == id && meter_table_find(&t, M, id) == r);
-            if(t.count > before) CHECK(holds(r, n, text_of(len)));
+            if(t.count > before) CHECK(holds(r, kind, (uint8_t)step, len));
+            else CHECK(holds(r, kind, (uint8_t)step, len) || holds(r, kind, 0, 0));
         }
         meter_table_clear(&t);
         CHECK(s_live == 0 && s_bytes == 0);
@@ -452,7 +455,8 @@ static size_t load_all(size_t heap, size_t held, size_t counted, size_t* low, si
         m.m.manuf = M;
         m.m.id = id;
         m.m.last_rtc = 1000 + (id * 7) % 32; /* some rank above loaded ones */
-        wmbus_meter_data_put(&m.m, k_apdu, 20 + id, text_of(60 + (id * 37) % 140));
+        set(&m.m, C, 0, 1, 80 + (id * 37) % 140);
+        if(id % 4 == 0) set(&m.m, E, 0, 2, 60 + id);
         size_t now = heap - held - s_bytes;
         meter_table_load(&t, &pins, meter_table_spare(now, now, counted), &m.m);
         CHECK(s_bytes <= heap - held);
@@ -468,7 +472,7 @@ static size_t load_all(size_t heap, size_t held, size_t counted, size_t* low, si
 /* The buffers cost no rows, and neither the reserve after the load nor what
  * is really free during it is given up for that. */
 static void test_load_beside_buffers(void) {
-    const size_t held = 1944;
+    const size_t held = METER_TABLE_HELD_MAX - 104;
     size_t low, left, gained = 0;
     for(size_t heap = 4096; heap < 24000; heap += 40) {
         size_t alone = load_all(heap, 0, 0, &low, &left);
@@ -493,7 +497,6 @@ int main(void) {
     test_held();
     test_data_takes_its_length();
     test_data_without_memory();
-    test_title_only_has_no_value();
     test_data_eviction();
     test_copy_is_independent();
     test_load_data();

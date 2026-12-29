@@ -48,9 +48,9 @@ version byte and medium byte.
   every launch), wait for a frame, and
   open `/ext/apps_data/wmbuster/log/session_YYYY-MM-DD_HH-MM-SS.log`
   (`session_noclock_<tick>.log` when the Flipper clock is not set). Every telegram is a
-  `RAW` line (hex), a `JSON` line with `manuf`, `ver` and `med`, and the
-  decoded `TXT` lines. The last ones reach the card within about 10 seconds, or
-  when you switch the log off or leave the app. Pick a frame that decoded cleanly.
+  `RAW` line (hex) and a `JSON` line with `manuf`, `ver` and `med`. The last ones
+  reach the card within about 10 seconds, or when you switch the log off or leave
+  the app. What the app makes of a telegram is on the meter's Data page.
 - **From wmbusmeters:** the `mvt =` lines in
   [`drivers/src/<name>.xmq`](https://github.com/wmbusmeters/wmbusmeters/tree/master/drivers/src)
   use the same `manufacturer, version, medium` order.
@@ -74,7 +74,7 @@ static const WmbusMVT k_mvt[] = {
 };
 
 const WmbusDriver wmbus_drv_sensus_iperl = {
-    .title  = "Sensus iPERL water", /* shown on screen and in the SD log */
+    .title  = "Sensus iPERL water", /* shown on screen */
     .mvt    = k_mvt,             /* no .fn → generic OMS DIF/VIF walker */
 };
 ```
@@ -117,10 +117,13 @@ Rules for custom decoders:
 
 ### 3. Register and build it
 
-1. Add the file to `sources` in `application.fam`.
-2. In `src/drivers/engine/registry.c`, add an `extern` line and an entry in
-   `wmbus_engine_registry[]`. The first match wins, so put specific MVT
+1. Add a line `DRV(PACK, wmbus_drv_...)` to `src/drivers/packs/registry_list.h`.
+   The first match wins, so put specific MVT
    triples before brand-wide wildcards such as `{"SEN", 0xFF, 0x07}`.
+   `PACK` is the driver pack that `src/drivers/packs/route.c` names for the
+   manufacturer code, `MISC` when it does not list it.
+2. Add the file to that pack in `application.fam`, at the end. `make -C tests
+   check` fails when a pack lacks a file or a driver is in the wrong one.
 3. Add a regression test with a reference telegram to `tests/test_ports.c`
    (and its source to `PORTS_SRC` in `tests/Makefile`). PRs with a test are
    merged fastest. If the driver ports a wmbusmeters driver, map it in

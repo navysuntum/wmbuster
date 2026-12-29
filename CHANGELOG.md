@@ -7,11 +7,32 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Changed
+- **The drivers are loaded only while a meter's page is open.** They are packs
+  inside the `.fap`, which the firmware unpacks to the SD card on the first start.
+  With 32 meters 52 KB stay free on Scan instead of 15 KB, so a full list no
+  longer brings the Flipper down when qFlipper or lab.flipper.net connects, and
+  Scan opens while they are connected. The first start takes 4 seconds longer;
+  Unleashed 093 and later show a progress bar meanwhile.
+- Scan shows the packets heard from each meter instead of its reading: encrypted
+  ones after the lock, those in clear after a mark of text lines, in thousands
+  from 1000 on (`1k`). The total is gone from the header.
+- A meter's page decodes the last telegram that was kept, so a key takes effect
+  at once and not with the next packet, and more rows fit: up to 27 instead of
+  about 10 where the meter's driver writes them itself, up to 12 where they come
+  from the generic decoder.
+- **Export CSV** writes its rows grouped by make. The reading stays empty when a
+  telegram can't be read, instead of a status text such as `wait full frame`.
+- **Log to SD** writes the telegrams (`RAW` and `JSON` lines) without the decoded
+  text (`TXT`).
+- `meters.csv` keeps telegrams instead of texts. The saved list is taken over,
+  but a meter shows its readings again only once it is heard. Versions up to
+  1.15.2 can't read the new file and start with an empty list.
+
 ### Added
 - Apator 162, 172 and 08 water meters show their total. They showed an empty
   page or a hex dump. The 162 also shows its date and time, days in operation
-  and the last months, as many as fit (about 8); **Log to SD** has all it sends,
-  up to 13. The 08 was called a gas meter.
+  and the last months, up to 13. The 08 was called a gas meter.
 - Compact telegrams of Kamstrup MULTICAL 303 meters that count in GJ and of
   flowIQ 2200 (version 0x1D) show their readings at once. They showed
   `wait full frame` until a full telegram came.
