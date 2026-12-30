@@ -51,7 +51,8 @@ size_t meter_order_build(const MeterOrderRow* rows, size_t total,
      * others), then cut, then the user's sort. */
     size_t n = 0;
     for(size_t i = 0; i < total; i++)
-        if(filter != WmbusFilterMine || rows[i].pinned) order[n++] = (uint16_t)i;
+        if(!rows[i].hidden && (filter != WmbusFilterMine || rows[i].pinned))
+            order[n++] = (uint16_t)i;
     sort_by(rows, order, n, WmbusSortRssi);
 
     size_t cap = top_n(filter);

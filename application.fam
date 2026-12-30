@@ -23,6 +23,7 @@ App(
         "src/app/water_history_file.c",
         "src/app/meters_db.c",
         "src/app/meter_table.c",
+        "src/app/meter_type.c",
         "src/app/meter_data.c",
         "src/app/meter_decode.c",
         "src/app/driver_packs.c",

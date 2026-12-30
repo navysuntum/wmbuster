@@ -131,6 +131,10 @@ radio module or adapter sends for it. `src/app/telegram.c` handles it:
 - The type shown for a radio module (0x37) is that of the inner meter. It is not
   in `meters.csv`: on loading it is read from the saved telegram
   (`wmbus_telegram_restore_inner`).
+- **Scan → Config → Type** groups meters by that type (`src/app/meter_type.c`), with
+  no driver in memory. A driver row with type 0x37 for a meter that does not name
+  itself needs a line in `converter_type` there, else the meter counts as Other; for
+  water whose litres the history can use, in `water_history_is_water` instead.
 
 ## Walker rows
 

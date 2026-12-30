@@ -7,6 +7,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Added
+- **Type filter.** **Scan → Config → Type** shows only water, heat, heat cost
+  allocators (HCA), electricity, gas or other meters, together with **Filter**: Top 5 and
+  Water give the five strongest water meters. It needs no key. When the 32-meter
+  table is full, meters of the chosen type push out the others, not each other.
+
 ## [2.2.0] — 2026-12-30
 
 ### Added
