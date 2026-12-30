@@ -238,8 +238,8 @@ def save_png(frames, path, scale=4):
 # ---------- named screens ----------
 
 MENU = ("Scan", "Keys", "Export CSV", "Clear meters", "About")
-CONFIG = ("Mode", "Filter", "Sort by", "Log to SD", "Module", "Sound", "Vibration",
-          "Scan LED", "History", "Reset to default")
+CONFIG = ("Mode", "Filter", "Sort by", "History", "Log to SD", "Module", "Sound",
+          "Vibration", "Scan LED", "Reset to default")
 # Popups of the app: their title, in bold.
 POPUPS = ("Exported", "Not enough memory", "No meters", "Cleared", "SD card error",
           "Key saved", "Not saved")

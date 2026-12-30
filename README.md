@@ -139,8 +139,8 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   finder tone), **Vibration** (also on Clear meters) and **Scan LED** off one
   by one. Volume and silent mode follow the Flipper's own
   settings.
-- **Remembered settings** — Mode, Filter, Sort by, Module, Sound, Vibration,
-  Scan LED, History and the list's type / manufacturer column are kept in
+- **Remembered settings** — Mode, Filter, Sort by, History, Module, Sound,
+  Vibration, Scan LED and the list's type / manufacturer column are kept in
   `/ext/apps_data/wmbuster/settings.txt` across launches. **Log to SD**
   always starts Off, so a forgotten switch can't fill the card.
   **Scan → Config → Reset to default** (OK) restores the factory values and

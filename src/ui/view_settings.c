@@ -129,6 +129,8 @@ static void settings_build(WmbusApp* app) {
     row_add(app, "Filter", WmbusFilter_Count, on_filter_change, s->filter,
             k_filter_names[s->filter]);
     row_add(app, "Sort by", WmbusSort_Count, on_sort_change, s->sort, k_sort_names[s->sort]);
+    /* Off by default: which water is used when is about the people there. */
+    row_add(app, "History", 2, on_history_change, s->history, on_off(s->history));
     row_add(app, "Log to SD", 2, on_log_change, s->logging, log_text(app));
     row_add(app, "Module", WmbusModule_Count, on_module_change, s->module,
             k_module_names[s->module]);
@@ -137,8 +139,6 @@ static void settings_build(WmbusApp* app) {
     row_add(app, "Sound", 2, on_sound_change, s->sound, on_off(s->sound));
     row_add(app, "Vibration", 2, on_vibration_change, s->vibration, on_off(s->vibration));
     row_add(app, "Scan LED", 2, on_led_change, s->scan_led, on_off(s->scan_led));
-    /* Off by default: which water is used when is about the people there. */
-    row_add(app, "History", 2, on_history_change, s->history, on_off(s->history));
 
     variable_item_list_add(app->var_list, "Reset to default", 1, NULL, NULL);
     variable_item_list_set_enter_callback(app->var_list, on_enter_press, app);

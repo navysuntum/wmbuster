@@ -1,8 +1,8 @@
 /* Detail canvas — one meter on three pages of the 128x64 monochrome canvas.
  *
  * Info page (live: follows every packet)
- *   y =  0..10   inverted title bar: pin mark when pinned, id (bold),
- *                badge ENC/DEC/BAD right
+ *   y =  0..10   inverted title bar: pin mark when pinned, id left, badge
+ *                ENC/DEC/BAD right
  *   y = 13..49   one field per line, FontSecondary, nothing shares a line
  *                with another field, so nothing has to be cut:
  *                model (omitted when no driver claims the meter), medium,
@@ -243,12 +243,10 @@ static void draw_sparkline(Canvas* c, const DetailModel* m, int left, int right,
     }
 }
 
-/* Inverted title bar shared by the detail pages. `bold_id` picks FontPrimary
- * for the id (Info page); `right` is drawn right-aligned. Leaves FontSecondary
- * set: elements_button_* draw in the current font, and every footer must be
- * regular. */
-static void draw_title(Canvas* c, const char* id, bool bold_id, bool pinned,
-                       const char* right) {
+/* Inverted title bar shared by the detail pages; `right` is drawn
+ * right-aligned. Leaves FontSecondary set: elements_button_* draw in the
+ * current font, and every footer must be regular. */
+static void draw_title(Canvas* c, const char* id, bool pinned, const char* right) {
     canvas_set_color(c, ColorBlack);
     canvas_draw_box(c, 0, 0, 128, TITLE_H);
     canvas_set_color(c, ColorWhite);
@@ -265,14 +263,12 @@ static void draw_title(Canvas* c, const char* id, bool bold_id, bool pinned,
         canvas_draw_line(c, 3, 5, 3, 7);
         id_x = 7;
     }
-    canvas_set_font(c, bold_id ? FontPrimary : FontSecondary);
     draw_fit(c, id_x, 9, id, right_x - GAP - id_x);
     canvas_set_color(c, ColorBlack);
-    canvas_set_font(c, FontSecondary);
 }
 
 static void draw_info(Canvas* c, const DetailModel* m) {
-    draw_title(c, m->id_line, true, m->pinned, m->badge);
+    draw_title(c, m->id_line, m->pinned, m->badge);
     elements_button_left(c, "Scan");
     if(m->telegram_count) elements_button_center(c, m->pinned ? "Unpin" : "Pin");
     elements_button_right(c, "Data");
@@ -341,7 +337,7 @@ static void format_next(const DetailModel* m, char* out, size_t cap) {
 static void draw_signal(Canvas* c, const DetailModel* m) {
     char dbm[12];
     format_dbm(m, dbm, sizeof(dbm));
-    draw_title(c, m->id_line, false, m->pinned, m->telegram_count ? dbm : "");
+    draw_title(c, m->id_line, m->pinned, m->telegram_count ? dbm : "");
     elements_button_left(c, neighbour(m, -1));
     if(m->telegram_count) elements_button_center(c, "Find");
 
@@ -375,7 +371,7 @@ static void draw_signal(Canvas* c, const DetailModel* m) {
 static void draw_finder(Canvas* c, const DetailModel* m) {
     char pkt[16];
     format_pkt(m, pkt, sizeof(pkt));
-    draw_title(c, m->id_line, false, m->pinned, pkt);
+    draw_title(c, m->id_line, m->pinned, pkt);
 
     /* FontBigNumbers may lack a '-' glyph: the sign is a drawn bar. */
     int rssi = m->rssi;
@@ -520,7 +516,7 @@ static void draw_raw(Canvas* c, const DetailModel* m) {
 static void draw_data(Canvas* c, DetailModel* m) {
     char pkt[16];
     format_pkt(m, pkt, sizeof(pkt));
-    draw_title(c, m->id_line, false, m->pinned, m->telegram_count ? pkt : "");
+    draw_title(c, m->id_line, m->pinned, m->telegram_count ? pkt : "");
 
     if(m->raw_view) draw_raw(c, m);
     else            draw_rows(c, m->rows, m->row_count, &m->lines, &m->scroll);
@@ -532,7 +528,7 @@ static void draw_data(Canvas* c, DetailModel* m) {
 }
 
 static void draw_enc(Canvas* c, DetailModel* m) {
-    draw_title(c, m->id_line, false, m->pinned, m->enc_locked ? "encrypted" : "decrypted");
+    draw_title(c, m->id_line, m->pinned, m->enc_locked ? "encrypted" : "decrypted");
     draw_rows(c, m->enc_rows, m->enc_count, &m->enc_lines, &m->enc_scroll);
     elements_button_left(c, "Data");
     if(m->enc_locked) elements_button_center(c, "Key");
@@ -545,7 +541,7 @@ static int hist_x(unsigned ago) {
 }
 
 static void draw_history(Canvas* c, const DetailModel* m) {
-    draw_title(c, m->id_line, false, m->pinned, "30 days");
+    draw_title(c, m->id_line, m->pinned, "30 days");
     elements_button_left(c, neighbour(m, -1));
     elements_button_right(c, neighbour(m, 1));
     if(m->hist_text) {

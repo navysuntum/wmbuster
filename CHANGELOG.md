@@ -7,12 +7,19 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [2.2.0] — 2026-12-30
+
 ### Added
 - BMeters Hydroclima heat cost allocator version 0x33: obfuscated telegrams, the
   usual ones, show their readings instead of `no readings`.
 - BMeters Hydrodigit version 0x17: the alarms in the status byte have names
   (`burst`, `leak`, `overflow`, `backflow`, `reverse install`) instead of
   `TEMP ERR`, `ALARM` and `MFCT xx`, in telegrams without an extended link layer.
+
+### Changed
+- **History** in Scan → Config moved up, right after **Sort by**.
+- The meter's ID in the title of the Info page is in the regular font, as on the
+  other pages.
 
 ### Fixed
 - BMeters Hydroclima version 0x34: wrong readings in some buildings (6435.3
@@ -741,7 +748,8 @@ reading can be empty. Keys, pins and settings stay as they are.
 - SD logging of raw + parsed telegrams for offline analysis.
 - Custom canvas views for the meter list and per-meter detail page.
 
-[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/navysuntum/wmbuster/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/navysuntum/wmbuster/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/navysuntum/wmbuster/compare/v2.0.0...v2.1.0
 [2.0.0]: https://github.com/navysuntum/wmbuster/compare/v1.15.2...v2.0.0
 [1.15.2]: https://github.com/navysuntum/wmbuster/compare/v1.15.1...v1.15.2
