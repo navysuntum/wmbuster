@@ -38,7 +38,7 @@ on the 868 MHz band using only the CC1101 — internal or external module.
 <br/>
 <img src="docs/screen-finder.png" alt="Meter finder"              width="45%"/>
 &nbsp;&nbsp;
-<img src="docs/screen-config.png" alt="Config with History switched on" width="45%"/>
+<img src="docs/screen-config.png" alt="Config with the Type filter and History switched on" width="45%"/>
 
 </div>
 
