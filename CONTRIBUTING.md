@@ -96,8 +96,9 @@ decoder only when it is not, and set it as
   set only `.notes` in `.fn`, as for Hydrus in `diehl/diehl.c`. It
   also runs on decrypted telegrams, which custom decoders do not: a meter
   with an encrypted payload of its own needs both (`apator/apator_water.c`).
-- Documented meaning of the manufacturer bits 7..5 of the TPL status byte:
-  set `.status` in `.fn`, as for Hydrus. Without it the detail view shows `MFCT xx`.
+- Documented meaning of flags of the TPL status byte (mostly the manufacturer
+  bits 7..5): set `.status` in `.fn`, as for Hydrus and Hydrodigit. Without it the
+  detail view shows the standard names and `MFCT xx`.
 - Diehl IZAR (`diehl/izar.c`): needs the meter ID and CI byte, so it uses
   `decode_ex`, which receives a `WmbusDecodeCtx`.
 

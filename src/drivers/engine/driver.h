@@ -124,12 +124,18 @@ typedef size_t (*WmbusDecodeExFn)(const WmbusDecodeCtx* ctx,
 typedef size_t (*WmbusNotesFn)(uint8_t version, uint8_t medium, const uint8_t* rec,
                                size_t len, char* out, size_t cap);
 
-/* What this make means by the manufacturer bits 7..5 of the TPL status byte
- * `status` (the whole byte: other bits may be part of the code). Also asked
- * when bit 4 (temporary error) is set without them. Writes the
- * value of the row (at most 19 characters) to `out` and returns its label
- * (at most 11), or NULL when the code is not documented for this meter. */
-typedef const char* (*WmbusStatusFn)(uint8_t version, uint8_t medium, uint8_t status,
+/* One flag of the TPL status byte, as wmbus_tpl_status_parts splits it. */
+typedef struct {
+    uint8_t status; /* the whole byte: other bits may be part of a code     */
+    uint8_t part;   /* the flag asked about: bits 7..5, 4, 3, 2 or 1..0     */
+    bool    bare;   /* from a short TPL header (CI 0x7A) that is not in an ELL */
+} WmbusStatusFlag;
+
+/* What this make means by a flag of the TPL status byte; asked for each one that
+ * is set. Writes the value of the row (at most 19 characters) to `out` and
+ * returns its label (at most 11), "" for a flag without a meaning, which gets no
+ * row, or NULL when it is not documented for this meter. */
+typedef const char* (*WmbusStatusFn)(uint8_t version, uint8_t medium, const WmbusStatusFlag* flag,
                                      char* out, size_t cap);
 
 /* What a driver does on its own, for the few that do anything: most are a
@@ -194,11 +200,11 @@ size_t wmbus_engine_render_proprietary(const WmbusDecodeCtx* ctx,
 size_t wmbus_engine_notes(uint16_t manuf, uint8_t version, uint8_t medium,
                           const uint8_t* rec, size_t len, char* out, size_t cap);
 
-/* The meaning of bits 7..4 of the TPL status byte for the driver of (M,V,T),
- * as in WmbusStatusFn. NULL when those bits are 0 or the driver does not
- * know the code: show wmbus_tpl_status_str's "MFCT xx" or "TEMP ERR" then. */
+/* The meaning of a flag of the TPL status byte for the driver of (M,V,T), as in
+ * WmbusStatusFn. NULL when no flag is set or the driver does not know it: show
+ * the words of wmbus_tpl_status_str then. */
 const char* wmbus_engine_status(uint16_t manuf, uint8_t version, uint8_t medium,
-                                uint8_t status, char* out, size_t cap);
+                                const WmbusStatusFlag* flag, char* out, size_t cap);
 
 /* A decoder that reads the total of a water meter from a layout of its own
  * calls this where it writes that row, so the page and the history can't
@@ -237,7 +243,7 @@ size_t wmbus_engine_render_oms_rows(
  * in the pack and not in the app. The entry point of the .fal. Raise the
  * version with any change of the struct or of what the functions take. */
 #define WMBUS_DRIVER_API_APPID   "wmbuster_drivers"
-#define WMBUS_DRIVER_API_VERSION 3
+#define WMBUS_DRIVER_API_VERSION 4
 typedef struct {
     void (*ctx_init)(WmbusDecodeCtx* ctx, const WmbusLinkFrame* link, uint8_t ci,
                      const uint8_t* data, size_t len);
@@ -246,8 +252,8 @@ typedef struct {
     size_t (*render)(const uint8_t* rec, size_t len, char* out, size_t cap, uint8_t max_rows);
     size_t (*notes)(uint16_t manuf, uint8_t version, uint8_t medium, const uint8_t* rec,
                     size_t len, char* out, size_t cap);
-    const char* (*status)(uint16_t manuf, uint8_t version, uint8_t medium, uint8_t status,
-                          char* out, size_t cap);
+    const char* (*status)(uint16_t manuf, uint8_t version, uint8_t medium,
+                          const WmbusStatusFlag* flag, char* out, size_t cap);
     /* The string is in the pack: copy it before the pack goes. */
     const char* (*model_name)(uint16_t manuf, uint8_t version, uint8_t medium);
     bool (*litres)(const WmbusDecodeCtx* ctx, bool decrypted, char* scratch, size_t cap,

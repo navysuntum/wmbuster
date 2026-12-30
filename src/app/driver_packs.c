@@ -7,10 +7,10 @@
 #include <stdio.h>
 
 /* What loading the largest pack takes at its peak, relocation tables and file
- * buffer included, for about 75 ms. Measured: bmeters 23600 bytes, misc 23232,
- * the others less; once loaded they hold 14.3 to 18.7 KB. */
-#define PACK_HEAP  24064
-/* Its largest single block: the code, 11.7 KB in bmeters. */
+ * buffer included, for about 75 ms. Measured: bmeters 24056 bytes, misc 23232,
+ * the others less; once loaded they hold 14.3 to 19.0 KB. */
+#define PACK_HEAP  24320
+/* Its largest single block: the code, 11.9 KB in bmeters. */
 #define PACK_BLOCK (12 * 1024)
 
 static PluginManager* s_manager;

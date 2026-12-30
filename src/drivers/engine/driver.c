@@ -177,10 +177,10 @@ size_t wmbus_engine_notes(uint16_t manuf, uint8_t version, uint8_t medium,
 }
 
 const char* wmbus_engine_status(uint16_t manuf, uint8_t version, uint8_t medium,
-                                uint8_t status, char* out, size_t cap) {
-    if(!(status & 0xF0) || !cap) return NULL;
+                                const WmbusStatusFlag* flag, char* out, size_t cap) {
+    if(!flag->part || !cap) return NULL;
     const WmbusDriverFns* fn = wmbus_engine_find(manuf, version, medium)->fn;
-    return fn && fn->status ? fn->status(version, medium, status, out, cap) : NULL;
+    return fn && fn->status ? fn->status(version, medium, flag, out, cap) : NULL;
 }
 
 /* What the decoder that runs now has noted. */

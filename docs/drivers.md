@@ -361,7 +361,7 @@ one code over the whole byte except bit 2 (low battery): 0x80 is `H05`, 0x93
 `A05`, 0x88 `E12`. The `status` callback of `WmbusDriverFns` turns a listed code
 that uses bits 7..5 into `Status  A05 leakage` (`Past` for `H`), next to
 the rows of the standard bits (`ALARM`, `TEMP ERR`). An unlisted code shows
-`MFCT xx`, as on every other meter, Diehl's included: the table is not known
+`MFCT xx`, as on other meters, Diehl's included: the table is not known
 to hold for them. For 0x61 it rests on the issue's telegram (status 0x80,
 `H05` on the display) and one in `hydrus.xmq` (status 0xC0, `H13` in the error
 word). The table prints `E99` as 0x20, but its bit columns say
@@ -371,7 +371,7 @@ HYDRUS 1.3 (`DME,70`) codes the status byte otherwise (its product
 specification, p. 34): the high nibble is one code, 0x30 `E7`, 0x70 `A4`, 0xB0
 `A1`, 0xD0 `A6`, 0xF0 `A7`; 0x10 stands for `E1` or `E4` and 0x90 for `A3` or
 `A5`, which cannot be told apart. 0x10 has none of bits 7..5, so the `status`
-callback is asked about bit 4 too when it is set without them. Bits 2 (`A9`, low
+callback takes bit 4 too when it is set without them. Bits 2 (`A9`, low
 battery) and 3 (`C1`) keep their standard rows. The error word of these meters is
 not described and stays raw.
 
@@ -397,21 +397,35 @@ the fraud date is binary, the other date digits are BCD). 0x17
 (HYDRODIGIT-S1) follows `hydrodigits1.xmq` of the fork
 jukkapirinen/wmbusmeters (commit 248777e): another contents byte, battery in
 percent, dates as DD MM YY. Upstream still reads 0x17 with the first layout,
-so its expected battery voltage for those telegrams is not shown. The fork
-also reports 0x1E with the 0x17 layout; no real 0x1E telegram is public.
+so its expected battery voltage for those telegrams is not shown. The vendor
+describes the same layout for 0x17: B METERS "HYDRODIGIT COMBO User Manual"
+v1.4.3, p. 11-16. The fork also reports 0x1E with the 0x17 layout; 0x1E is not in
+the manual.
+
+The manual (p. 11) names the alarm flags in the TPL status byte of 0x17: bit 7
+`reverse install`, 6 `backflow`, 5 `overflow` (several of them share one row,
+such as `backflow+overflow`), 4 `burst`, bits 1-0 = 3 `leak`; bit 3 means nothing
+and gets no row, bit 2 (battery removed or under a year left) stays `POWER LOW`.
+That table is for the telegram without an ELL. For the OMS v4 form (behind an
+ELL, CI 0x8C) the manual only refers to "Alarm Flags", a table of another
+interface with another bit order (p. 26), so these keep the standard names, as do
+the other versions.
 
 ### BMeters Hydroclima version 0x33
 
+Most 0x33 telegrams are obfuscated. The version 0x34 formula below reads them:
+all 91 public ones (wmbusmeters issues #434 and #351, three allocators) pass its
+check and give plausible temperatures, but no display reading is known for them.
 `bmeters/hydroclima_v34.c` also reads the plain form of the manufacturer block,
-confirmed by one public telegram with display readings (wmbusmeters issue
-#434). Most public 0x33 telegrams are obfuscated; the version 0x34 formula does
-not fit them, so they show "no readings".
+confirmed by one public telegram with display readings (issue #434).
 
 ### BMeters Hydroclima version 0x34
 
-`bmeters/hydroclima_v34.c` (wmbusmeters `hydroclimav34.xmq`) reverses the
-obfuscation of the long frames with the constants upstream publishes; there is
-no key to enter. Short frames (monthly history) carry no readings it can
+`bmeters/hydroclima_v34.c` (wmbusmeters `hydroclimav34.xmq` with its open PR
+#2234) reverses the obfuscation of the long frames; there is no key to enter. One
+constant differs between installations, so it is derived from a word whose plain
+value is known, and two more such words must come out right: otherwise the row
+shows "no readings". Short frames (monthly history) carry no readings it can
 decode, so the row shows "no readings" until the next long frame.
 
 ### Kamstrup
@@ -439,8 +453,7 @@ compact frame. It looks the format up in two places:
 
 - a built-in table of the `compact_frame_formats` in wmbusmeters'
   `drivers/src/<driver>.xmq` (kamwater, kamheat, kampress, em24, omnipower,
-  engelmann_faw, sensostar), and two Kamstrup formats of its open PR #2224
-  (signatures 5714 and 3F04), keyed by manufacturer and medium (for CI 0x73
+  engelmann_faw, sensostar), keyed by manufacturer and medium (for CI 0x73
   those of the long TPL header);
 - a 250-byte ring of formats learned at runtime from full frames, keyed by
   the signature only, as in wmbusmeters. The oldest format is evicted first.

@@ -102,7 +102,8 @@ on the 868 MHz band using only the CC1101 — internal or external module.
   learned from the gaps between its packets; `late 2h` once it has been
   silent for over three intervals); Data with the parsed values, the raw
   hex and a **Status** row from the frame header (OK, or a row for each of
-  ALARM, POWER LOW, PERM ERR, TEMP ERR…, on HYDRUS 1.3 and 2.0 also the error code
+  ALARM, POWER LOW, PERM ERR, TEMP ERR…, on BMeters Hydrodigit 0x17 the alarm by
+  name such as `burst`, on HYDRUS 1.3 and 2.0 also the error code
   such as `E7 air in pipe` or `A05 leakage`, on 2.0 labelled **Past** once it is over; shown first when not OK, also on
   encrypted meters), updated with every packet; Encrypted (see
   [Decryption](#decryption-aes-128)); Signal with a live RSSI sparkline of recent packets (handy for

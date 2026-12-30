@@ -551,6 +551,13 @@ static void test_long_text(void) {
               !strncmp(full + n - 9, "23:59:59\n", 9), full);
 }
 
+/* What the driver makes of bits 7..5 of a status byte, or of bit 4 without them. */
+static const char* status_of(uint16_t m, uint8_t ver, uint8_t med, uint8_t sts, char* v,
+                             size_t cap) {
+    const WmbusStatusFlag f = {sts, (sts & 0xE0) ? sts & 0xE0 : sts & 0x10, true};
+    return wmbus_engine_status(m, ver, med, &f, v, cap);
+}
+
 /* The TPL status byte of a HYDRUS 2.0: every code of the specification's
  * table (p. 25) that uses bits 7..5, NULL for all other bytes. */
 static void test_hydrus_status(void) {
@@ -577,7 +584,7 @@ static void test_hydrus_status(void) {
             if(S[i].sts == (sts & 0xFB)) label = S[i].label, value = S[i].value;
         static const uint8_t vers[] = {0x76, 0x61, 0x75, 0x63};
         for(size_t k = 0; k < sizeof(vers); k++) {
-            const char* got = wmbus_engine_status(dme, vers[k], 0x07, (uint8_t)sts, v, sizeof(v));
+            const char* got = status_of(dme, vers[k], 0x07, (uint8_t)sts, v, sizeof(v));
             if(label ? (got && !strcmp(got, label) && !strcmp(v, value)) : !got) continue;
             ok = false;
             snprintf(msg, sizeof(msg), "status %02X: %s %s", sts, got ? got : "-", got ? v : "");
@@ -594,7 +601,7 @@ static void test_hydrus_status(void) {
     for(unsigned sts = 0; sts <= 0xFF; sts++) {
         static const uint8_t media[] = {0x06, 0x07, 0x16};
         for(size_t k = 0; k < sizeof(media); k++) {
-            const char* got = wmbus_engine_status(dme, 0x70, media[k], (uint8_t)sts, v, sizeof(v));
+            const char* got = status_of(dme, 0x70, media[k], (uint8_t)sts, v, sizeof(v));
             const char* want = N[sts >> 4];
             if(want ? (got && !strcmp(got, "Status") && !strcmp(v, want)) : !got) continue;
             ok = false;
@@ -615,7 +622,7 @@ static void test_hydrus_status(void) {
         uint16_t m = (uint16_t)(((O[i].m[0] - 64) << 10) | ((O[i].m[1] - 64) << 5) |
                                 (O[i].m[2] - 64));
         for(unsigned sts = 0; sts <= 0xFF; sts++)
-            if(wmbus_engine_status(m, O[i].ver, O[i].med, (uint8_t)sts, v, sizeof(v))) {
+            if(status_of(m, O[i].ver, O[i].med, (uint8_t)sts, v, sizeof(v))) {
                 ok = false;
                 snprintf(msg, sizeof(msg), "%s %02X %02X", O[i].m, O[i].ver, O[i].med);
             }
@@ -629,7 +636,7 @@ static void test_hydrus_status(void) {
 #define WATER2_REC "0C139216010004FD17000000080A5A0502426CFFFF4C13AAAAAAAA4C933CAAAAAAAA"
     decode("5344A5112712188761078C800E900F002C256802010073FC5191591F6CE47A68C03107102F2F"
            WATER2_REC "2F2F2F2F2F2F2F2F2F2F2F2F", NULL);
-    const char* l = wmbus_engine_status(lf.M, lf.version, lf.medium, lf.tpl_status, v, sizeof(v));
+    const char* l = status_of(lf.M, lf.version, lf.medium, lf.tpl_status, v, sizeof(v));
     uint8_t rec[64];
     char notes[128];
     size_t n = hex2bin(WATER2_REC, rec, sizeof(rec));
@@ -638,7 +645,7 @@ static void test_hydrus_status(void) {
           lf.has_tpl_status && l && !strcmp(l, "Past") && !strcmp(v, "H13 high temp") &&
               !strcmp(notes, "PastError  H13 high temp\n"), notes);
     decode("0F44" HYDRUS_LINK "76077A0193000002FD170000", NULL);
-    l = wmbus_engine_status(lf.M, lf.version, lf.medium, lf.tpl_status, v, sizeof(v));
+    l = status_of(lf.M, lf.version, lf.medium, lf.tpl_status, v, sizeof(v));
     check("Hydrus status: A05 in a short header",
           lf.has_tpl_status && l && !strcmp(l, "Status") && !strcmp(v, "A05 leakage"), v);
 }
@@ -647,7 +654,7 @@ static void test_hydrus_status(void) {
 static const char* shown_status(const WmbusTelegram* t) {
     static char s[WMBUS_TPL_STATUS_PARTS * 34 + 1];
     DetailRow rows[WMBUS_TPL_STATUS_PARTS];
-    size_t n = status_rows(&wmbus_engine_api, &t->drv, lf.tpl_status, rows), at = 0;
+    size_t n = status_rows(&wmbus_engine_api, &t->drv, &lf, rows), at = 0;
     s[0] = 0;
     for(size_t i = 0; i < n; i++)
         at += (size_t)snprintf(s + at, sizeof(s) - at, "%s=%s;", rows[i].label, rows[i].value);
@@ -751,6 +758,55 @@ static void test_status_behind_adapter(void) {
     s = shown_status(&t);
     check("no adapter: the meter's own driver",
           drv_is(&t, dme, 0x76, 0x07) && !strcmp(s, "Past=H05 leakage;"), s);
+}
+
+/* Hydrodigit version 0x17: the alarm flags of the vendor's manual (p. 11), only
+ * for its telegram without an ELL. Synthetic, ID 12345678. */
+static void test_hydrodigit_status(void) {
+#define HYDRODIGIT(V, STS) "1044" "B40978563412" V "07" "7A01" STS "0000" "0C1335670000"
+    static const struct { const char *hex, *want; } S[] = {
+        {HYDRODIGIT("17", "00"), "Status=OK;"},
+        {HYDRODIGIT("17", "03"), "Status=leak;"},
+        {HYDRODIGIT("17", "01"), "Status=BUSY;"},
+        {HYDRODIGIT("17", "04"), "Status=POWER LOW;"},
+        {HYDRODIGIT("17", "08"), "Status=OK;"},
+        {HYDRODIGIT("17", "0C"), "Status=POWER LOW;"},
+        {HYDRODIGIT("17", "18"), "Status=burst;"},
+        {HYDRODIGIT("17", "10"), "Status=burst;"},
+        {HYDRODIGIT("17", "20"), "Status=overflow;"},
+        {HYDRODIGIT("17", "40"), "Status=backflow;"},
+        {HYDRODIGIT("17", "60"), "Status=backflow+overflow;"},
+        {HYDRODIGIT("17", "80"), "Status=reverse install;"},
+        {HYDRODIGIT("17", "A0"), "Status=reversed+overflow;"},
+        {HYDRODIGIT("17", "C0"), "Status=reversed+backflow;"},
+        {HYDRODIGIT("17", "FF"),
+         "Status=leak;Status=POWER LOW;Status=burst;Status=rev+backfl+overflow;"},
+        /* Not in the manual. */
+        {HYDRODIGIT("1E", "9B"), "Status=ALARM;Status=PERM ERR;Status=TEMP ERR;Status=MFCT 80;"},
+        {HYDRODIGIT("13", "10"), "Status=TEMP ERR;"},
+        {HYDRODIGIT("15", "20"), "Status=MFCT 20;"},
+        /* The OMS v4 form, behind an ELL. */
+        {"1344" "B40978563412" "1707" "8C0001" "7A019B0000" "0C1335670000",
+         "Status=ALARM;Status=PERM ERR;Status=TEMP ERR;Status=MFCT 80;"},
+        /* A long TPL header. */
+        {"1844" "B40978563412" "1707" "72" "78563412B4091707" "01800000" "0C1335670000",
+         "Status=MFCT 80;"},
+    };
+    for(size_t i = 0; i < sizeof(S) / sizeof(S[0]); i++) {
+        WmbusTelegram t = decode(S[i].hex, NULL);
+        const char* s = shown_status(&t);
+        check("Hydrodigit: status rows", lf.has_tpl_status && strstr(text, "6.735") &&
+                                             !strcmp(s, S[i].want), s);
+        DetailRow rows[WMBUS_TPL_STATUS_PARTS];
+        status_rows(&wmbus_engine_api, &t.drv, &lf, rows);
+        check("Hydrodigit: a problem unless OK",
+              status_rows_problem(rows) == (strcmp(S[i].want, "Status=OK;") != 0), s);
+    }
+    /* Locked: the status byte is in clear. */
+    WmbusTelegram t = decode("1E44" "B40978563412" "1707" "7A01901005" LOCKED_REC, NULL);
+    const char* s = shown_status(&t);
+    check("Hydrodigit, locked: status rows",
+          t.encrypted && !t.dec_ok && !strcmp(s, "Status=burst;Status=reverse install;"), s);
 }
 
 /* wmbusmeters issue #2222: encrypted heat block with byte 3 = 10. ID and key
@@ -930,8 +986,8 @@ static void test_qundis_walkby(void) {
     }
 }
 
-/* Compact frames whose format wmbusmeters PR #2224 adds, with the synthetic
- * telegrams of that PR (its ELL session number says encrypted, here 0: in
+/* The compact formats of wmbusmeters PR #2224, with the synthetic telegrams of
+ * that PR (its ELL session number says encrypted, here 0: in
  * clear). No full frame was heard before. */
 static void test_compact_builtin(void) {
     memset(&compact, 0, sizeof(compact));
@@ -1050,6 +1106,7 @@ int main(void) {
     test_long_text();
     test_own_rows_zero_total();
     test_status_behind_adapter();
+    test_hydrodigit_status();
     test_qundis_walkby();
     test_compact_builtin();
     test_waterstarm_warm();

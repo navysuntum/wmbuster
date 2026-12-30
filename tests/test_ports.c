@@ -352,8 +352,8 @@ int main(void) {
             "2D44B009785634123308780F010100000000102DB72941082C1A260800000000"
             "0000000000000000000000000008", want, NULL);
     }
-    /* One byte short, without the 0x0800 word, and obfuscated (status
-     * 0x0200): no values. */
+    /* One byte short, without the 0x0800 word, and with a status that
+     * is not 0 but words that do not fit the formula: no values. */
     {
         static const char* const want[] = {"Data  no readings\n", NULL};
         fails += run_engine("hydroclimav33 truncated",
@@ -384,6 +384,74 @@ int main(void) {
         fails += run_engine("hydroclimav34 type 12",
             "2D44B009450440673408780FDD1200009CB133567C517A49EF4ECD461C47EF4E"
             "DE3F9954EF4EEF4E904EEF46134F", want, NULL);
+    }
+    /* The X of another installation: the telegram of wmbusmeters PR #2234
+     * (issue #2110) with its display readings. */
+    {
+        static const char* const want[] = {"Now  42.1 u\n", "Previous  27.2 u\n",
+                                           "AvgAmb  21.23 C\n",
+                                           "PrevAmb  21.42 C\n", NULL};
+        fails += run_engine("hydroclimav34 other X",
+            "2D44B009093602943408780FE3130000CC3BF2802CC5C69DFFC4219EFFC4DCC5"
+            "FFC4FFC4DCC5DCC5DCC585C6DC9D", want, NULL);
+    }
+    /* Synthetic (made-up ID and values), encoded with the formula: an
+     * obfuscated 0x33, and a 0x34 of type 0x12 with an X not seen yet and the
+     * other D. */
+    {
+        static const char* const want[] = {"Now  56.7 u\n", "Previous  123.4 u\n",
+                                           "AvgAmb  21.33 C\n",
+                                           "PrevAmb  22.46 C\n", NULL};
+        fails += run_engine("hydroclimav33 obfuscated, readable",
+            "2D44B009785634123308780F9D1300020000000030B97CBDCBB9ADBB52C452C4"
+            "52C452C452C452C452C4B3C352BC", want, NULL);
+        fails += run_engine("hydroclimav34 type 12, any X",
+            "2D44B009785634123408780F46120000000000005EFE620A3BFCD90D14251425"
+            "14251425142514253326140D1425", want, NULL);
+    }
+    /* A wrong check word (0x0000, 0x001F, 0x0800) or a byte short: no values. */
+    {
+        static const struct { const char* name; const char* hex; } k_bad[] = {
+            {"hydroclima 33, wrong 0000",
+            "2D44B009785634123308780F9D1300020000000030B97CBDCBB9ADBB52C452C4"
+            "52C452C452C453C452C4B3C352BC"},
+            {"hydroclima 33, wrong 001F",
+            "2D44B009785634123308780F9D1300020000000030B97CBDCBB9ADBB52C452C4"
+            "52C452C452C452C452C4B2C352BC"},
+            {"hydroclima 33, wrong 0800",
+            "2D44B009785634123308780F9D1300020000000030B97CBDCBB9ADBB52C452C4"
+            "52C452C452C452C452C4B3C353BC"},
+            {"hydroclima 33, a byte short",
+            "2C44B009785634123308780F9D1300020000000030B97CBDCBB9ADBB52C452C4"
+            "52C452C452C452C452C4B3C352"},
+            {"hydroclima 34 type 13, wrong 0000",
+            "2D44B009093602943408780FE3130000CC3BF2802CC5C69DFFC4219EFFC4DCC5"
+            "FFC4FFC4DCC5DDC5DCC585C6DC9D"},
+            {"hydroclima 34 type 13, wrong 001F",
+            "2D44B009093602943408780FE3130000CC3BF2802CC5C69DFFC4219EFFC4DCC5"
+            "FFC4FFC4DCC5DCC5DCC584C6DC9D"},
+            {"hydroclima 34 type 13, wrong 0800",
+            "2D44B009093602943408780FE3130000CC3BF2802CC5C69DFFC4219EFFC4DCC5"
+            "FFC4FFC4DCC5DCC5DCC585C6DD9D"},
+            {"hydroclima 34 type 13, a byte short",
+            "2C44B009093602943408780FE3130000CC3BF2802CC5C69DFFC4219EFFC4DCC5"
+            "FFC4FFC4DCC5DCC5DCC585C6DC"},
+            {"hydroclima 34 type 12, wrong 0000",
+            "2D44B009785634123408780F46120000000000005EFE620A3BFCD90D14251425"
+            "14251425152514253326140D1425"},
+            {"hydroclima 34 type 12, wrong 001F",
+            "2D44B009785634123408780F46120000000000005EFE620A3BFCD90D14251425"
+            "14251425142514253226140D1425"},
+            {"hydroclima 34 type 12, wrong 0800",
+            "2D44B009785634123408780F46120000000000005EFE620A3BFCD90D14251425"
+            "14251425142514253326150D1425"},
+            {"hydroclima 34 type 12, a byte short",
+            "2A44B009785634123408780F46120000000000005EFE620A3BFCD90D14251425"
+            "1425142514251425332614"},
+        };
+        static const char* const want[] = {"Data  no readings\n", NULL};
+        for(size_t i = 0; i < sizeof(k_bad) / sizeof(k_bad[0]); i++)
+            fails += run_engine(k_bad[i].name, k_bad[i].hex, want, "Now");
     }
     /* A short frame (type 0x17, synthetic) has no 0x0800 word: no values. */
     {

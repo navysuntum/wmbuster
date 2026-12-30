@@ -195,9 +195,9 @@ static void push_data(WmbusApp* app, PageWork* w, MeterKind kind, bool live) {
          * readings. */
         if(d->link.has_tpl_status) {
             DetailRow st[WMBUS_TPL_STATUS_PARTS];
-            size_t k = status_rows(drivers, &d->tg.drv, d->link.tpl_status, st);
+            size_t k = status_rows(drivers, &d->tg.drv, &d->link, st);
             size_t pos = n;
-            if(d->link.tpl_status) {
+            if(status_rows_problem(st)) {
                 memmove(&w->rows[k], &w->rows[0], n * sizeof(w->rows[0]));
                 pos = 0;
             }
@@ -249,8 +249,11 @@ static void push_encrypted(WmbusApp* app, PageWork* w) {
         const WmbusLinkFrame* link = &d->link;
         /* A reported problem is shown whether or not the telegram was
          * decrypted: the Data page has the status of the clear one. */
-        if(link->has_tpl_status && link->tpl_status)
-            n = status_rows(drivers, &d->tg.drv, link->tpl_status, rows);
+        if(link->has_tpl_status) {
+            n = status_rows(drivers, &d->tg.drv, link, rows);
+            if(!status_rows_problem(rows)) n = 0;
+        }
+        const bool ok = link->has_tpl_status && !n;
         if(d->tg.dec_ok)
             n += reading_rows(d, pack, rows + n, DETAIL_ENC_ROWS - 3 - WMBUS_TPL_STATUS_PARTS);
         else
@@ -263,8 +266,8 @@ static void push_encrypted(WmbusApp* app, PageWork* w) {
         if(link->enc_mode == WMBUS_ENC_ELL_CTR) snprintf(value, sizeof(value), "ELL CTR");
         else                                    snprintf(value, sizeof(value), "mode %u", link->enc_mode);
         row_text(&rows[n++], "Security", value);
-        if(!d->tg.dec_ok && link->has_tpl_status && !link->tpl_status)
-            n += status_rows(drivers, &d->tg.drv, 0, rows + n);
+        if(!d->tg.dec_ok && ok)
+            n += status_rows(drivers, &d->tg.drv, link, rows + n);
     }
     detail_canvas_set_encrypted(app->detail_canvas, true, meter_lock(mt) != MeterLockOpen, rows, n);
     furi_mutex_release(app->lock);

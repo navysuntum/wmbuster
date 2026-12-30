@@ -7,6 +7,17 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Added
+- BMeters Hydroclima heat cost allocator version 0x33: obfuscated telegrams, the
+  usual ones, show their readings instead of `no readings`.
+- BMeters Hydrodigit version 0x17: the alarms in the status byte have names
+  (`burst`, `leak`, `overflow`, `backflow`, `reverse install`) instead of
+  `TEMP ERR`, `ALARM` and `MFCT xx`, in telegrams without an extended link layer.
+
+### Fixed
+- BMeters Hydroclima version 0x34: wrong readings in some buildings (6435.3
+  instead of 42.1). A telegram that does not pass a check now shows `no readings`.
+
 ## [2.1.0] — 2026-12-30
 
 ### Added
